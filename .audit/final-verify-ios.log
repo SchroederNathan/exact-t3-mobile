@@ -1,0 +1,34 @@
+verify ios: about 60 s; one report when it ends
+note: this simulator minimizes its software keyboard (AutomaticMinimizationEnabled = 1, kept since the Mac's keyboard was attached), so a focused field shows none in a screenshot, unlike an iPhone; a simulator the drive boots has it cleared for the drive, or clear it here: xcrun simctl spawn 90900400-D7E5-4824-98DD-3A13E29D579E defaults delete com.apple.keyboard.preferences AutomaticMinimizationEnabled
+compiler: 35 warnings
+  lower-colour-one-scheme ×17
+    app.contract:1417:94 warning [lower-colour-one-scheme] `#4d4d4d` on `border` stays the same in dark mode: name a role (`-exact-separator`) or leave it unsaid
+    also app.contract:1418:111; app.contract:1419:75; app.contract:1420:104; attachments.contract:274:101 and 12 more
+  lower-symbol-alias ×9
+    app.contract:1398:41 warning [lower-symbol-alias] symbol `sf/checkmark` is the role `checkmark`: write `symbol:checkmark`
+    also app.contract:1401:41; app.contract:1403:41; app.contract:1413:29; app.contract:1444:31 and 4 more
+  analyze-read-after-assign ×5
+    attachment-state.contract:492:27 warning [analyze-read-after-assign] `attachmentError` here is its value from before the action, not the one assigned at line 487: writes land when the action ends. Bind the new value and read it: `let next = …`, `attachmentError = next`, then `next`
+    also tool-row.contract:229:45; tool-row.contract:234:14; tool-group.contract:143:40; attachment-state.contract:69:18
+  lower-count-plural ×2
+    app.contract:1826:292 warning [lower-count-plural] this count reads "1 models" when it is 1: choose the noun by the number, `${n} ${n == 1 ? "model" : "models"}` with the count as `n`, or a `fn` that words every count (`contract vocab plural`)
+    also markdown.contract:223:262
+  lower-key-position ×2
+    app.contract:2440:72 warning [lower-key-position] this key reads `groupIndex`, the row's position: after a row is inserted or removed before others, their keys name other records, so what a row holds (its state, a field's focus or text, its motion) follows the position; key by something the record keeps, such as its id
+    also tool-row.contract:122:55
+compiler: 1 note, not counted (the platform's own look stands there; LLP 1121 D9)
+  app.tamber:4:3 warning [tamber-unreachable] accent-color on iOS disabled prominent buttons: iOS draws a disabled prominent glass button grey; style a pressable instead (LLP 1121 D8) (the first at line 181; LLP 1121 D9). The app ships ios (app.json `host.ios`, app.json `deploy.store.ios`); not shipping it? delete those keys
+tests: 4 passed, 1 failed
+  FAIL "a refused pairing keeps the address available to correct": line 13: tap #149: _UIButtonBarButton, in node #1, covers its middle
+check first screen, 5 test ends, relaunch · 466x678 · light, dark: no findings
+fixed type: 310 findings: a size the reader's text size does not move, or a word broken inside
+  fixed ×310
+    fixed    add-project.contract:209 text font-size=16: stays 16 pt as Dynamic Type grows; a role (`font="-exact-title1"`) or a `rem` size ("1rem") scales
+    also add-project.contract:210 text font-size=13; add-project.contract:215 text font-size=14; add-project.contract:264 text font-size=14; add-project.contract:286 text font-size=14 and 305 more
+largest text size (accessibility-extra-extra-extra-large, body 53 pt), 7 screens: nothing spills
+relaunch on "a new thread draft without a project op…"'s store (0.3 s of real time): the first screen is a fresh launch's; that test wrote no storage
+screenshots (.exact/verify): ios-466x678-light.png ios-466x678-dark.png
+  test ends: ios-t1-fresh-install-has-no.png ios-t2-a-refused-pairing-keeps-the.png ios-t3-back-from-add-environment.png ios-t4-a-phone-keeps-the-list-tab.png ios-t5-a-new-thread-draft-without-a.png; relaunch: ios-relaunch.png
+every finding, one a line: .exact/verify/ios-findings.txt
+most findings are fixed (310): fix them, or, where the design means them, app.json's verify.accept takes each by its kind and testId (docs/recipes/tests.md)
+verify: 346 problems (1 failed test, 345 findings: 310 fixed, 17 lower-colour-one-scheme, 9 lower-symbol-alias, 9 other) in 53.0 s; contract verify: done; 0 findings; properties: 0 held, 0 false, 0 counted only, 0 not exercised; 32 suggested properties (observed, not proved: keep the ones the app means); report and receipt: .exact/verify/properties.txt

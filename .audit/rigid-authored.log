@@ -1,0 +1,3 @@
+test "last native touch wins on authored tab controls": FAIL
+  last native touch wins on authored tab controls: line 3: tap #123: node #132 covers its middle; the agent's clock stands at 0 ms, and the app's tasks wait on it (`attachmentNavigation` at 1 ms, `admitAttachment` at 1 ms, `finishAttachment0` at 1 ms, and 7 more): if what covers it leaves on a timer, `clock +1` runs them
+0 passed, 1 failed
