@@ -1007,9 +1007,10 @@ component T3Code
         nav = nav
 
   action selectTab(name: string)
-    cancelForkNavigation()
-    clearForceStopDialogs()
-    nav = select(nav, split and name == "threads" ? "threadDetail" : split and name == "settings" ? "settingsDetail" : name)
+    if name != visibleTab
+      cancelForkNavigation()
+      clearForceStopDialogs()
+      nav = select(nav, split and name == "threads" ? "threadDetail" : split and name == "settings" ? "settingsDetail" : name)
 
   action search(value: string)
     query = value
@@ -1184,10 +1185,8 @@ component T3Code
       send composed = startNewTask(activeThreadId != "" ? activeThreadId : activeDraftKey, time.epochAtZero + performanceNow())
 
   action workspaceAction(value: string)
-    if value.startsWith("tab:")
-      cancelForkNavigation()
-      clearForceStopDialogs()
-      nav = select(nav, value.replaceAll("tab:", ""))
+    if value == "tab:threads" or value == "tab:pullRequests" or value == "tab:usage" or value == "tab:settings"
+      selectTab(value.replaceAll("tab:", ""))
     else if value == "compose"
       compose()
 
