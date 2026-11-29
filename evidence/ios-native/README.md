@@ -1,4 +1,6 @@
-# Native iOS evidence
+# Archived native captures from November 27
+
+For matched builds and recordings of this change, see [the November 29 iOS comparison](../ios-2026-11-29/thread-management/README.md).
 
 Captured November 27, 2026 from the integrated `T3 Code Exact iOS` app on a local iPhone simulator running iOS 27.2 at 3× device pixel density.
 
