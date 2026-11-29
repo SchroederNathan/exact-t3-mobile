@@ -3,7 +3,7 @@ use cameraStatus, getUserMedia, stopTrack, CameraStatus, MediaStream, MediaStrea
 use detectedBarcodes, BarcodeScan from "@exact/barcode-detection"
 use ToolRow, ToolChild, ToolExpansion, ToolImage, ToolPanel, ToolBatch, toolAttempt, matchingToolPanels, toolCopyText from "./tool-row.contract"
 use MediaBatch, MediaImage from "./media-image.contract"
-use TurnReview, TurnReviewContent from "./turn-review.contract"
+use TurnReview, TurnReviewContent, ReviewRow from "./turn-review.contract"
 use ThreadDraft, threadDraft, DraftAttachment, PendingSend, DraftReceipt, SendReply, CleanupAttachment, ComposerAttachments, ComposerThumbnail, TaskStamp from "./attachments.contract"
 use NewTaskView, ProjectChoices, ProjectChoice, EnvironmentChoice, BranchChoices, BranchRow, HomeDraftRow, isDraftKey, launchOf, launching, launchText, launchTitle, launchStrategy, launchError, routeMode, DraftHero, DraftControls, PreparingThread, ProjectMark, InlineControl, EnvironmentControl, ProjectPicker, EnvironmentPicker, BranchPicker, HomeDraftRowContent from "./new-task.contract"
 use TurnChanges, TurnChangeStat, Message, BlockRef, CodeBatch, TableBatch, MarkdownLink, FilePreview, MarkdownMessage, MarkdownBlock, MarkdownBlockView, markdownPalette, syntaxColor from "./markdown.contract"
@@ -55,7 +55,9 @@ routes nav
       draftEnvironment "/threads/:id/environment"
       draftBranch "/threads/:id/branch"
   tab pullRequests "/pulls"
+    pullFilterSearch "/pulls/filter/:kind/search"
     pullRequest "/pulls/:project/:number"
+      pullFile "/pulls/:project/:number/file/:file"
   tab usage "/usage"
   tab settings "/settings"
   tab settingsDetail "/settings/detail"
@@ -361,12 +363,66 @@ shape PullRow
   review: string
   stackText: string
   labels: PullLabel[]
+  allLabels: PullLabel[]
   extraLabels: number
   initial: string
   updatedMs: number
   addedText: string
   deletedText: string
   accessible: string
+
+shape PullControlOption
+  id: string
+  title: string
+  selected: bool
+
+shape PullControlGroup
+  id: string
+  title: string
+  options: PullControlOption[]
+
+shape PullFacetOption
+  id: string
+  title: string
+  color: string
+  selected: bool
+
+shape PullFacet
+  options: PullFacetOption[]
+  menu: string
+
+shape PullFacets
+  labels: PullFacet
+  authors: PullFacet
+
+shape HostedFacets
+  kind: string
+  query: string
+  rows: PullFacetOption[]
+  failed: bool
+
+shape PullPreference
+  scope: string
+  state: string
+  involvement: string
+  draft: string
+  review: string
+  checks: string
+  sort: string
+  project: string
+  labels: string[]
+  author: string
+
+shape SavedPullPreferences
+  ready: bool
+  items: PullPreference[]
+  error: string
+
+shape PullControlMenu
+  count: number
+  reset: bool
+  groups: PullControlGroup[]
+  menu: string
 
 shape PullRequest
   row: PullRow
@@ -384,6 +440,7 @@ shape PullRequest
   updatedAt: string
   projectId: string
   author: string
+  createdAt: string
   body: string
   additions: number
   deletions: number
@@ -406,9 +463,48 @@ shape GitRefs
 shape PullRequests
   ready: bool
   error: string
+  hasMore: bool
+  moreError: string
   items: PullRequest[]
 
+shape PullChangedFile
+  path: string
+  name: string
+  directory: string
+  testFile: bool
+  additions: number
+  deletions: number
+  omitted: bool
+  rows: ReviewRow[]
+
+shape PullFileList
+  files: PullChangedFile[]
+  truncated: bool
+  nextCursor: string
+  error: string
+
+shape PullDiffRow
+  key: string
+  path: string
+  kind: string
+  text: string
+  oldLine: string
+  newLine: string
+  prefix: string
+  expanded: bool
+  added: number
+  deleted: number
+
+shape PullRef
+  environmentId: string
+  projectId: string
+  host: string
+  repository: string
+  number: number
+  routeKey: string
+
 shape PullRequestDetail
+  items: PullRequest[]
   ready: bool
   error: string
   body: string
@@ -684,7 +780,16 @@ component T3Code
   resource time = exactTime() as shape Time
   resource device = deviceTraits() as shape Device else empty()
   resource environmentState = loadEnvironmentState() as shape EnvironmentState else empty()
-  resource catalog = loadCatalog(selectedEnvironment, activeThreadId, environmentState.items) with time.epochAtZero as shape Catalog else empty()
+  state pullEnvironment = "" persist
+  derive pullDetailRoute = current.name == "pullRequest" or current.name == "pullFile"
+  derive pullWorkspace = current.name == "pullRequests" or pullDetailRoute or current.name == "pullFilterSearch"
+  derive selectedPullEnvironment = environmentState.items.filter(env => env.id == pullEnvironment).length > 0 ? pullEnvironment : ""
+  resource pullLink = parsePullLink(pullDetailRoute ? current.params.project : "", pullDetailRoute ? current.params.number : "") as shape PullRef[] else empty()
+  derive pullLinkEnvironment = match first(pullLink) { case some(ref) => ref.environmentId, case none => "" }
+  derive wantedPullEnvironment = pullLinkEnvironment != "" ? pullLinkEnvironment : selectedPullEnvironment
+  derive defaultEnvironmentId = match first(environmentState.items.filter(env => env.enabled)) { case some(env) => env.id, case none => "" }
+  derive pullCatalogEnvironment = wantedPullEnvironment == defaultEnvironmentId and selectedEnvironment == "" ? "" : wantedPullEnvironment
+  resource catalog = loadCatalog(pullWorkspace and device.kind == "web" and wantedPullEnvironment != "" ? pullCatalogEnvironment : selectedEnvironment, activeThreadId, environmentState.items) with time.epochAtZero as shape Catalog else empty()
   state usageDays = 30
   state usageView = "Limits"
   state usageRefresh = 0
@@ -708,17 +813,154 @@ component T3Code
   resource gitStatus = loadGitStatus(activeThreadId != "" ? activeThreadId : activeDraftKey, gitStatusRevision, newTask.environmentId, newTask.cwd) as shape GitStatus else empty()
   resource gitRefs = loadGitRefs(activeThreadId) as shape GitRefs else empty()
   resource gitOperation = loadGitOperation(activeThreadId) as shape GitOperation else empty()
-  state pullState = "open"
-  state pullInvolvement = "all"
+  resource savedPullPrefs = readPullPrefs() as shape SavedPullPreferences else empty()
+  mutation wrotePullPrefs as shape Reply queue
+  state editedPullPrefs: PullPreference[] = []
+  derive defaultPullPrefs = PullPreference(scope=selectedPullEnvironment, state="open", involvement="all", draft="all", review="all", checks="all", sort="updated", project="", labels=[], author="")
+  derive activePullPrefs = match first(editedPullPrefs.concat(savedPullPrefs.items).filter(pref => pref.scope == selectedPullEnvironment)) { case some(pref) => pref, case none => defaultPullPrefs }
+  derive pullState = activePullPrefs.state
+  derive pullInvolvement = activePullPrefs.involvement
+  derive pullDraftFilter = activePullPrefs.draft
+  derive pullReviewFilter = activePullPrefs.review
+  derive pullChecksFilter = activePullPrefs.checks
+  derive pullSort = activePullPrefs.sort
+  derive pullProject = activePullPrefs.project
+  derive pullLabels = activePullPrefs.labels
+  derive pullAuthor = activePullPrefs.author
+  derive pullPrefsError = savedPullPrefs.error != "" ? savedPullPrefs.error : match wrotePullPrefs { case some(reply) => reply.error, case none => "" }
+  action editPullPrefs(field: string, value: string, labels: string[])
+    let next = field == "reset" ? defaultPullPrefs : PullPreference(scope=selectedPullEnvironment, state=(field == "state" ? value : pullState), involvement=(field == "involvement" ? value : pullInvolvement), draft=(field == "draft" ? value : pullDraftFilter), review=(field == "review" ? value : pullReviewFilter), checks=(field == "checks" ? value : pullChecksFilter), sort=(field == "sort" ? value : pullSort), project=(field == "project" ? value : pullProject), labels=(field == "labels" ? labels : pullLabels), author=(field == "author" ? value : pullAuthor))
+    editedPullPrefs = editedPullPrefs.filter(pref => pref.scope != selectedPullEnvironment).concat([next])
+    send wrotePullPrefs = writePullPrefs(next)
+  derive scopedPullProject = catalog.projects.filter(project => project.id == pullProject and not project.isScratch and (selectedPullEnvironment == "" or selectedPullEnvironment == project.environmentId)).length > 0 ? pullProject : ""
+  resource pullControls = pullControlMenu(pullState, pullInvolvement, pullDraftFilter, pullReviewFilter, pullChecksFilter, pullSort, catalog.projects, catalog.environments, selectedPullEnvironment, scopedPullProject, pullLabels.length + (pullAuthor != "" ? 1 : 0)) as shape PullControlMenu else empty()
+  state pullPageIndex = 0
   state pullSearchDraft = ""
   state pullQuery = ""
   derive pullSearchText = pullSearchDraft.trim()
   task debouncePullSearch when current.name == "pullRequests" and pullSearchText != pullQuery key=pullSearchText
     after(180, applyPullSearch)
-  resource pullRequests = loadPullRequests(current.name == "pullRequests" or current.name == "pullRequest" ? catalog.environments.filter(env => env.enabled and env.status == "Connected").map(env => env.id) : [], pullState, pullInvolvement, pullQuery) as shape PullRequests else empty()
-  derive matchingPulls = pullRequests.items.filter(item => current.name == "pullRequest" and (item.routeKey == current.params.project or item.projectId == current.params.project) and `${item.number}` == current.params.number)
-  resource pullRequestDetail = loadPullRequestDetail(matchingPulls) as shape PullRequestDetail else empty()
-  resource pullRequestActivity = loadPullRequestActivity(matchingPulls) as shape PullRequestActivity else empty()
+  derive pullTargets = catalog.environments.filter(env => selectedPullEnvironment == "" or env.id == selectedPullEnvironment)
+  derive connectedPullTargets = savedPullPrefs.ready and environmentState.loaded ? pullTargets.filter(env => env.enabled and env.status == "Connected").map(env => env.id) : []
+  derive effectivePullQuery = `${pullDraftFilter == "only" ? "draft:true " : pullDraftFilter == "hide" ? "draft:false " : ""}${pullReviewFilter == "all" ? "" : `review:${pullReviewFilter} `}${pullChecksFilter == "all" ? "" : `checks:${pullChecksFilter} `}${pullQuery}`.trim()
+  resource pullRequests = loadPullRequests(pullWorkspace ? connectedPullTargets : [], pullState, pullInvolvement, effectivePullQuery, pullPageIndex, scopedPullProject, pullLabels, pullAuthor) as shape PullRequests else empty()
+  resource facets = pullFacets(pullRequests.items, pullLabels, pullAuthor) as shape PullFacets else empty()
+  state facetDraft = ""
+  state facetSent = ""
+  state facetSuggestions: PullFacetOption[] = []
+  derive facetKind = current.name == "pullFilterSearch" and ["labels", "authors"].includes(current.params.kind) ? current.params.kind : ""
+  derive facetTyped = facetDraft.trim().slice(0, 100)
+  task debounceFacet when facetKind != "" and facetTyped != facetSent key=facetTyped
+    after(250, applyFacetQuery)
+  resource hostedFacets = loadFacetOptions(facetKind != "" ? connectedPullTargets : [], facetKind, facetSent, scopedPullProject) as shape HostedFacets else empty()
+  derive facetSelected = facetKind == "labels" ? pullLabels : (pullAuthor != "" ? [pullAuthor] : [])
+  derive facetSettled = facetTyped == facetSent and hostedFacets.query == facetSent and hostedFacets.kind == facetKind and not pending(hostedFacets)
+  resource facetRows = facetSearchRows(facetSelected, facetSuggestions, facetSettled ? hostedFacets.rows : [], facetTyped) as shape PullFacetOption[] else empty()
+  action editFacetQuery(value: string)
+    facetDraft = value
+  action applyFacetQuery
+    facetSent = facetTyped
+  action openFacetPicker(kind: string)
+    facetDraft = ""
+    facetSent = ""
+    facetSuggestions = (kind == "labels" ? facets.labels.options : facets.authors.options).filter(option => option.id != "")
+    nav = push(nav, path("pullFilterSearch", kind))
+  action chooseFacetRow(value: string)
+    if facetKind == "labels"
+      let held = pullLabels.filter(label => label.toLowerCase() == value.toLowerCase())
+      if held.length > 0
+        editPullPrefs("labels", "", pullLabels.filter(label => label.toLowerCase() != value.toLowerCase()))
+      else if pullLabels.length < 10
+        editPullPrefs("labels", "", pullLabels.concat([value]))
+    else if facetKind == "authors"
+      editPullPrefs("author", pullAuthor.toLowerCase() == value.toLowerCase() ? "" : value, [])
+      nav = back(nav)
+    pullPageIndex = 0
+  action labelMenuAction(id: string)
+    if id == "search"
+      openFacetPicker("labels")
+    else if id.startsWith("value:")
+      pickPullLabel(id.slice(6))
+  action authorMenuAction(id: string)
+    if id == "search"
+      openFacetPicker("authors")
+    else if id.startsWith("value:")
+      pickPullAuthor(id.slice(6))
+  action pickPullLabel(id: string)
+    if id == ""
+      editPullPrefs("labels", "", [])
+    else if pullLabels.includes(id)
+      editPullPrefs("labels", "", pullLabels.filter(label => label != id))
+    else if pullLabels.length < 10
+      editPullPrefs("labels", "", pullLabels.concat([id]))
+    pullPageIndex = 0
+  action pickPullAuthor(id: string)
+    editPullPrefs("author", id, [])
+    pullPageIndex = 0
+  resource orderedPulls = orderPulls(pullRequests.items, pullSort) as shape PullRequest[] else empty()
+  action choosePullControl(id: string)
+    if id == "reset"
+      editPullPrefs("reset", "", [])
+      pullPageIndex = 0
+    else if id.startsWith("project:")
+      editPullPrefs("project", id.slice(8), [])
+      pullPageIndex = 0
+    else if ["sort:updated", "sort:created", "sort:oldest"].includes(id)
+      editPullPrefs("sort", id.slice(5), [])
+    else if ["draft:all", "draft:only", "draft:hide"].includes(id)
+      editPullPrefs("draft", id.slice(6), [])
+      pullPageIndex = 0
+    else if ["review:all", "review:approved", "review:changes-requested", "review:review-required", "review:none"].includes(id)
+      editPullPrefs("review", id.slice(7), [])
+      pullPageIndex = 0
+    else if ["checks:all", "checks:passing", "checks:failing"].includes(id)
+      editPullPrefs("checks", id.slice(7), [])
+      pullPageIndex = 0
+  action filterPullEnvironment(id: string)
+    if id == "" or environmentState.items.filter(env => env.id == id).length > 0
+      pullEnvironment = id
+      pullPageIndex = 0
+  task resetHiddenPullPages when not pullWorkspace key=current.name
+    change(resetPullPages)
+  derive matchingPulls = pullRequests.items.filter(item => pullDetailRoute and (item.routeKey == current.params.project or item.projectId == current.params.project) and `${item.number}` == current.params.number)
+  derive listedRefs = matchingPulls.map(item => PullRef(environmentId=item.environmentId, projectId=item.projectId, host=item.host, repository=item.repository, number=item.number, routeKey=item.routeKey))
+  derive pullRefs = pullLink.length > 0 ? pullLink.filter(ref => catalog.environments.filter(env => env.id == ref.environmentId and env.enabled and env.status == "Connected").length > 0) : listedRefs
+  resource pullRequestDetail = loadPullRequestDetail(pullRefs) as shape PullRequestDetail else empty()
+  resource pullRequestActivity = loadPullRequestActivity(pullRefs) as shape PullRequestActivity else empty()
+  state pullFileRevision = 0
+  state collapsedDiffFiles: string[] = []
+  state diffJumped = ""
+  task clearHiddenPullFiles when not pullDetailRoute key=current.name
+    change(resetPullFiles)
+  action resetPullFiles
+    pullFileRevision = 0
+    collapsedDiffFiles = []
+    diffJumped = ""
+  resource pullFiles = loadPullFiles(pullRefs, pullFileRevision) as shape PullFileList else empty()
+  state hidePullTests = false persist
+  derive visiblePullFiles = pullFiles.files.filter(file => not hidePullTests or not file.testFile)
+  derive hiddenPullFileCount = pullFiles.files.length - visiblePullFiles.length
+  action togglePullTests
+    hidePullTests = not hidePullTests
+  action retryPullFiles
+    pullFileRevision = pullFileRevision + 1
+  derive diffPath = current.name == "pullFile" ? current.params.file : ""
+  derive diffVisit = current.name == "pullFile" ? `${current.id}:${diffPath}` : ""
+  derive diffFileFound = pullFiles.files.filter(file => file.path == diffPath).length > 0
+  derive diffVisibleFiles = pullFiles.files.filter(file => not hidePullTests or not file.testFile or file.path == diffPath)
+  resource diffRows = pullDiffRows(current.name == "pullFile" ? diffVisibleFiles : [], collapsedDiffFiles) as shape PullDiffRow[] else empty()
+  task fetchDiffTarget when current.name == "pullFile" and not diffFileFound and pullFiles.nextCursor != "" and pullFiles.error == "" and not pending(pullFiles) key=`${diffVisit}:${pullFiles.nextCursor}`
+    after(1, retryPullFiles)
+  task jumpToPullFile when current.name == "pullFile" and diffVisit != diffJumped and diffRows.filter(row => row.key == `file:${diffPath}`).length > 0 key=diffVisit
+    after(1, revealPullFile)
+  action revealPullFile
+    scrollIntoView("pull-diff-lines", `file:${diffPath}`, block="start", behavior="instant")
+    diffJumped = diffVisit
+  action openPullFile(project: string, number: number, file: string)
+    collapsedDiffFiles = []
+    nav = push(nav, path("pullFile", project, `${number}`, file))
+  action foldDiffFile(file: string)
+    collapsedDiffFiles = collapsedDiffFiles.includes(file) ? collapsedDiffFiles.filter(path => path != file) : collapsedDiffFiles.concat([file])
   resource terminalAccess = loadTerminalAccess(activeThreadId) as shape TerminalAccess else empty()
   resource terminalMenu = loadTerminalMenu(activeThreadId, threadRoute.name == "terminal" ? threadRoute.params.terminalId : "", terminalAccess.canRead, terminalAccess.canOperate, terminalClock) as shape TerminalMenu else empty()
   resource terminal = loadTerminal(activeThreadId, threadRoute.name == "terminal" ? threadRoute.params.terminalId : "", terminalAccess.canRead, terminalAccess.canOperate, terminalClock) as shape TerminalView else empty()
@@ -1018,7 +1260,7 @@ component T3Code
   derive pairError = match paired { case some(reply) => reply.error, case none => "" }
   derive sendError = failed(sent) ? "The message could not be sent. Try again." : match sent { case some(reply) => reply.error, case none => "" }
   derive current = top(nav)
-  derive selectedPullRequest = first(matchingPulls.filter(item => matchingPulls.length == 1))
+  derive selectedPullRequest = first(matchingPulls.length == 1 ? matchingPulls : pullRequestDetail.items)
   derive duoFolded = device.kind == "duo-folded"
   derive duoDevice = duoFolded or device.kind == "duo-unfolded"
   derive split = device.split
@@ -1595,14 +1837,24 @@ component T3Code
 
   action applyPullSearch
     pullQuery = pullSearchText
+    pullPageIndex = 0
+
+  action resetPullPages
+    pullPageIndex = 0
+
+  action morePulls
+    if pullRequests.hasMore and not pending(pullRequests)
+      pullPageIndex = pullPageIndex + 1
 
   action filterPullState(value: string)
-    if value == "open" or value == "closed" or value == "merged" or value == "all"
-      pullState = value
+    if value != pullState and (value == "open" or value == "closed" or value == "merged" or value == "all")
+      editPullPrefs("state", value, [])
+      pullPageIndex = 0
 
   action filterPullInvolvement(value: string)
-    if value == "all" or value == "reviewing" or value == "authored"
-      pullInvolvement = value
+    if value != pullInvolvement and (value == "all" or value == "reviewing" or value == "authored")
+      editPullPrefs("involvement", value, [])
+      pullPageIndex = 0
 
   action openPullRequest(projectId: string, number: number)
     nav = push(nav, path("pullRequest", projectId, `${number}`))
@@ -2718,22 +2970,41 @@ component T3Code
                     input type="search" value=pullSearchDraft input=editPullSearch placeholder="Search pull requests" aria-label="Search pull requests" testId="pulls-search"
                   scroll overflow-x="auto" overflow-y="hidden" flex-shrink=0 background-color="screen" testId="pulls-filters"
                     row gap=8 align-items="center" padding="2px 16px 10px"
+                      if device.kind == "web" or device.kind == ""
+                        button popovertarget="pull-controls-menu" aria-haspopup="menu" aria-label=(pullControls.count > 0 ? `Filters, ${pullControls.count} active` : "More filters") appearance="none" display="flex" align-items="center" gap=5.25 padding="5.25px 10.5px" min-height=28 border-radius=16 backgroundMaterial="glass" color=(pullControls.count > 0 ? "white" : "muted") background-color=(pullControls.count > 0 ? "AccentColor" : "transparent") testId="pull-filter-more"
+                          image "symbol:filter" width=15 height=15 flex-shrink=0
+                          text (pullControls.count > 0 ? `${pullControls.count}` : "Filters") font-size="0.875rem" font-weight=500
+                      else
+                        workspace-filter-menu chip-label=(pullControls.count > 0 ? `${pullControls.count}` : "Filters") grouped-options=pullControls.menu active=(pullControls.count > 0 ? "true" : "false") accessibility-label=(pullControls.count > 0 ? `Filters, ${pullControls.count} active` : "More filters") test-id="pull-filter-more" testId="pull-filter-more" message=choosePullControl flex-shrink=0
+                      if catalog.environments.length > 1
+                        if device.kind != "web" and device.kind != ""
+                          workspace-filter-menu chip-label=(selectedPullEnvironment == "" ? "All environments" : environmentLabel(catalog, selectedPullEnvironment)) options-query=("=All%20environments&" + catalog.environments.map(env => `${encodeURIComponent(env.id)}=${encodeURIComponent(env.label)}`).join("&")) selected-id=selectedPullEnvironment active=(selectedPullEnvironment != "" ? "true" : "false") accessibility-label="Choose pull request environment" test-id="pull-filter-environment" testId="pull-filter-environment" message=filterPullEnvironment flex-shrink=0
+                        else
+                          button popovertarget="pull-environments-menu" aria-haspopup="menu" aria-label="Choose pull request environment" appearance="none" display="flex" align-items="center" gap=5.25 border-radius=16 padding="5.25px 10.5px" min-height=28 white-space="nowrap" backgroundMaterial="glass" font-size="0.875rem" font-weight=500 color=(selectedPullEnvironment != "" ? "white" : "muted") background-color=(selectedPullEnvironment != "" ? "AccentColor" : "transparent") testId="pull-filter-environment"
+                            text (selectedPullEnvironment == "" ? "All environments" : environmentLabel(catalog, selectedPullEnvironment)) max-width=180 line-clamp=1
+                            image "symbol:sf/chevron.down" width=11 height=11
                       PullFilterChip(field="state", selected=pullState, options=["open", "closed", "merged", "all"], label="Filter by state", native=(device.kind != "web" and device.kind != ""), choose=filterPullState)
                       PullFilterChip(field="involvement", selected=pullInvolvement, options=["all", "reviewing", "authored"], label="Filter by involvement", native=(device.kind != "web" and device.kind != ""), choose=filterPullInvolvement)
+                      PullFacetChip(field="labels", title=(pullLabels.length > 0 ? `Labels ${pullLabels.length}` : "Labels"), label="Filter by label", active=(pullLabels.length > 0), facet=facets.labels, native=(device.kind != "web" and device.kind != ""), choose=labelMenuAction)
+                      PullFacetChip(field="authors", title=(pullAuthor == "me" ? "By you" : pullAuthor != "" ? pullAuthor : "Author"), label="Filter by author", active=(pullAuthor != ""), facet=facets.authors, native=(device.kind != "web" and device.kind != ""), choose=authorMenuAction)
+                  if pullPrefsError != ""
+                    text pullPrefsError color="danger" padding="7px 14px" role="status" testId="pull-preference-error"
                   if pullRequests.items.length == 0
                     scroll id="pulls" flex=1 min-height=0 background-color="screen"
                       if pending(pullRequests) or not environmentState.loaded or pending(catalog)
                         column align-items="center" padding="48px 0"
                           progress width=18 height=18 aria-label="Loading pull requests" testId="pulls-loading"
                       else
-                        column align-items="center" padding="80px 64px" gap=8
-                          text (pullRequests.error != "" ? "Couldn't load pull requests" : catalog.environments.length == 0 ? "Connect an environment" : catalog.environments.filter(env => env.enabled and env.status == "Connected").length == 0 ? "Environment offline" : pullQuery != "" ? "No results" : "No matching pull requests") role="heading" aria-level=3 font-size=20 font-weight=700 text-align="center" testId="pulls-empty"
-                          text (pullRequests.error != "" ? pullRequests.error : catalog.environments.length == 0 ? "Add an environment in Settings to browse its pull requests." : catalog.environments.filter(env => env.enabled and env.status == "Connected").length == 0 ? "Reconnect to load pull requests that aren't saved on this device." : "Pull requests from the selected environments' projects appear here.") font-size=16 line-height=24 text-align="center" color="muted" testId="pulls-empty-detail"
+                        column align-items="stretch" padding="70px 56px" gap=7 overflow-wrap="anywhere"
+                          text (pullRequests.error != "" ? "Couldn't load pull requests" : catalog.environments.length == 0 ? "Connect an environment" : catalog.environments.filter(env => env.enabled and env.status == "Connected").length == 0 ? "Environment offline" : pullQuery != "" ? "No results" : "No matching pull requests") role="heading" aria-level=3 font-size="1.3125rem" line-height="1.75rem" font-weight=700 text-align="center" testId="pulls-empty"
+                          text (pullRequests.error != "" ? pullRequests.error : catalog.environments.length == 0 ? "Add an environment in Settings to browse its pull requests." : catalog.environments.filter(env => env.enabled and env.status == "Connected").length == 0 ? "Reconnect to load pull requests that aren't saved on this device." : "Pull requests from the selected environments' projects appear here.") font-size="1rem" line-height="1.5rem" text-align="center" color="muted" testId="pulls-empty-detail"
+                      if pullRequests.hasMore
+                        PullPageFooter(error=pullRequests.moreError, busy=pending(pullRequests), load=morePulls)
                   else
                     list id="pulls-list" appearance="none" flex=1 min-height=0 background-color="screen"
                       if pullRequests.error != ""
                         text pullRequests.error padding="10.5px 14px" font-size=13 line-height="17px" color="muted" testId="pulls-error"
-                      for pull in pullRequests.items key=`${pull.routeKey}:${pull.number}`
+                      for pull in orderedPulls key=`${pull.routeKey}:${pull.number}`
                         button press=openPullRequest(pull.routeKey, pull.number) appearance="none" aria-label=pull.row.accessible testId=`pull-${pull.environmentId}-${pull.host}-${pull.repository}-${pull.projectId}-${pull.number}` width="100%" box-sizing="border-box" display="flex" flex-direction="row" align-items="flex-start" text-align="left" gap=10.5 padding="0 14px" border="none" background-color="transparent" color="foreground"
                           column position="relative" flex-shrink=0 margin-top=8.75 width=20 height=20 aria-hidden=true
                             if pull.row.status == "Open" or pull.row.status == "Draft"
@@ -2771,6 +3042,31 @@ component T3Code
                                     text pull.row.addedText font-size=12 line-height="16px" font-weight=500 font-variant-numeric="tabular-nums" color="status-done"
                                   if pull.row.deletedText != ""
                                     text pull.row.deletedText font-size=12 line-height="16px" font-weight=500 font-variant-numeric="tabular-nums" color="danger"
+                      if pullRequests.hasMore
+                        PullPageFooter(error=pullRequests.moreError, busy=pending(pullRequests), load=morePulls)
+              if e.name == "pullFilterSearch"
+                column navigationKey=`${e.id}` navigationPresentation="modal" navigationDetent="75% large" navigationInitialDetent="75%" navigationGrabber="visible" navigationScroll="pr-facet-results" data-workspace-header="editor" data-search-placement=(split ? "integrated" : "toolbar") position="absolute" inset=0 background-color="screen" display="flex" flex-direction="column"
+                  header
+                    button id="back" press=backPullRequest aria-label=(facetKind == "labels" ? "Close label filter" : "Close author filter") testId="pr-facet-close"
+                      image "symbol:close"
+                    text (facetKind == "labels" ? "Filter by label" : facetKind == "authors" ? "Filter by author" : "Unknown filter") role="heading" aria-level=2
+                    input type="search" value=facetDraft input=editFacetQuery placeholder=(facetKind == "labels" ? "Search labels" : "Search authors") aria-label=(facetKind == "labels" ? "Search labels" : "Search authors") testId="pr-facet-query"
+                  scroll id="pr-facet-results" flex=1 min-height=0 padding=(split ? "16px" : "16px 16px calc(env(safe-area-inset-bottom) + 72px)")
+                    if facetRows.length > 0
+                      column border-radius=14 overflow="hidden" background-color="card"
+                        for option, index in facetRows key=option.id
+                          button role=(facetKind == "labels" ? "checkbox" : "radio") aria-checked=option.selected aria-label=option.title press=chooseFacetRow(option.id) appearance="none" display="flex" align-items="center" gap=10.5 min-height=49 padding="10.5px 14px" box-sizing="border-box" color="foreground" text-align="left" border-bottom=(index + 1 < facetRows.length ? "1px solid border-subtle" : "none") testId=`pr-facet-result-${option.id}`
+                            if facetKind == "labels"
+                              box width=8.75 height=8.75 border-radius=5 background-color=(option.color == "" ? "transparent" : option.color) flex-shrink=0
+                            text option.title flex=1 min-width=0 font-size="1rem" line-height="1.4375rem" font-weight=500 line-clamp=1
+                            if option.selected
+                              image "symbol:checkmark" width=16 height=16 font-weight=600 color="icon" flex-shrink=0
+                    else if facetKind != "" and not facetSettled
+                      progress aria-label="Searching" testId="pr-facet-loading"
+                    else
+                      column align-items="center" gap=7 padding="36px 16px"
+                        text (hostedFacets.failed ? "Couldn't search the host" : facetKind == "labels" ? "No matching labels" : "No matching authors") font="-exact-headline" testId="pr-facet-empty"
+                        text (hostedFacets.failed ? "The host didn't answer. Try again in a moment." : facetKind == "labels" ? "Search the labels of the repositories this list covers." : "Search the authors of the repositories this list covers.") font="-exact-footnote" color="muted" text-align="center"
               if e.name == "pullRequest"
                 column navigationKey=`${e.id}` navigationScroll="pull-request-detail" position="absolute" inset=0 display="flex" flex-direction="column" background-color="screen"
                   header
@@ -2778,13 +3074,15 @@ component T3Code
                       image "symbol:back"
                     text (match selectedPullRequest { case some(pull) => `#${pull.number} ${pull.title}`, case none => "Pull request" }) role="heading" aria-level=2 line-clamp=1
                   scroll id="pull-request-detail" flex=1 min-height=0 padding=16
-                    if pending(pullRequests)
+                    if pending(pullRequests) or (matchingPulls.length == 0 and pullLink.length > 0 and (pending(catalog) or pending(pullRequestDetail)))
                       row align-items="center" gap=8
                         progress width=16 height=16
                         text "Loading pull requests…" color="muted" testId="pull-request-list-loading"
                     else if matchingPulls.length > 1
                       text "This link matches more than one pull request. Choose one from Pull Requests." color="muted" testId="pull-request-ambiguous"
-                    else if pullRequests.error != "" and matchingPulls.length == 0
+                    else if pullLink.length > 0 and matchingPulls.length == 0 and pullRequestDetail.error != ""
+                      text pullRequestDetail.error color="danger" testId="pull-request-direct-error"
+                    else if pullRequests.error != "" and matchingPulls.length == 0 and pullLink.length == 0
                       text pullRequests.error color="danger" testId="pull-request-list-error"
                     else
                       match selectedPullRequest
@@ -2835,11 +3133,85 @@ component T3Code
                                       text comment.createdAt font-size=12 color="muted"
                               if pullRequestActivity.commits.length == 0 and pullRequestActivity.comments.length == 0
                                 text "No activity yet." padding-top=8 color="muted" testId="pull-request-activity-empty"
+                            row align-items="center" min-height=60 gap=7
+                              column flex=1 min-width=0 gap=3.5
+                                text "Changed files" role="heading" aria-level=3 font-weight=600 testId="pull-files-heading"
+                                if pullFiles.files.length > 0
+                                  text `${visiblePullFiles.length} ${hiddenPullFileCount > 0 ? "visible" : "changed"} ${visiblePullFiles.length == 1 ? "file" : "files"} · ${hidePullTests ? `${hiddenPullFileCount} test ${hiddenPullFileCount == 1 ? "file" : "files"} hidden` : "Test files included"}` font-size="0.8125rem" line-height="1.0625rem" color="muted" testId="pull-files-summary"
+                              if pullFiles.files.length > 0
+                                button popovertarget="pull-file-filter-menu" aria-label="Filter review files" aria-haspopup="menu" min-height=44 min-width=44 testId="pull-file-filter"
+                                  image "symbol:filter"
+                            if pending(pullFiles) and pullFiles.files.length == 0
+                              progress aria-label="Loading changed files" width=18 height=18
+                            else if pullFiles.error != "" and pullFiles.files.length == 0
+                              text pullFiles.error color="danger" testId="pull-files-error"
+                              button press=retryPullFiles testId="pull-files-retry"
+                                text "Retry loading files"
+                            else
+                              for file in visiblePullFiles key=file.path
+                                column min-width=0
+                                  button press=openPullFile(pull.routeKey, pull.number, file.path) aria-label=`View diff for ${file.path}, ${file.additions} additions, ${file.deletions} deletions` min-height=49 testId=`pull-file-${file.path}`
+                                    row min-width=0 align-items="center" gap=7
+                                      column flex=1 min-width=0 gap=1.75
+                                        text file.name font-size="0.875rem" font-weight=500 line-clamp=2
+                                        if file.directory != ""
+                                          text file.directory font-size="0.8125rem" color="muted" line-clamp=1
+                                      text `+${file.additions}` color="status-done"
+                                      text `−${file.deletions}` color="danger"
+                                  if file.omitted
+                                    text "Patch omitted" color="muted"
+                              if pullFiles.files.length == 0
+                                text "No text changes available." color="muted"
+                              else if visiblePullFiles.length == 0
+                                text (pullFiles.nextCursor != "" ? "No non-test files loaded yet" : "Only test files changed") role="heading" aria-level=3
+                                text "Test files are hidden from this review." color="muted"
+                                button press=togglePullTests testId="pull-show-test-files"
+                                  text "Show test files"
+                              if pullFiles.truncated
+                                text "Showing a partial diff." color="muted" testId="pull-files-partial"
+                              if pullFiles.nextCursor != ""
+                                if pullFiles.error != ""
+                                  text pullFiles.error color="danger"
+                                button press=retryPullFiles disabled=pending(pullFiles) min-height=44 testId="pull-files-more"
+                                  text (pullFiles.error != "" ? "Retry loading files" : "Load more files")
                             text `Updated ${pull.updatedAt}` font-size=13 color="muted"
                             button press=openPullRequestUrl(pull.url) buttonStyle="filled" testId="pull-request-open-url"
                               text "Open in source control"
                         case none
                           text "This pull request is no longer available." color="muted" testId="pull-request-not-found"
+              if e.name == "pullFile"
+                column navigationKey=`${e.id}` navigationScroll="pull-diff-lines" position="absolute" inset=0 background-color="screen" display="flex" flex-direction="column"
+                  header
+                    button id="back" press=backPullRequest aria-label="Back to pull request" testId="pull-diff-back"
+                      image "symbol:back"
+                    text "Changes" role="heading" aria-level=2
+                  text `#${e.params.number} · ${diffVisibleFiles.length} ${diffVisibleFiles.length == 1 ? "file" : "files"}` color="muted" font="-exact-footnote" padding="7px 14px" testId="pull-diff-summary"
+                  if pullFiles.error != ""
+                    text pullFiles.error color="danger" padding=14
+                    button press=retryPullFiles testId="pull-diff-retry"
+                      text "Retry loading files"
+                  else if not diffFileFound and (pending(pullFiles) or pending(catalog) or pullFiles.nextCursor != "")
+                    progress aria-label="Loading changes" testId="pull-diff-loading"
+                  else if not diffFileFound
+                    text "This file is not in the available diff." color="muted" padding=14 testId="pull-diff-missing"
+                  list id="pull-diff-lines" appearance="none" virtualized=true flex=1 min-height=0 estimated-item-height=22 background-color="code-surface"
+                    for line in diffRows key=line.key
+                      column min-width=0
+                        if line.kind == "file"
+                          button press=foldDiffFile(line.path) aria-expanded=line.expanded aria-label=`${line.text}, ${line.added} additions, ${line.deleted} deletions` display="flex" align-items="center" gap=7 padding="7px 14px" min-height=44 text-align="left" background-color="card" testId=`pull-diff-file-${line.path}`
+                            image (line.expanded ? "symbol:sf/chevron.down" : "symbol:forward-chevron") width=11 height=11
+                            text line.text flex=1 min-width=0 line-clamp=2 font="-exact-footnote" font-weight=600
+                            text `+${line.added}` color="status-done" font="-exact-caption1"
+                            text `−${line.deleted}` color="danger" font="-exact-caption1"
+                        else if line.kind == "hunk" or line.kind == "meta"
+                          text line.text user-select="text" font-family="ui-monospace" font-size="0.75rem" line-height="1.375rem" color="muted" padding="0 12px" white-space="pre-wrap" overflow-wrap="break-word" testId=`pull-diff-${line.key}`
+                        else
+                          row min-height=22 align-items="stretch" background-color=(line.kind == "addition" ? "diff-add-fill" : line.kind == "deletion" ? "diff-remove-fill" : "transparent")
+                            text (line.newLine != "" ? line.newLine : line.oldLine) width=42 padding-right=7 box-sizing="border-box" text-align="right" color="muted" font-family="ui-monospace" font-size="0.6875rem" line-height="1.375rem" font-variant-numeric="tabular-nums" flex-shrink=0
+                            text `${line.prefix}${line.text == "" ? " " : line.text}` user-select="text" flex=1 min-width=0 font-family="ui-monospace" font-size="0.75rem" line-height="1.375rem" color="foreground" padding-right=7 white-space="pre-wrap" overflow-wrap="break-word" testId=`pull-diff-${line.key}`
+                  if pullFiles.nextCursor != "" and diffFileFound
+                    button press=retryPullFiles disabled=pending(pullFiles) min-height=44 testId="pull-diff-more"
+                      text "Load more files"
               if e.name == "usage"
                 column navigationKey=`${e.id}` navigationScroll="usage" position="absolute" inset=0 display="flex" flex-direction="column"
                   header
@@ -2952,8 +3324,27 @@ component T3Code
           for environment in catalog.environments key=environment.id
             button press=filterEnvironment(environment.id) role="menuitemradio" aria-checked=(selectedEnvironment == environment.id) popovertarget="environment-filter-menu" popovertargetaction="hide" testId=`filter-${environment.id}`
               text environment.label
+        column id="pull-environments-menu" popover="auto" role="menu" aria-label="Choose pull request environment"
+          button press=filterPullEnvironment("") role="menuitemradio" aria-checked=(selectedPullEnvironment == "") popovertarget="pull-environments-menu" popovertargetaction="hide" testId="pull-environment-all"
+            text "All environments"
+          for env in catalog.environments key=env.id
+            button press=filterPullEnvironment(env.id) role="menuitemradio" aria-checked=(selectedPullEnvironment == env.id) popovertarget="pull-environments-menu" popovertargetaction="hide" testId=`pull-environment-${env.id}`
+              text env.label
+        column id="pull-controls-menu" popover="auto" role="menu" aria-label="More filters" max-height="70dvh" overflow-y="auto"
+          for group in pullControls.groups key=group.id
+            button role="menuitem" aria-haspopup="menu" popovertarget=`pull-controls-${group.id}` testId=`pull-more-${group.id}`
+              text group.title
+              image "symbol:forward-chevron"
+            column id=`pull-controls-${group.id}` popover="auto" role="menu" aria-label=group.title
+              for option in group.options key=option.id
+                button role="menuitemradio" aria-checked=option.selected press=choosePullControl(option.id) popovertarget="pull-controls-menu" popovertargetaction="hide" testId=`pull-choice-${option.id}`
+                  text option.title
+          button role="menuitem" disabled=(not pullControls.reset) press=choosePullControl("reset") popovertarget="pull-controls-menu" popovertargetaction="hide" testId="pull-more-reset"
+            text "Reset filters"
         PullFilterMenu(field="state", selected=pullState, options=["open", "closed", "merged", "all"], label="Filter by state", choose=filterPullState)
         PullFilterMenu(field="involvement", selected=pullInvolvement, options=["all", "reviewing", "authored"], label="Filter by involvement", choose=filterPullInvolvement)
+        PullFacetMenu(field="labels", label="Filter by label", facet=facets.labels, choose=labelMenuAction)
+        PullFacetMenu(field="authors", label="Filter by author", facet=facets.authors, choose=authorMenuAction)
         column id="project-filter-menu" popover="auto" role="menu" aria-label="Filter threads by project"
           button press=filterProject("") role="menuitemradio" aria-checked=(selectedProject == "") popovertarget="project-filter-menu" popovertargetaction="hide" testId="project-all"
             text "All projects"
@@ -3129,6 +3520,9 @@ component T3Code
           image "symbol:sf/plus"
           text "Open new terminal"
           text `Start another shell in ${terminalMenu.workspaceRoot == "" ? "this workspace" : terminalBasename(terminalMenu.workspaceRoot)}`
+      column id="pull-file-filter-menu" popover="auto" role="menu" aria-label="Review files"
+        button role="menuitemcheckbox" aria-checked=hidePullTests press=togglePullTests popovertarget="pull-file-filter-menu" popovertargetaction="hide" testId="pull-hide-test-files"
+          text "Hide test files"
       column id="terminal-options-menu" popover="auto" role="menu" aria-label="Terminal options"
         button role="menuitem" popovertarget="terminal-text-size-menu"
           image "symbol:sf/textformat.size"
@@ -3170,15 +3564,15 @@ component T3Code
         button role="tab" aria-controls="panel-threadDetail" aria-selected=(nav.tab == "threadDetail") press=selectTab("threadDetail") testId="tab-threadDetail" display="none"
           image "symbol:sf/text.bubble"
           text "Thread"
-        button role="tab" appearance="none" aria-controls="panel-pullRequests" aria-selected=(nav.tab == "pullRequests") press=selectTab("pullRequests") testId="tab-pullRequests" flex=1 display="flex" flex-direction="column" justify-content="center" align-items="center" padding="0 8px" gap=3 border="none" background-color="transparent" color=(nav.tab == "pullRequests" ? "AccentColor" : "muted") font-size=12 font-weight=500
+        button role="tab" appearance="none" aria-controls="panel-pullRequests" aria-selected=(nav.tab == "pullRequests") press=selectTab("pullRequests") testId="tab-pullRequests" flex=1 display="flex" flex-direction="column" justify-content="center" align-items="center" padding="0 8px" gap=3 border="none" background-color="transparent" color=(nav.tab == "pullRequests" ? "tab-selected" : "tab-muted") font-size="0.75rem" font-weight=500
           if device.kind == "web"
-            svg viewBox="0 0 24 24" width=20 height=20 fill="none" stroke=(nav.tab == "pullRequests" ? "AccentColor" : "muted") stroke-width=2 stroke-linecap="round" stroke-linejoin="round" aria-hidden=true
+            svg viewBox="0 0 24 24" width=20 height=20 fill="none" stroke=(nav.tab == "pullRequests" ? "tab-selected" : "tab-muted") stroke-width=2 stroke-linecap="round" stroke-linejoin="round" aria-hidden=true
               path d="M6 8v8 M18 16V9a3 3 0 0 0-3-3h-4 M14 3l-3 3 3 3"
               circle cx=6 cy=6 r=2
               circle cx=6 cy=18 r=2
               circle cx=18 cy=18 r=2
           else
-            image "assets/pull-request.png" width=20 height=20 -exact-tint-color=(nav.tab == "pullRequests" ? "AccentColor" : "muted")
+            image "assets/pull-request.png" width=20 height=20 -exact-tint-color=(nav.tab == "pullRequests" ? "tab-selected" : "tab-muted")
           text "PRs"
         button role="tab" aria-controls="panel-usage" aria-selected=(nav.tab == "usage") press=selectTab("usage") testId="tab-usage" flex=1
           image (device.kind == "web" ? "symbol:chart" : "symbol:sf/chart.bar.xaxis")
@@ -3335,6 +3729,55 @@ component ThreadList
                   text thread.title aria-label=(thread.regeneratingTitle ? `${thread.title}, regenerating title` : thread.title) opacity=(thread.regeneratingTitle ? 0.55 : 1) font-size=16 line-height="23px" font-weight=400 line-clamp=1 color=(sidebar and selectedId == thread.id ? "foreground" : sidebar ? "sidebar-muted" : "muted")
                   SearchExcerpt(hits=searchHits, id=thread.id)
                 text (shelf == "snoozed" ? wakeLabel(thread.wakeAt - now) : compactAge(thread.activityAt, now)) testId=`${shelf == "snoozed" ? "wake" : "age"}-${thread.id}` font-family="Menlo" font-size="0.875rem" line-height="1.1875rem" color=(sidebar ? "sidebar-muted" : "muted") font-variant-numeric="tabular-nums"
+
+component PullPageFooter
+  props
+    error: string
+    busy: bool
+    load: action
+  view
+    column align-items="center" gap=7 padding="14px 28px"
+      if busy
+        progress width=18 height=18 aria-label="Loading more pull requests" testId="pulls-loading-more"
+      else
+        if error != ""
+          text error font-size=13 line-height="17px" color="muted" text-align="center" testId="pulls-more-error"
+        button press=load aria-label=(error == "" ? "Load more pull requests" : "Retry loading more pull requests") buttonStyle="bordered" testId="pulls-more"
+          text (error == "" ? "Load more" : "Try again")
+
+component PullFacetChip
+  props
+    field: string
+    title: string
+    label: string
+    active: bool
+    facet: PullFacet
+    native: bool
+    choose: action
+  view
+    if native
+      workspace-filter-menu chip-label=title flat-options=facet.menu active=(active ? "true" : "false") accessibility-label=label test-id=`pull-filter-${field}` testId=`pull-filter-${field}` message=choose flex-shrink=0
+    else
+      button popovertarget=`pull-facet-${field}` aria-haspopup="menu" aria-label=label appearance="none" display="flex" align-items="center" gap=5.25 border-radius=16 padding="5.25px 10.5px" min-height=28 flex-shrink=0 white-space="nowrap" backgroundMaterial="glass" color=(active ? "white" : "muted") background-color=(active ? "AccentColor" : "transparent") font-size="0.875rem" font-weight=500 testId=`pull-filter-${field}`
+        text title max-width=180 line-clamp=1
+        image "symbol:sf/chevron.down" width=11 height=11
+
+component PullFacetMenu
+  props
+    field: string
+    label: string
+    facet: PullFacet
+    choose: action
+  view
+    column id=`pull-facet-${field}` popover="auto" role="menu" aria-label=label max-height="70dvh" overflow-y="auto"
+      button role="menuitem" press=choose("search") popovertarget=`pull-facet-${field}` popovertargetaction="hide" testId=`pull-search-${field}`
+        image "symbol:search"
+        text `Search ${field}…`
+      for option in facet.options key=option.id
+        button role=(field == "labels" ? "menuitemcheckbox" : "menuitemradio") aria-checked=option.selected press=choose(`value:${option.id}`) popovertarget=`pull-facet-${field}` popovertargetaction="hide" testId=`pull-${field}-${option.id}`
+          if option.color != ""
+            box width=10 height=10 border-radius=5 background-color=option.color flex-shrink=0
+          text option.title
 
 component PullFilterChip
   props
