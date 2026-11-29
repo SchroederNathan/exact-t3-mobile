@@ -1,0 +1,510 @@
+Command line invocation:
+    /Applications/Xcode.app/Contents/Developer/usr/bin/xcodebuild test -project /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/WorkspaceTests.xcodeproj -scheme WorkspaceTests -destination id=90900400-D7E5-4824-98DD-3A13E29D579E -parallel-testing-enabled NO -derivedDataPath /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd -resultBundlePath /tmp/exact-tab-qa.UYOo80/fixed-duo.xcresult
+
+Writing result bundle at path:
+	/tmp/exact-tab-qa.UYOo80/fixed-duo.xcresult
+
+ComputePackagePrebuildTargetDependencyGraph
+
+Prepare packages
+
+CreateBuildRequest
+
+SendProjectDescription
+
+CreateBuildOperation
+
+ComputeTargetDependencyGraph
+note: Building targets in dependency order
+note: Target dependency graph (1 target)
+    Target 'WorkspaceTests' in project 'WorkspaceTests' (no dependencies)
+
+GatherProvisioningInputs
+
+CreateBuildDescription
+
+ExecuteExternalTool /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang -v -E -dM -isysroot /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator27.2.sdk -x c -c /dev/null
+
+ExecuteExternalTool /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc --version
+
+ExecuteExternalTool /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/ld -version_details
+
+Build description signature: f8893560c6cfafa8b207fe70805fd8c0
+Build description path: /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/XCBuildData/f8893560c6cfafa8b207fe70805fd8c0.xcbuilddata
+CreateBuildDirectory /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/SDKExplicitPrecompiledModules
+    cd /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/WorkspaceTests.xcodeproj
+    builtin-create-build-directory /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/SDKExplicitPrecompiledModules
+
+CreateBuildDirectory /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/ModuleCache.noindex
+    cd /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/WorkspaceTests.xcodeproj
+    builtin-create-build-directory /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/ModuleCache.noindex
+
+CreateBuildDirectory /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Products
+    cd /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/WorkspaceTests.xcodeproj
+    builtin-create-build-directory /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Products
+
+CreateBuildDirectory /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex
+    cd /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/WorkspaceTests.xcodeproj
+    builtin-create-build-directory /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex
+
+CreateBuildDirectory /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/CompilationCache.noindex
+    cd /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/WorkspaceTests.xcodeproj
+    builtin-create-build-directory /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/CompilationCache.noindex
+
+ClangStatCache /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang-stat-cache /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator27.2.sdk /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/SDKStatCaches.noindex/iphonesimulator27.2-24B8118-9aa026f88bf9ed31cff8761912ac5bd1cc78df9d8a9de6526dea716b1c70fd8e.sdkstatcache
+    cd /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/WorkspaceTests.xcodeproj
+    /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang-stat-cache /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator27.2.sdk -o /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/SDKStatCaches.noindex/iphonesimulator27.2-24B8118-9aa026f88bf9ed31cff8761912ac5bd1cc78df9d8a9de6526dea716b1c70fd8e.sdkstatcache
+
+CreateBuildDirectory /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Products/Debug-iphonesimulator
+    cd /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/WorkspaceTests.xcodeproj
+    builtin-create-build-directory /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Products/Debug-iphonesimulator
+
+CreateBuildDirectory /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules
+    cd /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/WorkspaceTests.xcodeproj
+    builtin-create-build-directory /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules
+
+CreateBuildDirectory /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/PrecompiledHeaders
+    cd /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/WorkspaceTests.xcodeproj
+    builtin-create-build-directory /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/PrecompiledHeaders
+
+CreateBuildDirectory /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules
+    cd /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/WorkspaceTests.xcodeproj
+    builtin-create-build-directory /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules
+
+CreateBuildDirectory /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/EagerLinkingTBDs/Debug-iphonesimulator
+    cd /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/WorkspaceTests.xcodeproj
+    builtin-create-build-directory /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/EagerLinkingTBDs/Debug-iphonesimulator
+
+WriteAuxiliaryFile /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests-e03693ad2a6c5820a1c0b70487192fbd-VFS-iphonesimulator/all-product-headers.yaml
+    cd /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/WorkspaceTests.xcodeproj
+    write-file /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests-e03693ad2a6c5820a1c0b70487192fbd-VFS-iphonesimulator/all-product-headers.yaml
+
+WriteAuxiliaryFile /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/WorkspaceTests.hmap (in target 'WorkspaceTests' from project 'WorkspaceTests')
+    cd /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753
+    write-file /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/WorkspaceTests.hmap
+
+WriteAuxiliaryFile /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/WorkspaceTests.DependencyMetadataFileList (in target 'WorkspaceTests' from project 'WorkspaceTests')
+    cd /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753
+    write-file /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/WorkspaceTests.DependencyMetadataFileList
+
+WriteAuxiliaryFile /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/WorkspaceTests-own-target-headers.hmap (in target 'WorkspaceTests' from project 'WorkspaceTests')
+    cd /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753
+    write-file /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/WorkspaceTests-own-target-headers.hmap
+
+WriteAuxiliaryFile /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/WorkspaceTests.DependencyStaticMetadataFileList (in target 'WorkspaceTests' from project 'WorkspaceTests')
+    cd /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753
+    write-file /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/WorkspaceTests.DependencyStaticMetadataFileList
+
+WriteAuxiliaryFile /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/WorkspaceTests-project-headers.hmap (in target 'WorkspaceTests' from project 'WorkspaceTests')
+    cd /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753
+    write-file /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/WorkspaceTests-project-headers.hmap
+
+WriteAuxiliaryFile /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/empty-WorkspaceTests.plist (in target 'WorkspaceTests' from project 'WorkspaceTests')
+    cd /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753
+    write-file /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/empty-WorkspaceTests.plist
+
+WriteAuxiliaryFile /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/WorkspaceTests-generated-files.hmap (in target 'WorkspaceTests' from project 'WorkspaceTests')
+    cd /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753
+    write-file /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/WorkspaceTests-generated-files.hmap
+
+WriteAuxiliaryFile /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/WorkspaceTests-all-target-headers.hmap (in target 'WorkspaceTests' from project 'WorkspaceTests')
+    cd /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753
+    write-file /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/WorkspaceTests-all-target-headers.hmap
+
+WriteAuxiliaryFile /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/WorkspaceTests-all-non-framework-target-headers.hmap (in target 'WorkspaceTests' from project 'WorkspaceTests')
+    cd /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753
+    write-file /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/WorkspaceTests-all-non-framework-target-headers.hmap
+
+WriteAuxiliaryFile /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/ProductTypeInfoPlistAdditions.plist (in target 'WorkspaceTests' from project 'WorkspaceTests')
+    cd /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753
+    write-file /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/ProductTypeInfoPlistAdditions.plist
+
+WriteAuxiliaryFile /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/Objects-normal/arm64/WorkspaceTests_const_extract_protocols.json (in target 'WorkspaceTests' from project 'WorkspaceTests')
+    cd /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753
+    write-file /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/Objects-normal/arm64/WorkspaceTests_const_extract_protocols.json
+
+WriteAuxiliaryFile /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/Objects-normal/arm64/WorkspaceTests.SwiftFileList (in target 'WorkspaceTests' from project 'WorkspaceTests')
+    cd /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753
+    write-file /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/Objects-normal/arm64/WorkspaceTests.SwiftFileList
+
+WriteAuxiliaryFile /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/Objects-normal/arm64/WorkspaceTests.SwiftConstValuesFileList (in target 'WorkspaceTests' from project 'WorkspaceTests')
+    cd /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753
+    write-file /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/Objects-normal/arm64/WorkspaceTests.SwiftConstValuesFileList
+
+WriteAuxiliaryFile /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/Objects-normal/arm64/WorkspaceTests.LinkFileList (in target 'WorkspaceTests' from project 'WorkspaceTests')
+    cd /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753
+    write-file /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/Objects-normal/arm64/WorkspaceTests.LinkFileList
+
+WriteAuxiliaryFile /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/Objects-normal/arm64/WorkspaceTests-OutputFileMap.json (in target 'WorkspaceTests' from project 'WorkspaceTests')
+    cd /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753
+    write-file /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/Objects-normal/arm64/WorkspaceTests-OutputFileMap.json
+
+WriteAuxiliaryFile /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/DerivedSources/Entitlements-Simulated.plist (in target 'WorkspaceTests' from project 'WorkspaceTests')
+    cd /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753
+    write-file /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/DerivedSources/Entitlements-Simulated.plist
+
+MkDir /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Products/Debug-iphonesimulator/WorkspaceTests-Runner.app/PlugIns/WorkspaceTests.xctest (in target 'WorkspaceTests' from project 'WorkspaceTests')
+    cd /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753
+    /bin/mkdir -p /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Products/Debug-iphonesimulator/WorkspaceTests-Runner.app/PlugIns/WorkspaceTests.xctest
+
+ProcessProductPackaging "" /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/WorkspaceTests.xctest-Simulated.xcent (in target 'WorkspaceTests' from project 'WorkspaceTests')
+    cd /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753
+    
+    Entitlements:
+    
+    {
+    "application-identifier" = "PH3XBLZS8A.dev.exact.workspace.tests.xctrunner";
+    "keychain-access-groups" =     (
+        "PH3XBLZS8A.dev.exact.workspace.tests.xctrunner"
+    );
+}
+    
+    builtin-productPackagingUtility -entitlements -format xml -o /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/WorkspaceTests.xctest-Simulated.xcent
+
+ProcessProductPackagingDER /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/WorkspaceTests.xctest-Simulated.xcent /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/WorkspaceTests.xctest-Simulated.xcent.der (in target 'WorkspaceTests' from project 'WorkspaceTests')
+    cd /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753
+    /usr/bin/derq query -f xml -i /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/WorkspaceTests.xctest-Simulated.xcent -o /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/WorkspaceTests.xctest-Simulated.xcent.der --raw
+
+ProcessInfoPlistFile /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Products/Debug-iphonesimulator/WorkspaceTests-Runner.app/PlugIns/WorkspaceTests.xctest/Info.plist /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/empty-WorkspaceTests.plist (in target 'WorkspaceTests' from project 'WorkspaceTests')
+    cd /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753
+    builtin-infoPlistUtility /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/empty-WorkspaceTests.plist -producttype com.apple.product-type.bundle.ui-testing -expandbuildsettings -format binary -platform iphonesimulator -additionalcontentfile /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/ProductTypeInfoPlistAdditions.plist -o /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Products/Debug-iphonesimulator/WorkspaceTests-Runner.app/PlugIns/WorkspaceTests.xctest/Info.plist
+
+SwiftDriver WorkspaceTests normal arm64 com.apple.xcode.tools.swift.compiler (in target 'WorkspaceTests' from project 'WorkspaceTests')
+    cd /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753
+    builtin-SwiftDriver -- /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc -module-name WorkspaceTests -Onone @/var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/Objects-normal/arm64/WorkspaceTests.SwiftFileList -DDEBUG -module-alias Testing\=_Testing_Unavailable -plugin-path /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/host/plugins/testing -enable-bare-slash-regex -enable-experimental-feature DebugDescriptionMacro -sdk /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator27.2.sdk -target arm64-apple-ios17.0-simulator -g -module-cache-path /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/ModuleCache.noindex -Xfrontend -serialize-debugging-options -enable-testing -index-store-path /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Index.noindex/DataStore -Xcc -D_LIBCPP_HARDENING_MODE\=_LIBCPP_HARDENING_MODE_DEBUG -swift-version 5 -I /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Products/Debug-iphonesimulator -Isystem /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/usr/lib -F /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Products/Debug-iphonesimulator -F /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/Frameworks -F /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator27.2.sdk/Developer/Library/Frameworks -parse-as-library -c -j12 -enable-batch-mode -incremental -Xcc -ivfsstatcache -Xcc /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/SDKStatCaches.noindex/iphonesimulator27.2-24B8118-9aa026f88bf9ed31cff8761912ac5bd1cc78df9d8a9de6526dea716b1c70fd8e.sdkstatcache -output-file-map /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/Objects-normal/arm64/WorkspaceTests-OutputFileMap.json -save-temps -no-color-diagnostics -explicit-module-build -module-cache-path /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules -clang-scanner-module-cache-path /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/ModuleCache.noindex -sdk-module-cache-path /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/SDKExplicitPrecompiledModules -emit-dependencies -emit-module -emit-module-path /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/Objects-normal/arm64/WorkspaceTests.swiftmodule -serialize-diagnostics -dependency-scan-serialize-diagnostics-path /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/Objects-normal/arm64/WorkspaceTests-dependency-scan.dia -validate-clang-modules-once -clang-build-session-file /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/ModuleCache.noindex/Session.modulevalidation -Xcc -fmodules-prune-interval\=86400 -Xcc -fmodules-prune-after\=345600 -emit-const-values -const-gather-protocols-list /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/Objects-normal/arm64/WorkspaceTests_const_extract_protocols.json -Xcc -iquote -Xcc /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/WorkspaceTests-generated-files.hmap -Xcc -I/var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/WorkspaceTests-own-target-headers.hmap -Xcc -I/var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/WorkspaceTests-all-target-headers.hmap -Xcc -iquote -Xcc /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/WorkspaceTests-project-headers.hmap -Xcc -I/var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Products/Debug-iphonesimulator/include -Xcc -I/var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/DerivedSources-normal/arm64 -Xcc -I/var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/DerivedSources/arm64 -Xcc -I/var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/DerivedSources -Xcc -DDEBUG\=1 -emit-objc-header -emit-objc-header-path /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/Objects-normal/arm64/WorkspaceTests-Swift.h -working-directory /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753 -experimental-emit-module-separately -disable-cmo
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/SDKExplicitPrecompiledModules/_Builtin_stdbool-6CV6M6W9E902DETUE7HXQA40D.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/SDKExplicitPrecompiledModules/DeveloperToolsSupport-5X44Q1H5GAF9YRIOGOEJH5H6T.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/SDKExplicitPrecompiledModules/_Builtin_stddef-CJHG8G89XB36Q6MH1UKFSRV3.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/SDKExplicitPrecompiledModules/_Builtin_stdarg-1RFN8J5A6EWDX8DYZF8SRGRL7.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/SDKExplicitPrecompiledModules/_SwiftConcurrencyShims-BS1MAOK531OCS096I1R0F7PE3.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/SDKExplicitPrecompiledModules/_AvailabilityInternal-27U3BR61OVEWTZGPIME43Y754.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/SDKExplicitPrecompiledModules/ptrcheck-689GPPL2HJ6N0PX25UBHTUBZB.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/SDKExplicitPrecompiledModules/_Builtin_float-UYQKNESJY52U4I1VGO3SOPNV.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/SDKExplicitPrecompiledModules/ptrauth-E9FJ5NICVLJFHRD3PC9U9TERC.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/SDKExplicitPrecompiledModules/SwiftShims-35TQWBR7PLQX95JU79VUSQ2O7.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/SDKExplicitPrecompiledModules/_DarwinFoundation1-BYBWAM14GO3IZ5HZGX2RN6B8.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/SDKExplicitPrecompiledModules/_DarwinFoundation2-CGA6VCCEL90EGNYOXQTZ1S39V.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/SDKExplicitPrecompiledModules/_Builtin_limits-10SW2R037VOLYE9SYY6Q3N0BB.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/SDKExplicitPrecompiledModules/string_h-1UZJL3PK7QHCFRAHDTY78PICE.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/SDKExplicitPrecompiledModules/sys_types-3CFOZIQFXKTOUOAQFUIG1YMVL.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/SDKExplicitPrecompiledModules/_Builtin_tgmath-C5DV8JRI7BRJXLSWD7A1B7CWA.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/SDKExplicitPrecompiledModules/_Builtin_stdint-MJ45BQBMGS221HZTCN4YIW66.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/SDKExplicitPrecompiledModules/_DarwinFoundation3-5PWUHWWCODM0CVI4VGNPPLM5G.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/SDKExplicitPrecompiledModules/_Builtin_intrinsics-CSG0DP4OW5VFAKJ31VZ4E9LTO.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/SDKExplicitPrecompiledModules/_Builtin_stdatomic-8JLUJET5PGULFY8KQES48RMDT.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/SDKExplicitPrecompiledModules/_Builtin_inttypes-4CKV43F3QMCBA5443EH5J1OIO.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/SDKExplicitPrecompiledModules/Darwin-1JJZWAW9VD1FI0LYPRU764XWL.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/SDKExplicitPrecompiledModules/simd-F02EHDWZA63AXVJUNR7DRZKNT.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/SDKExplicitPrecompiledModules/MachO-3MM7DV9MVCT3W67UVPQYA503Z.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/SDKExplicitPrecompiledModules/ObjectiveC-32DYQ4OTNSTTV2QY0WO3P48VS.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/SDKExplicitPrecompiledModules/os_object-4DKH1568UK9KPEY7Q9MCDBM2V.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/SDKExplicitPrecompiledModules/os_workgroup-4RP3AM9OPV4849IYY9YLYAMOG.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/SDKExplicitPrecompiledModules/Spatial-6BL3R6ZZOLTPIJCBAZ1J1IW45.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/SDKExplicitPrecompiledModules/Dispatch-68Z0T5GFG1TMNJP3KXQRD9XZW.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/SDKExplicitPrecompiledModules/XPC-EHRI968LD9DUOZ01M5W680CUF.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/SDKExplicitPrecompiledModules/CoreFoundation-62EUU2EI8Z7C36BVVAIU0E6PY.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/SDKExplicitPrecompiledModules/os-C24VU5UAWMEOBL4OIP3HKJTBR.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/SDKExplicitPrecompiledModules/Security-EHRX5G4215G8IYXKTIH9XRHIB.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/SDKExplicitPrecompiledModules/CFNetwork-DRAN649B5QRVHVGT92CTA7TOB.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/SDKExplicitPrecompiledModules/CoreGraphics-2EJVFB9U88JNJU1RVB3XEA9SP.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/SDKExplicitPrecompiledModules/Foundation-8TTTJH9LB97N6OPDW1IGKBMO2.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/SDKExplicitPrecompiledModules/CoreText-CY7276BVUGQ4O5CV34RWT8JO9.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/SDKExplicitPrecompiledModules/ImageIO-9C71E7PIDFXC926EE1PQDI7LH.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/SDKExplicitPrecompiledModules/IOSurface-D386AEBRIFPT5G8PUJO9Z5NN8.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/SDKExplicitPrecompiledModules/FileProvider-3NBJRUJRKEAUKENSTRGYKQPOR.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/SDKExplicitPrecompiledModules/Symbols-72SSAU6D3D754LGG8UWAYIRCM.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/SDKExplicitPrecompiledModules/UniformTypeIdentifiers-BAK9PB5WPHKKPW4Y24NY66R18.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/SDKExplicitPrecompiledModules/UserNotifications-4YNFGK17VUNP9GP2MDQDZB1FB.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/SDKExplicitPrecompiledModules/OpenGLES-4KTP6V4LXMNN4ZXJFHZ2MWJJ6.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/SDKExplicitPrecompiledModules/Accessibility-4IGXRH1RH6O8X9MOFQSN6LADP.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/SDKExplicitPrecompiledModules/CoreTransferable-AKPDY23J17AL5K48GFVQPF01K.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/SDKExplicitPrecompiledModules/_LocationEssentials-5HU7WS8DRLJQ2B85OXQ87O56M.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/SDKExplicitPrecompiledModules/DataDetection-2HD7BVF6P8BBLC0U7UWVN2QUK.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/SDKExplicitPrecompiledModules/UIUtilities-4W9LW0H8YJXSGNQX2D6FG4LV1.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/SDKExplicitPrecompiledModules/OSLog-10RIFLBCPEA08R3P9UJHEDHAN.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/SDKExplicitPrecompiledModules/CoreLocation-BRXEKNTN1A8Y6JW2Q18FY5AMQ.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/SDKExplicitPrecompiledModules/Metal-8HGD1STGWIHLFO5YJ8R2317A6.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/SDKExplicitPrecompiledModules/CoreMotion-BW8A8D5YOY70LFYWIT1ZPINBH.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/SDKExplicitPrecompiledModules/CoreVideo-DIZWUFEBU03A3TAW411YWLJO5.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/SDKExplicitPrecompiledModules/QuartzCore-3WH9IT7I1OPW6TWPT49P137T6.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/SDKExplicitPrecompiledModules/CoreImage-3Z6I4J4SGERI4WFTN5Y10PBUX.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/SDKExplicitPrecompiledModules/SwiftUICore-3CBM8XVPNB6GJJ5Y1UI6SCW5H.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/SDKExplicitPrecompiledModules/UIKit-BHB95MOZJAH0DFXLAXHCHHSJO.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules/XCUIAutomation-9HQK6PNDEBZK9LQYN575YGD5U.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules/XCTest-DJB9KRF4T2QBPPG7Q5CHJ4TA1.pcm
+
+SwiftExplicitDependencyCompileModuleFromInterface arm64 /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules/XCUIAutomation-3GLHCNA0C8TL8.swiftmodule
+
+SwiftExplicitDependencyCompileModuleFromInterface arm64 /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules/XCTest-3OC841WM0UBYP.swiftmodule
+
+SwiftEmitModule normal arm64 Emitting\ module\ for\ WorkspaceTests (in target 'WorkspaceTests' from project 'WorkspaceTests')
+
+SwiftCompile normal arm64 (in target 'WorkspaceTests' from project 'WorkspaceTests')
+    cd /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753
+    
+
+SwiftCompile normal arm64 Compiling\ WorkspaceTabTests.swift /Volumes/ExternalSSD/T3Worktrees/exact-t3-mobile/a7229a65-665a34579d76838c/tests/ios/WorkspaceTabTests.swift (in target 'WorkspaceTests' from project 'WorkspaceTests')
+
+SwiftCompile normal arm64 /Volumes/ExternalSSD/T3Worktrees/exact-t3-mobile/a7229a65-665a34579d76838c/tests/ios/WorkspaceTabTests.swift (in target 'WorkspaceTests' from project 'WorkspaceTests')
+    cd /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753
+    builtin-SwiftPerFileCompile WorkspaceTabTests.swift
+
+SwiftDriverJobDiscovery normal arm64 Emitting module for WorkspaceTests (in target 'WorkspaceTests' from project 'WorkspaceTests')
+
+SwiftDriver\ Compilation\ Requirements WorkspaceTests normal arm64 com.apple.xcode.tools.swift.compiler (in target 'WorkspaceTests' from project 'WorkspaceTests')
+    cd /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753
+    builtin-Swift-Compilation-Requirements -- /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc -module-name WorkspaceTests -Onone @/var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/Objects-normal/arm64/WorkspaceTests.SwiftFileList -DDEBUG -module-alias Testing\=_Testing_Unavailable -plugin-path /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/host/plugins/testing -enable-bare-slash-regex -enable-experimental-feature DebugDescriptionMacro -sdk /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator27.2.sdk -target arm64-apple-ios17.0-simulator -g -module-cache-path /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/ModuleCache.noindex -Xfrontend -serialize-debugging-options -enable-testing -index-store-path /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Index.noindex/DataStore -Xcc -D_LIBCPP_HARDENING_MODE\=_LIBCPP_HARDENING_MODE_DEBUG -swift-version 5 -I /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Products/Debug-iphonesimulator -Isystem /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/usr/lib -F /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Products/Debug-iphonesimulator -F /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/Frameworks -F /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator27.2.sdk/Developer/Library/Frameworks -parse-as-library -c -j12 -enable-batch-mode -incremental -Xcc -ivfsstatcache -Xcc /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/SDKStatCaches.noindex/iphonesimulator27.2-24B8118-9aa026f88bf9ed31cff8761912ac5bd1cc78df9d8a9de6526dea716b1c70fd8e.sdkstatcache -output-file-map /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/Objects-normal/arm64/WorkspaceTests-OutputFileMap.json -save-temps -no-color-diagnostics -explicit-module-build -module-cache-path /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules -clang-scanner-module-cache-path /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/ModuleCache.noindex -sdk-module-cache-path /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/SDKExplicitPrecompiledModules -emit-dependencies -emit-module -emit-module-path /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/Objects-normal/arm64/WorkspaceTests.swiftmodule -serialize-diagnostics -dependency-scan-serialize-diagnostics-path /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/Objects-normal/arm64/WorkspaceTests-dependency-scan.dia -validate-clang-modules-once -clang-build-session-file /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/ModuleCache.noindex/Session.modulevalidation -Xcc -fmodules-prune-interval\=86400 -Xcc -fmodules-prune-after\=345600 -emit-const-values -const-gather-protocols-list /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/Objects-normal/arm64/WorkspaceTests_const_extract_protocols.json -Xcc -iquote -Xcc /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/WorkspaceTests-generated-files.hmap -Xcc -I/var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/WorkspaceTests-own-target-headers.hmap -Xcc -I/var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/WorkspaceTests-all-target-headers.hmap -Xcc -iquote -Xcc /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/WorkspaceTests-project-headers.hmap -Xcc -I/var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Products/Debug-iphonesimulator/include -Xcc -I/var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/DerivedSources-normal/arm64 -Xcc -I/var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/DerivedSources/arm64 -Xcc -I/var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/DerivedSources -Xcc -DDEBUG\=1 -emit-objc-header -emit-objc-header-path /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/Objects-normal/arm64/WorkspaceTests-Swift.h -working-directory /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753 -experimental-emit-module-separately -disable-cmo
+
+SwiftMergeGeneratedHeaders /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/DerivedSources/WorkspaceTests-Swift.h /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/Objects-normal/arm64/WorkspaceTests-Swift.h (in target 'WorkspaceTests' from project 'WorkspaceTests')
+    cd /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753
+    builtin-swiftHeaderTool -arch arm64 /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/Objects-normal/arm64/WorkspaceTests-Swift.h -o /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/DerivedSources/WorkspaceTests-Swift.h
+
+Copy /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Products/Debug-iphonesimulator/WorkspaceTests.swiftmodule/arm64-apple-ios-simulator.swiftdoc /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/Objects-normal/arm64/WorkspaceTests.swiftdoc (in target 'WorkspaceTests' from project 'WorkspaceTests')
+    cd /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks -rename /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/Objects-normal/arm64/WorkspaceTests.swiftdoc /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Products/Debug-iphonesimulator/WorkspaceTests.swiftmodule/arm64-apple-ios-simulator.swiftdoc
+
+Copy /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Products/Debug-iphonesimulator/WorkspaceTests.swiftmodule/arm64-apple-ios-simulator.abi.json /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/Objects-normal/arm64/WorkspaceTests.abi.json (in target 'WorkspaceTests' from project 'WorkspaceTests')
+    cd /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks -rename /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/Objects-normal/arm64/WorkspaceTests.abi.json /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Products/Debug-iphonesimulator/WorkspaceTests.swiftmodule/arm64-apple-ios-simulator.abi.json
+
+Copy /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Products/Debug-iphonesimulator/WorkspaceTests.swiftmodule/arm64-apple-ios-simulator.swiftmodule /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/Objects-normal/arm64/WorkspaceTests.swiftmodule (in target 'WorkspaceTests' from project 'WorkspaceTests')
+    cd /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks -rename /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/Objects-normal/arm64/WorkspaceTests.swiftmodule /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Products/Debug-iphonesimulator/WorkspaceTests.swiftmodule/arm64-apple-ios-simulator.swiftmodule
+
+Copy /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Products/Debug-iphonesimulator/WorkspaceTests.swiftmodule/Project/arm64-apple-ios-simulator.swiftsourceinfo /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/Objects-normal/arm64/WorkspaceTests.swiftsourceinfo (in target 'WorkspaceTests' from project 'WorkspaceTests')
+    cd /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks -rename /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/Objects-normal/arm64/WorkspaceTests.swiftsourceinfo /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Products/Debug-iphonesimulator/WorkspaceTests.swiftmodule/Project/arm64-apple-ios-simulator.swiftsourceinfo
+
+SwiftDriverJobDiscovery normal arm64 Compiling WorkspaceTabTests.swift (in target 'WorkspaceTests' from project 'WorkspaceTests')
+
+SwiftDriver\ Compilation WorkspaceTests normal arm64 com.apple.xcode.tools.swift.compiler (in target 'WorkspaceTests' from project 'WorkspaceTests')
+    cd /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753
+    builtin-Swift-Compilation -- /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc -module-name WorkspaceTests -Onone @/var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/Objects-normal/arm64/WorkspaceTests.SwiftFileList -DDEBUG -module-alias Testing\=_Testing_Unavailable -plugin-path /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/host/plugins/testing -enable-bare-slash-regex -enable-experimental-feature DebugDescriptionMacro -sdk /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator27.2.sdk -target arm64-apple-ios17.0-simulator -g -module-cache-path /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/ModuleCache.noindex -Xfrontend -serialize-debugging-options -enable-testing -index-store-path /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Index.noindex/DataStore -Xcc -D_LIBCPP_HARDENING_MODE\=_LIBCPP_HARDENING_MODE_DEBUG -swift-version 5 -I /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Products/Debug-iphonesimulator -Isystem /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/usr/lib -F /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Products/Debug-iphonesimulator -F /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/Frameworks -F /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator27.2.sdk/Developer/Library/Frameworks -parse-as-library -c -j12 -enable-batch-mode -incremental -Xcc -ivfsstatcache -Xcc /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/SDKStatCaches.noindex/iphonesimulator27.2-24B8118-9aa026f88bf9ed31cff8761912ac5bd1cc78df9d8a9de6526dea716b1c70fd8e.sdkstatcache -output-file-map /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/Objects-normal/arm64/WorkspaceTests-OutputFileMap.json -save-temps -no-color-diagnostics -explicit-module-build -module-cache-path /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules -clang-scanner-module-cache-path /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/ModuleCache.noindex -sdk-module-cache-path /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/SDKExplicitPrecompiledModules -emit-dependencies -emit-module -emit-module-path /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/Objects-normal/arm64/WorkspaceTests.swiftmodule -serialize-diagnostics -dependency-scan-serialize-diagnostics-path /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/Objects-normal/arm64/WorkspaceTests-dependency-scan.dia -validate-clang-modules-once -clang-build-session-file /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/ModuleCache.noindex/Session.modulevalidation -Xcc -fmodules-prune-interval\=86400 -Xcc -fmodules-prune-after\=345600 -emit-const-values -const-gather-protocols-list /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/Objects-normal/arm64/WorkspaceTests_const_extract_protocols.json -Xcc -iquote -Xcc /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/WorkspaceTests-generated-files.hmap -Xcc -I/var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/WorkspaceTests-own-target-headers.hmap -Xcc -I/var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/WorkspaceTests-all-target-headers.hmap -Xcc -iquote -Xcc /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/WorkspaceTests-project-headers.hmap -Xcc -I/var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Products/Debug-iphonesimulator/include -Xcc -I/var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/DerivedSources-normal/arm64 -Xcc -I/var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/DerivedSources/arm64 -Xcc -I/var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/DerivedSources -Xcc -DDEBUG\=1 -emit-objc-header -emit-objc-header-path /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/Objects-normal/arm64/WorkspaceTests-Swift.h -working-directory /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753 -experimental-emit-module-separately -disable-cmo
+
+Ld /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Products/Debug-iphonesimulator/WorkspaceTests-Runner.app/PlugIns/WorkspaceTests.xctest/WorkspaceTests normal (in target 'WorkspaceTests' from project 'WorkspaceTests')
+    cd /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753
+    /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang -Xlinker -reproducible -target arm64-apple-ios17.0-simulator -bundle -isysroot /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator27.2.sdk -O0 -Xlinker -no_warn_duplicate_libraries -L/var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/EagerLinkingTBDs/Debug-iphonesimulator -L/var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Products/Debug-iphonesimulator -L/Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/usr/lib -F/var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/EagerLinkingTBDs/Debug-iphonesimulator -F/var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Products/Debug-iphonesimulator -iframework /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/Frameworks -iframework /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator27.2.sdk/Developer/Library/Frameworks -filelist /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/Objects-normal/arm64/WorkspaceTests.LinkFileList -Xlinker -rpath -Xlinker /usr/lib/swift -Xlinker -rpath -Xlinker @loader_path/Frameworks -Xlinker -dead_strip -Xlinker -object_path_lto -Xlinker /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/Objects-normal/arm64/WorkspaceTests_lto.o -rdynamic -Xlinker -no_deduplicate -Xlinker -objc_abi_version -Xlinker 2 -Xlinker -dependency_info -Xlinker /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/Objects-normal/arm64/WorkspaceTests_dependency_info.dat -fobjc-link-runtime -L/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphonesimulator -L/usr/lib/swift -Xlinker -add_ast_path -Xlinker /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/Objects-normal/arm64/WorkspaceTests.swiftmodule -Xlinker -needed_framework -Xlinker XCTest -framework XCTest -Xlinker -needed-lXCTestSwiftSupport -lXCTestSwiftSupport -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __entitlements -Xlinker /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/WorkspaceTests.xctest-Simulated.xcent -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __ents_der -Xlinker /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/WorkspaceTests.xctest-Simulated.xcent.der -framework Foundation -Xlinker -no_adhoc_codesign -o /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Products/Debug-iphonesimulator/WorkspaceTests-Runner.app/PlugIns/WorkspaceTests.xctest/WorkspaceTests
+
+CopySwiftLibs /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Products/Debug-iphonesimulator/WorkspaceTests-Runner.app/PlugIns/WorkspaceTests.xctest (in target 'WorkspaceTests' from project 'WorkspaceTests')
+    cd /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753
+    builtin-swiftStdLibTool --copy --verbose --sign - --scan-executable /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Products/Debug-iphonesimulator/WorkspaceTests-Runner.app/PlugIns/WorkspaceTests.xctest/WorkspaceTests --scan-folder /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Products/Debug-iphonesimulator/WorkspaceTests-Runner.app/PlugIns/WorkspaceTests.xctest/Frameworks --scan-folder /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Products/Debug-iphonesimulator/WorkspaceTests-Runner.app/PlugIns/WorkspaceTests.xctest/PlugIns --scan-folder /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Products/Debug-iphonesimulator/WorkspaceTests-Runner.app/PlugIns/WorkspaceTests.xctest/SystemExtensions --scan-folder /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Products/Debug-iphonesimulator/WorkspaceTests-Runner.app/PlugIns/WorkspaceTests.xctest/Extensions --scan-folder /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.0.sdk/System/Library/Frameworks/Foundation.framework --platform iphonesimulator --toolchain /var/run/com.apple.security.cryptexd/mnt/com.apple.MobileAsset.MetalToolchain-v27.2.47.0.4rpRrT/Metal.xctoolchain --toolchain /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain --destination /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Products/Debug-iphonesimulator/WorkspaceTests-Runner.app/PlugIns/WorkspaceTests.xctest/Frameworks --strip-bitcode --scan-executable /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/usr/lib/libXCTestSwiftSupport.dylib --strip-bitcode-tool /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/bitcode_strip --emit-dependency-info /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/SwiftStdLibToolInputDependencies.dep --filter-for-swift-os
+
+ExtractAppIntentsMetadata (in target 'WorkspaceTests' from project 'WorkspaceTests')
+    cd /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753
+    /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/appintentsmetadataprocessor --toolchain-dir /var/run/com.apple.security.cryptexd/mnt/com.apple.MobileAsset.MetalToolchain-v27.2.47.0.4rpRrT/Metal.xctoolchain --module-name WorkspaceTests --sdk-root /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator27.2.sdk --xcode-version 27B52 --platform-family iOS --deployment-target 17.0 --bundle-identifier dev.exact.workspace.tests --output /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Products/Debug-iphonesimulator/WorkspaceTests-Runner.app/PlugIns/WorkspaceTests.xctest --target-triple arm64-apple-ios17.0-simulator --binary-file /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Products/Debug-iphonesimulator/WorkspaceTests-Runner.app/PlugIns/WorkspaceTests.xctest/WorkspaceTests --dependency-file /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/Objects-normal/arm64/WorkspaceTests_dependency_info.dat --stringsdata-file /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/Objects-normal/arm64/ExtractedAppShortcutsMetadata.stringsdata --source-file-list /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/Objects-normal/arm64/WorkspaceTests.SwiftFileList --metadata-file-list /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/WorkspaceTests.DependencyMetadataFileList --static-metadata-file-list /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/WorkspaceTests.DependencyStaticMetadataFileList --swift-const-vals-list /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/Objects-normal/arm64/WorkspaceTests.SwiftConstValuesFileList --compile-time-extraction --deployment-aware-processing --no-app-shortcuts-localization
+2026-11-28 18:01:38.706 appintentsmetadataprocessor[39639:14610022] Starting App Intents metadata extraction
+2026-11-28 18:01:38.708 appintentsmetadataprocessor[39639:14610022] warning: Metadata extraction skipped, no AppIntents.framework dependency found
+
+AppIntentsSSUTraining (in target 'WorkspaceTests' from project 'WorkspaceTests')
+    cd /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753
+    /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/appintentsnltrainingprocessor --infoplist-path /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Products/Debug-iphonesimulator/WorkspaceTests-Runner.app/PlugIns/WorkspaceTests.xctest/Info.plist --temp-dir-path /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/ssu --bundle-id dev.exact.workspace.tests --product-path /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Products/Debug-iphonesimulator/WorkspaceTests-Runner.app/PlugIns/WorkspaceTests.xctest --extracted-metadata-path /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Products/Debug-iphonesimulator/WorkspaceTests-Runner.app/PlugIns/WorkspaceTests.xctest/Metadata.appintents --metadata-file-list /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/WorkspaceTests.build/Debug-iphonesimulator/WorkspaceTests.build/WorkspaceTests.DependencyMetadataFileList --source-file /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Products/Debug-iphonesimulator/WorkspaceTests-Runner.app/PlugIns/WorkspaceTests.xctest/Info.plist --archive-ssu-assets
+2026-11-28 18:01:38.735 appintentsnltrainingprocessor[39640:14610024] Parsing options for appintentsnltrainingprocessor
+2026-11-28 18:01:38.736 appintentsnltrainingprocessor[39640:14610024] Starting AppIntents SSU YAML Generation
+2026-11-28 18:01:38.736 appintentsnltrainingprocessor[39640:14610024] No AppShortcuts found - Skipping.
+
+CopyPlistFile /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Products/Debug-iphonesimulator/WorkspaceTests-Runner.app/Info.plist /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/Xcode/Agents/XCTRunner.app/Info.plist (in target 'WorkspaceTests' from project 'WorkspaceTests')
+    cd /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753
+    builtin-copyPlist --validate --convert xml1 --macro-expansion WRAPPEDPRODUCTNAME WorkspaceTests-Runner --macro-expansion WRAPPEDPRODUCTBUNDLEIDENTIFIER dev.exact.workspace.tests.xctrunner --macro-expansion TESTPRODUCTNAME WorkspaceTests --macro-expansion TESTPRODUCTBUNDLEIDENTIFIER dev.exact.workspace.tests --copy-value UIDeviceFamily /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Products/Debug-iphonesimulator/WorkspaceTests-Runner.app/PlugIns/WorkspaceTests.xctest/Info.plist --outdir /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Products/Debug-iphonesimulator/WorkspaceTests-Runner.app -- /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/Xcode/Agents/XCTRunner.app/Info.plist
+
+MkDir /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Products/Debug-iphonesimulator/WorkspaceTests-Runner.app (in target 'WorkspaceTests' from project 'WorkspaceTests')
+    cd /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753
+    /bin/mkdir -p /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Products/Debug-iphonesimulator/WorkspaceTests-Runner.app
+
+CopyAndPreserveArchs /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Products/Debug-iphonesimulator/WorkspaceTests-Runner.app/WorkspaceTests-Runner (in target 'WorkspaceTests' from project 'WorkspaceTests')
+    cd /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753
+    /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/lipo /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/Xcode/Agents/XCTRunner.app/XCTRunner -output /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Products/Debug-iphonesimulator/WorkspaceTests-Runner.app/WorkspaceTests-Runner -extract arm64
+
+Copy /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Products/Debug-iphonesimulator/WorkspaceTests-Runner.app/PkgInfo /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/Xcode/Agents/XCTRunner.app/PkgInfo (in target 'WorkspaceTests' from project 'WorkspaceTests')
+    cd /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/Xcode/Agents/XCTRunner.app/PkgInfo /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Products/Debug-iphonesimulator/WorkspaceTests-Runner.app
+
+CodeSign /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Products/Debug-iphonesimulator/WorkspaceTests-Runner.app/PlugIns/WorkspaceTests.xctest (in target 'WorkspaceTests' from project 'WorkspaceTests')
+    cd /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753
+    
+    Signing Identity:     "Sign to Run Locally"
+    
+    /usr/bin/codesign --force --sign - --timestamp\=none --generate-entitlement-der --strip-disallowed-xattrs /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Products/Debug-iphonesimulator/WorkspaceTests-Runner.app/PlugIns/WorkspaceTests.xctest
+
+CodeSign /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Products/Debug-iphonesimulator/WorkspaceTests-Runner.app (in target 'WorkspaceTests' from project 'WorkspaceTests')
+    cd /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753
+    
+    Signing Identity:     "Sign to Run Locally"
+    
+    /usr/bin/codesign --force --sign - --timestamp\=none --generate-entitlement-der --strip-disallowed-xattrs /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Products/Debug-iphonesimulator/WorkspaceTests-Runner.app
+/var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Products/Debug-iphonesimulator/WorkspaceTests-Runner.app: replacing existing signature
+
+RegisterExecutionPolicyException /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Products/Debug-iphonesimulator/WorkspaceTests-Runner.app/PlugIns/WorkspaceTests.xctest (in target 'WorkspaceTests' from project 'WorkspaceTests')
+    cd /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753
+    builtin-RegisterExecutionPolicyException /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Products/Debug-iphonesimulator/WorkspaceTests-Runner.app/PlugIns/WorkspaceTests.xctest
+
+Touch /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Products/Debug-iphonesimulator/WorkspaceTests-Runner.app/PlugIns/WorkspaceTests.xctest (in target 'WorkspaceTests' from project 'WorkspaceTests')
+    cd /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753
+    /usr/bin/touch -c /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Products/Debug-iphonesimulator/WorkspaceTests-Runner.app/PlugIns/WorkspaceTests.xctest
+
+PruneExplicitPrecompiledModules /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/SDKExplicitPrecompiledModules
+
+PruneExplicitPrecompiledModules /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules
+
+PruneExplicitPrecompiledModules /var/folders/1c/fycb3xvd6fl1xrk0nyjjq3mm0000gn/T/workspace-tab-tests20261128-39455-bzb753/dd/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules
+
+2026-11-28 18:01:38.818 xcodebuild[39459:14609170] [MT] IDESchemeActionDeviceRecord: versionAndBuild = 27.2 (24B91016s), error = invalidDigitCount(91016).
+2026-11-28 18:01:39.851625-0500 WorkspaceTests-Runner[39649:14610142] [Default] Running tests...
+    t =      nans Interface orientation changed to Portrait
+Test Suite 'All tests' started at 2026-11-28 18:01:41.906.
+Test Suite 'WorkspaceTests.xctest' started at 2026-11-28 18:01:41.907.
+Test Suite 'WorkspaceTabTests' started at 2026-11-28 18:01:41.907.
+Test Case '-[WorkspaceTests.WorkspaceTabTests testReselectKeepsRestoredSettingsForm]' started.
+    t =     0.01s Start Test at 2026-11-28 18:01:41.913
+    t =     0.03s Set Up
+    t =     0.03s Open com.exact.t3code.ios
+    t =     0.03s     Launch com.exact.t3code.ios
+    t =     0.11s         Setting up automation session
+objc[39649]: Class UIAccessibilityLoaderWebShared is implemented in both /private/var/run/com.apple.security.cryptexd/mnt/com.apple.iPhoneOS.SimulatorRuntime-v24.2.91016.19.qG6QKp/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebCore.axbundle/WebCore (0x106298310) and /private/var/run/com.apple.security.cryptexd/mnt/com.apple.iPhoneOS.SimulatorRuntime-v24.2.91016.19.qG6QKp/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebKit.axbundle/WebKit (0x10e38c398). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
+    t =     1.61s         Wait for com.exact.t3code.ios to idle
+    t =     3.64s Tap "workspace-tab-settings" Button
+    t =     3.64s     Wait for com.exact.t3code.ios to idle
+    t =     3.65s     Find the "workspace-tab-settings" Button
+    t =     3.68s     Check for interrupting elements affecting "workspace-tab-settings" Button
+    t =     3.70s         Wait for com.apple.springboard to idle
+    t =     3.73s     Synthesize event
+    t =     4.03s     Wait for com.exact.t3code.ios to idle
+    t =     5.43s Waiting 2.0s for Button (First Match) to exist
+    t =     6.50s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =     6.50s         Checking existence of `Button (First Match)`
+    t =     6.54s         Capturing element debug description
+    t =     7.44s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =     7.44s         Checking existence of `Button (First Match)`
+    t =     7.48s         Capturing element debug description
+    t =     7.48s     Checking existence of `Button (First Match)`
+    t =     7.49s Collecting debug information to assist test failure triage
+    t =     7.49s     Requesting snapshot of accessibility hierarchy for app with pid 39726
+    t =     7.54s Tap Any (First Match)
+    t =     7.54s     Wait for com.exact.t3code.ios to idle
+    t =     7.54s     Find the Any (First Match)
+    t =     7.55s     Check for interrupting elements affecting "environments-button" Cell
+    t =     7.56s         Wait for com.apple.springboard to idle
+    t =     7.59s     Synthesize event
+    t =     7.88s     Wait for com.exact.t3code.ios to idle
+    t =     8.20s Tap Button (First Match)
+    t =     8.20s     Wait for com.exact.t3code.ios to idle
+    t =     8.21s     Find the Button (First Match)
+    t =     8.23s     Check for interrupting elements affecting "environment-add-environments" Button
+    t =     8.25s         Wait for com.apple.springboard to idle
+    t =     8.27s     Synthesize event
+    t =     8.56s     Wait for com.exact.t3code.ios to idle
+    t =     8.88s Waiting 3.0s for "Tap to scan" StaticText to exist
+    t =     9.95s     Checking `Expect predicate `existsNoRetry == 1` for object "Tap to scan" StaticText`
+    t =     9.95s         Checking existence of `"Tap to scan" StaticText`
+    t =     9.99s Find the "workspace-tab-usage" Button
+    t =    10.00s Tap "workspace-tab-usage" Button
+    t =    10.00s     Wait for com.exact.t3code.ios to idle
+    t =    10.01s     Find the "workspace-tab-usage" Button
+    t =    10.02s     Check for interrupting elements affecting "workspace-tab-usage" Button
+    t =    10.03s         Wait for com.apple.springboard to idle
+    t =    10.05s     Synthesize event
+    t =    10.34s     Wait for com.exact.t3code.ios to idle
+    t =    11.59s Waiting 3.0s for "This month" StaticText to exist
+    t =    12.62s     Checking `Expect predicate `existsNoRetry == 1` for object "This month" StaticText`
+    t =    12.62s         Checking existence of `"This month" StaticText`
+    t =    12.66s Tap "workspace-tab-settings" Button
+    t =    12.66s     Wait for com.exact.t3code.ios to idle
+    t =    12.66s     Find the "workspace-tab-settings" Button
+    t =    12.68s     Check for interrupting elements affecting "workspace-tab-settings" Button
+    t =    12.70s         Wait for com.apple.springboard to idle
+    t =    12.73s     Synthesize event
+    t =    13.02s     Wait for com.exact.t3code.ios to idle
+    t =    14.24s Waiting 3.0s for "Tap to scan" StaticText to exist
+    t =    15.29s     Checking `Expect predicate `existsNoRetry == 1` for object "Tap to scan" StaticText`
+    t =    15.29s         Checking existence of `"Tap to scan" StaticText`
+    t =    15.33s Tap "workspace-tab-settings" Button
+    t =    15.33s     Wait for com.exact.t3code.ios to idle
+    t =    15.33s     Find the "workspace-tab-settings" Button
+    t =    15.35s     Check for interrupting elements affecting "workspace-tab-settings" Button
+    t =    15.36s         Wait for com.apple.springboard to idle
+    t =    15.39s     Synthesize event
+    t =    15.68s     Wait for com.exact.t3code.ios to idle
+    t =    16.93s Find the "workspace-tab-settings" Button
+    t =    16.96s Find the "Tap to scan" StaticText
+    t =    16.99s Find the Application 'com.exact.t3code.ios'
+    t =    17.09s Added attachment named 'Restored form after Settings reselection'
+    t =    17.09s Tear Down
+Test Case '-[WorkspaceTests.WorkspaceTabTests testReselectKeepsRestoredSettingsForm]' passed (17.308 seconds).
+Test Suite 'WorkspaceTabTests' passed at 2026-11-28 18:01:59.221.
+	 Executed 1 test, with 0 failures (0 unexpected) in 17.308 (17.314) seconds
+Test Suite 'WorkspaceTests.xctest' passed at 2026-11-28 18:01:59.222.
+	 Executed 1 test, with 0 failures (0 unexpected) in 17.308 (17.315) seconds
+Test Suite 'All tests' passed at 2026-11-28 18:01:59.223.
+	 Executed 1 test, with 0 failures (0 unexpected) in 17.308 (17.316) seconds
+2026-11-28 18:01:59.246 xcodebuild[39459:14609170] [MT] IDESchemeActionDeviceRecord: versionAndBuild = 27.2 (24B91016s), error = invalidDigitCount(91016).
+2026-11-28 18:01:59.246 xcodebuild[39459:14609170] [MT] IDESchemeActionDeviceRecord: versionAndBuild = 27.2 (24B91016s), error = invalidDigitCount(91016).
+2026-11-28 18:01:59.246 xcodebuild[39459:14609170] [MT] IDESchemeActionDeviceRecord: versionAndBuild = 27.2 (24B91016s), error = invalidDigitCount(91016).
+2026-11-28 18:01:59.510 xcodebuild[39459:14609170] [MT] IDETestOperationsObserverDebug: 20.725 elapsed -- Testing started completed.
+2026-11-28 18:01:59.510 xcodebuild[39459:14609170] [MT] IDETestOperationsObserverDebug: 0.000 sec, +0.000 sec -- start
+2026-11-28 18:01:59.510 xcodebuild[39459:14609170] [MT] IDETestOperationsObserverDebug: 20.725 sec, +20.725 sec -- end
+
+Test session results, code coverage, and logs:
+	/tmp/exact-tab-qa.UYOo80/fixed-duo.xcresult
+
+** TEST SUCCEEDED **
+
+Testing started

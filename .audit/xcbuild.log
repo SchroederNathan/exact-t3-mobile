@@ -1,0 +1,605 @@
+Command line invocation:
+    /Applications/Xcode.app/Contents/Developer/usr/bin/xcodebuild build-for-testing -project /tmp/exact-tab-qa.UYOo80/TabQA.xcodeproj -scheme TabQA -derivedDataPath /tmp/exact-tab-qa.UYOo80/dd -destination "generic/platform=iOS Simulator"
+
+2026-11-28 17:47:15.918 xcodebuild[27829:14546170] [MT] IDESchemeActionsInvocationRecord: Device <DVTiOSDeviceSimulatorPlaceholder: 0x7a9a085e00 (Any iOS Simulator Device | undefined_arch)> is missing operatingSystemVersion, operatingSystemVersionWithBuildNumber.
+ComputePackagePrebuildTargetDependencyGraph
+
+Prepare packages
+
+CreateBuildRequest
+
+SendProjectDescription
+
+CreateBuildOperation
+
+ComputeTargetDependencyGraph
+note: Building targets in dependency order
+note: Target dependency graph (1 target)
+    Target 'TabQA' in project 'TabQA' (no dependencies)
+
+GatherProvisioningInputs
+
+CreateBuildDescription
+
+ExecuteExternalTool /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang -v -E -dM -isysroot /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator27.2.sdk -x c -c /dev/null
+
+ExecuteExternalTool /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc --version
+
+ExecuteExternalTool /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/ld -version_details
+
+Build description signature: 30072994a75cd6b3e9251fbba518e075
+Build description path: /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/XCBuildData/30072994a75cd6b3e9251fbba518e075.xcbuilddata
+CreateBuildDirectory /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules
+    cd /tmp/exact-tab-qa.UYOo80/TabQA.xcodeproj
+    builtin-create-build-directory /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules
+
+CreateBuildDirectory /tmp/exact-tab-qa.UYOo80/dd/ModuleCache.noindex
+    cd /tmp/exact-tab-qa.UYOo80/TabQA.xcodeproj
+    builtin-create-build-directory /tmp/exact-tab-qa.UYOo80/dd/ModuleCache.noindex
+
+CreateBuildDirectory /tmp/exact-tab-qa.UYOo80/dd/CompilationCache.noindex
+    cd /tmp/exact-tab-qa.UYOo80/TabQA.xcodeproj
+    builtin-create-build-directory /tmp/exact-tab-qa.UYOo80/dd/CompilationCache.noindex
+
+CreateBuildDirectory /tmp/exact-tab-qa.UYOo80/dd/Build/Products
+    cd /tmp/exact-tab-qa.UYOo80/TabQA.xcodeproj
+    builtin-create-build-directory /tmp/exact-tab-qa.UYOo80/dd/Build/Products
+
+ClangStatCache /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang-stat-cache /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator27.2.sdk /tmp/exact-tab-qa.UYOo80/dd/SDKStatCaches.noindex/iphonesimulator27.2-24B8118-9aa026f88bf9ed31cff8761912ac5bd1cc78df9d8a9de6526dea716b1c70fd8e.sdkstatcache
+    cd /tmp/exact-tab-qa.UYOo80/TabQA.xcodeproj
+    /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang-stat-cache /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator27.2.sdk -o /tmp/exact-tab-qa.UYOo80/dd/SDKStatCaches.noindex/iphonesimulator27.2-24B8118-9aa026f88bf9ed31cff8761912ac5bd1cc78df9d8a9de6526dea716b1c70fd8e.sdkstatcache
+
+CreateBuildDirectory /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex
+    cd /tmp/exact-tab-qa.UYOo80/TabQA.xcodeproj
+    builtin-create-build-directory /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex
+
+CreateBuildDirectory /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/PrecompiledHeaders
+    cd /tmp/exact-tab-qa.UYOo80/TabQA.xcodeproj
+    builtin-create-build-directory /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/PrecompiledHeaders
+
+CreateBuildDirectory /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules
+    cd /tmp/exact-tab-qa.UYOo80/TabQA.xcodeproj
+    builtin-create-build-directory /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules
+
+CreateBuildDirectory /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules
+    cd /tmp/exact-tab-qa.UYOo80/TabQA.xcodeproj
+    builtin-create-build-directory /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules
+
+CreateBuildDirectory /tmp/exact-tab-qa.UYOo80/dd/Build/Products/Debug-iphonesimulator
+    cd /tmp/exact-tab-qa.UYOo80/TabQA.xcodeproj
+    builtin-create-build-directory /tmp/exact-tab-qa.UYOo80/dd/Build/Products/Debug-iphonesimulator
+
+CreateBuildDirectory /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/EagerLinkingTBDs/Debug-iphonesimulator
+    cd /tmp/exact-tab-qa.UYOo80/TabQA.xcodeproj
+    builtin-create-build-directory /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/EagerLinkingTBDs/Debug-iphonesimulator
+
+WriteAuxiliaryFile /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA-50266765e2e5e703efaa46672fcf33f6-VFS-iphonesimulator/all-product-headers.yaml
+    cd /tmp/exact-tab-qa.UYOo80/TabQA.xcodeproj
+    write-file /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA-50266765e2e5e703efaa46672fcf33f6-VFS-iphonesimulator/all-product-headers.yaml
+
+WriteAuxiliaryFile /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/TabQA.hmap (in target 'TabQA' from project 'TabQA')
+    cd /tmp/exact-tab-qa.UYOo80
+    write-file /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/TabQA.hmap
+
+WriteAuxiliaryFile /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/TabQA-own-target-headers.hmap (in target 'TabQA' from project 'TabQA')
+    cd /tmp/exact-tab-qa.UYOo80
+    write-file /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/TabQA-own-target-headers.hmap
+
+WriteAuxiliaryFile /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/TabQA-all-target-headers.hmap (in target 'TabQA' from project 'TabQA')
+    cd /tmp/exact-tab-qa.UYOo80
+    write-file /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/TabQA-all-target-headers.hmap
+
+WriteAuxiliaryFile /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/empty-TabQA.plist (in target 'TabQA' from project 'TabQA')
+    cd /tmp/exact-tab-qa.UYOo80
+    write-file /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/empty-TabQA.plist
+
+WriteAuxiliaryFile /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/TabQA-project-headers.hmap (in target 'TabQA' from project 'TabQA')
+    cd /tmp/exact-tab-qa.UYOo80
+    write-file /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/TabQA-project-headers.hmap
+
+WriteAuxiliaryFile /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/TabQA-all-non-framework-target-headers.hmap (in target 'TabQA' from project 'TabQA')
+    cd /tmp/exact-tab-qa.UYOo80
+    write-file /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/TabQA-all-non-framework-target-headers.hmap
+
+WriteAuxiliaryFile /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/ProductTypeInfoPlistAdditions.plist (in target 'TabQA' from project 'TabQA')
+    cd /tmp/exact-tab-qa.UYOo80
+    write-file /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/ProductTypeInfoPlistAdditions.plist
+
+WriteAuxiliaryFile /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/TabQA-generated-files.hmap (in target 'TabQA' from project 'TabQA')
+    cd /tmp/exact-tab-qa.UYOo80
+    write-file /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/TabQA-generated-files.hmap
+
+WriteAuxiliaryFile /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/Objects-normal/x86_64/TabQA-OutputFileMap.json (in target 'TabQA' from project 'TabQA')
+    cd /tmp/exact-tab-qa.UYOo80
+    write-file /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/Objects-normal/x86_64/TabQA-OutputFileMap.json
+
+WriteAuxiliaryFile /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/Objects-normal/x86_64/TabQA.LinkFileList (in target 'TabQA' from project 'TabQA')
+    cd /tmp/exact-tab-qa.UYOo80
+    write-file /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/Objects-normal/x86_64/TabQA.LinkFileList
+
+WriteAuxiliaryFile /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/Objects-normal/x86_64/TabQA_const_extract_protocols.json (in target 'TabQA' from project 'TabQA')
+    cd /tmp/exact-tab-qa.UYOo80
+    write-file /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/Objects-normal/x86_64/TabQA_const_extract_protocols.json
+
+WriteAuxiliaryFile /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/TabQA.DependencyStaticMetadataFileList (in target 'TabQA' from project 'TabQA')
+    cd /tmp/exact-tab-qa.UYOo80
+    write-file /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/TabQA.DependencyStaticMetadataFileList
+
+WriteAuxiliaryFile /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/TabQA.DependencyMetadataFileList (in target 'TabQA' from project 'TabQA')
+    cd /tmp/exact-tab-qa.UYOo80
+    write-file /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/TabQA.DependencyMetadataFileList
+
+WriteAuxiliaryFile /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/Objects-normal/x86_64/TabQA.SwiftFileList (in target 'TabQA' from project 'TabQA')
+    cd /tmp/exact-tab-qa.UYOo80
+    write-file /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/Objects-normal/x86_64/TabQA.SwiftFileList
+
+WriteAuxiliaryFile /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/Objects-normal/x86_64/TabQA.SwiftConstValuesFileList (in target 'TabQA' from project 'TabQA')
+    cd /tmp/exact-tab-qa.UYOo80
+    write-file /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/Objects-normal/x86_64/TabQA.SwiftConstValuesFileList
+
+WriteAuxiliaryFile /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/Objects-normal/arm64/TabQA_const_extract_protocols.json (in target 'TabQA' from project 'TabQA')
+    cd /tmp/exact-tab-qa.UYOo80
+    write-file /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/Objects-normal/arm64/TabQA_const_extract_protocols.json
+
+WriteAuxiliaryFile /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/Objects-normal/arm64/TabQA.SwiftConstValuesFileList (in target 'TabQA' from project 'TabQA')
+    cd /tmp/exact-tab-qa.UYOo80
+    write-file /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/Objects-normal/arm64/TabQA.SwiftConstValuesFileList
+
+WriteAuxiliaryFile /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/Objects-normal/arm64/TabQA.LinkFileList (in target 'TabQA' from project 'TabQA')
+    cd /tmp/exact-tab-qa.UYOo80
+    write-file /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/Objects-normal/arm64/TabQA.LinkFileList
+
+WriteAuxiliaryFile /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/Objects-normal/arm64/TabQA.SwiftFileList (in target 'TabQA' from project 'TabQA')
+    cd /tmp/exact-tab-qa.UYOo80
+    write-file /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/Objects-normal/arm64/TabQA.SwiftFileList
+
+WriteAuxiliaryFile /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/Objects-normal/arm64/TabQA-OutputFileMap.json (in target 'TabQA' from project 'TabQA')
+    cd /tmp/exact-tab-qa.UYOo80
+    write-file /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/Objects-normal/arm64/TabQA-OutputFileMap.json
+
+WriteAuxiliaryFile /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/DerivedSources/Entitlements-Simulated.plist (in target 'TabQA' from project 'TabQA')
+    cd /tmp/exact-tab-qa.UYOo80
+    write-file /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/DerivedSources/Entitlements-Simulated.plist
+
+MkDir /tmp/exact-tab-qa.UYOo80/dd/Build/Products/Debug-iphonesimulator/TabQA-Runner.app/PlugIns/TabQA.xctest (in target 'TabQA' from project 'TabQA')
+    cd /tmp/exact-tab-qa.UYOo80
+    /bin/mkdir -p /tmp/exact-tab-qa.UYOo80/dd/Build/Products/Debug-iphonesimulator/TabQA-Runner.app/PlugIns/TabQA.xctest
+
+ProcessProductPackaging "" /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/TabQA.xctest-Simulated.xcent (in target 'TabQA' from project 'TabQA')
+    cd /tmp/exact-tab-qa.UYOo80
+    
+    Entitlements:
+    
+    {
+    "application-identifier" = "PH3XBLZS8A.dev.exact.tabqa.tests.xctrunner";
+    "keychain-access-groups" =     (
+        "PH3XBLZS8A.dev.exact.tabqa.tests.xctrunner"
+    );
+}
+    
+    builtin-productPackagingUtility -entitlements -format xml -o /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/TabQA.xctest-Simulated.xcent
+
+ProcessProductPackagingDER /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/TabQA.xctest-Simulated.xcent /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/TabQA.xctest-Simulated.xcent.der (in target 'TabQA' from project 'TabQA')
+    cd /tmp/exact-tab-qa.UYOo80
+    /usr/bin/derq query -f xml -i /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/TabQA.xctest-Simulated.xcent -o /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/TabQA.xctest-Simulated.xcent.der --raw
+
+ProcessInfoPlistFile /tmp/exact-tab-qa.UYOo80/dd/Build/Products/Debug-iphonesimulator/TabQA-Runner.app/PlugIns/TabQA.xctest/Info.plist /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/empty-TabQA.plist (in target 'TabQA' from project 'TabQA')
+    cd /tmp/exact-tab-qa.UYOo80
+    builtin-infoPlistUtility /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/empty-TabQA.plist -producttype com.apple.product-type.bundle.ui-testing -expandbuildsettings -format binary -platform iphonesimulator -additionalcontentfile /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/ProductTypeInfoPlistAdditions.plist -o /tmp/exact-tab-qa.UYOo80/dd/Build/Products/Debug-iphonesimulator/TabQA-Runner.app/PlugIns/TabQA.xctest/Info.plist
+
+SwiftDriver TabQA normal arm64 com.apple.xcode.tools.swift.compiler (in target 'TabQA' from project 'TabQA')
+    cd /tmp/exact-tab-qa.UYOo80
+    builtin-SwiftDriver -- /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc -module-name TabQA -Onone @/tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/Objects-normal/arm64/TabQA.SwiftFileList -DDEBUG -module-alias Testing\=_Testing_Unavailable -plugin-path /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/host/plugins/testing -enable-bare-slash-regex -enable-experimental-feature DebugDescriptionMacro -sdk /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator27.2.sdk -target arm64-apple-ios17.0-simulator -g -module-cache-path /tmp/exact-tab-qa.UYOo80/dd/ModuleCache.noindex -Xfrontend -serialize-debugging-options -enable-testing -index-store-path /tmp/exact-tab-qa.UYOo80/dd/Index.noindex/DataStore -Xcc -D_LIBCPP_HARDENING_MODE\=_LIBCPP_HARDENING_MODE_DEBUG -swift-version 5 -I /tmp/exact-tab-qa.UYOo80/dd/Build/Products/Debug-iphonesimulator -Isystem /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/usr/lib -F /tmp/exact-tab-qa.UYOo80/dd/Build/Products/Debug-iphonesimulator -F /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/Frameworks -F /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator27.2.sdk/Developer/Library/Frameworks -parse-as-library -c -j12 -enable-batch-mode -incremental -Xcc -ivfsstatcache -Xcc /tmp/exact-tab-qa.UYOo80/dd/SDKStatCaches.noindex/iphonesimulator27.2-24B8118-9aa026f88bf9ed31cff8761912ac5bd1cc78df9d8a9de6526dea716b1c70fd8e.sdkstatcache -output-file-map /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/Objects-normal/arm64/TabQA-OutputFileMap.json -save-temps -no-color-diagnostics -explicit-module-build -module-cache-path /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules -clang-scanner-module-cache-path /tmp/exact-tab-qa.UYOo80/dd/ModuleCache.noindex -sdk-module-cache-path /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules -emit-dependencies -emit-module -emit-module-path /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/Objects-normal/arm64/TabQA.swiftmodule -serialize-diagnostics -dependency-scan-serialize-diagnostics-path /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/Objects-normal/arm64/TabQA-dependency-scan.dia -validate-clang-modules-once -clang-build-session-file /tmp/exact-tab-qa.UYOo80/dd/ModuleCache.noindex/Session.modulevalidation -Xcc -fmodules-prune-interval\=86400 -Xcc -fmodules-prune-after\=345600 -emit-const-values -const-gather-protocols-list /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/Objects-normal/arm64/TabQA_const_extract_protocols.json -Xcc -iquote -Xcc /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/TabQA-generated-files.hmap -Xcc -I/tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/TabQA-own-target-headers.hmap -Xcc -I/tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/TabQA-all-target-headers.hmap -Xcc -iquote -Xcc /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/TabQA-project-headers.hmap -Xcc -I/tmp/exact-tab-qa.UYOo80/dd/Build/Products/Debug-iphonesimulator/include -Xcc -I/tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/DerivedSources-normal/arm64 -Xcc -I/tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/DerivedSources/arm64 -Xcc -I/tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/DerivedSources -Xcc -DDEBUG\=1 -emit-objc-header -emit-objc-header-path /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/Objects-normal/arm64/TabQA-Swift.h -working-directory /tmp/exact-tab-qa.UYOo80 -experimental-emit-module-separately -disable-cmo
+
+SwiftDriver TabQA normal x86_64 com.apple.xcode.tools.swift.compiler (in target 'TabQA' from project 'TabQA')
+    cd /tmp/exact-tab-qa.UYOo80
+    builtin-SwiftDriver -- /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc -module-name TabQA -Onone @/tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/Objects-normal/x86_64/TabQA.SwiftFileList -DDEBUG -module-alias Testing\=_Testing_Unavailable -plugin-path /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/host/plugins/testing -enable-bare-slash-regex -enable-experimental-feature DebugDescriptionMacro -sdk /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator27.2.sdk -target x86_64-apple-ios17.0-simulator -g -module-cache-path /tmp/exact-tab-qa.UYOo80/dd/ModuleCache.noindex -Xfrontend -serialize-debugging-options -enable-testing -index-store-path /tmp/exact-tab-qa.UYOo80/dd/Index.noindex/DataStore -Xcc -D_LIBCPP_HARDENING_MODE\=_LIBCPP_HARDENING_MODE_DEBUG -swift-version 5 -I /tmp/exact-tab-qa.UYOo80/dd/Build/Products/Debug-iphonesimulator -Isystem /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/usr/lib -F /tmp/exact-tab-qa.UYOo80/dd/Build/Products/Debug-iphonesimulator -F /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/Frameworks -F /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator27.2.sdk/Developer/Library/Frameworks -parse-as-library -c -j12 -enable-batch-mode -incremental -Xcc -ivfsstatcache -Xcc /tmp/exact-tab-qa.UYOo80/dd/SDKStatCaches.noindex/iphonesimulator27.2-24B8118-9aa026f88bf9ed31cff8761912ac5bd1cc78df9d8a9de6526dea716b1c70fd8e.sdkstatcache -output-file-map /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/Objects-normal/x86_64/TabQA-OutputFileMap.json -save-temps -no-color-diagnostics -explicit-module-build -module-cache-path /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules -clang-scanner-module-cache-path /tmp/exact-tab-qa.UYOo80/dd/ModuleCache.noindex -sdk-module-cache-path /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules -emit-dependencies -emit-module -emit-module-path /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/Objects-normal/x86_64/TabQA.swiftmodule -serialize-diagnostics -dependency-scan-serialize-diagnostics-path /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/Objects-normal/x86_64/TabQA-dependency-scan.dia -validate-clang-modules-once -clang-build-session-file /tmp/exact-tab-qa.UYOo80/dd/ModuleCache.noindex/Session.modulevalidation -Xcc -fmodules-prune-interval\=86400 -Xcc -fmodules-prune-after\=345600 -emit-const-values -const-gather-protocols-list /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/Objects-normal/x86_64/TabQA_const_extract_protocols.json -Xcc -iquote -Xcc /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/TabQA-generated-files.hmap -Xcc -I/tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/TabQA-own-target-headers.hmap -Xcc -I/tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/TabQA-all-target-headers.hmap -Xcc -iquote -Xcc /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/TabQA-project-headers.hmap -Xcc -I/tmp/exact-tab-qa.UYOo80/dd/Build/Products/Debug-iphonesimulator/include -Xcc -I/tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/DerivedSources-normal/x86_64 -Xcc -I/tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/DerivedSources/x86_64 -Xcc -I/tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/DerivedSources -Xcc -DDEBUG\=1 -emit-objc-header -emit-objc-header-path /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/Objects-normal/x86_64/TabQA-Swift.h -working-directory /tmp/exact-tab-qa.UYOo80 -experimental-emit-module-separately -disable-cmo
+
+SwiftExplicitDependencyGeneratePcm x86_64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/_Builtin_float-6YAQH65EYGT0CY60QE2D07GFX.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/_Builtin_stdarg-26S0Q7OFAHC4L2OMZOXGN17JV.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/DeveloperToolsSupport-5E0AN0E3OM8K4JC46SDG2CXV8.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/_AvailabilityInternal-3RR1EVCW1AGU29UQ4PUZ6IIQT.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/DeveloperToolsSupport-6QF6DDN6RBRO87BQ2PWUR53HN.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/_Builtin_stddef-1CFM7HV8YRZY9EPTYSJXFSN1V.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/ptrauth-8T1GMRNZLPKF7NNZPNJAFGLV6.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/_AvailabilityInternal-AD9Z7IUQWKO5YFQF21UAXWVVJ.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/SwiftShims-AAUEHZQ7EN65GH70GZU11YAJO.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/_Builtin_float-5BE39JZBQIQTTRJZBI3T91DPI.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/ptrauth-EMF8B0XTAEWLRAU1RA9N88SUO.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/ptrcheck-CVP1L9ASH7MF11OIGTG5HC247.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/_Builtin_stdbool-AYZVN01TYP86QILR1TZV9PAHL.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/_SwiftConcurrencyShims-4Z78OW56DTP4651ACXOC6IA1C.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/SwiftShims-1ZVXU9Z8OZJAKUSORKCBKECPO.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/_SwiftConcurrencyShims-4I3H0MP45Z5TUXA01SYQPR2BA.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/_Builtin_stddef-24ZCAV69C9KZOQAUWR4GC206W.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/_Builtin_stdbool-51J1UMSXP7971HALS34GBT7TT.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/_Builtin_stdarg-F1MKAYEQ2MJF47D7NA3ZCPIZZ.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/ptrcheck-84A75F5S9O3L9EYLS61CXE5CB.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/_DarwinFoundation1-402Z398N99SGZNJV7LZJ39E3K.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/_DarwinFoundation1-7BLCE74486CBZC7J9KFNYLGMM.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/_DarwinFoundation2-6N4RYGPBV1JFGZ766PBSFJYZY.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/_Builtin_limits-85W8OKG6Y8DHQN2SR7R8RNUZ.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/_DarwinFoundation2-DAXT3TQ396I67RC278MB2A1LJ.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/_Builtin_limits-DD5EQCFWHXNS8YH7AHYGOGXO4.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/string_h-406S6YQ1INYNBMG5IW0RR88O4.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/_Builtin_tgmath-5OL31VOB2UUHWBJ9NY82VC77B.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/_Builtin_stdint-96OC2PRZ767U9J9HLEHTU0XU5.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/sys_types-BDZVB4TIVUWSXUDFBE2EQKS68.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/string_h-1QVFTXPEXGBCSCXFZICU71TZA.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/_Builtin_tgmath-B1OAP4HMCMZXH1Y0DNOHG7ZV7.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/_Builtin_stdint-A5SI21IJ5787BPIMB8QTSGAYY.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/sys_types-808PDVZA4OVMBISTNWV4E4DHP.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/_Builtin_stdatomic-8POISS1TX23X3NTED4VDNBHRW.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/_Builtin_intrinsics-11BLO93QF6YQPIJE4650SZTB9.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/_DarwinFoundation3-A3YFEBIQDB2CSLA4OFWMJQZSJ.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/_Builtin_stdatomic-BZWI6ODA096HJ10AFNUEFXR32.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/_DarwinFoundation3-AJ5K37O2OGPBFL6CRTLJ06B2A.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/_Builtin_inttypes-BFX9STFWGBXKUF5KKFK9QBGAN.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/_Builtin_intrinsics-7XDGRZZDOCTOOKH8BIXFQCZAL.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/_Builtin_inttypes-CU5YERDJM5RG14O8XOA9BFG0B.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/Darwin-4FKZSLMQNFFYW7ADKVH7EFAIU.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/Darwin-78QVS05NTPTOPSH5U7ARB0XDX.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/simd-9S6PV73S2TQ5MP5Y7MBDMK3P8.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/MachO-8311GD3B1QECUGKI89RIMK8Q6.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/ObjectiveC-ETT9O6RLP1GY98L5OF7BG05FN.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/ObjectiveC-A4UDC826ZBEO9GFA8CDQSMTLO.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/MachO-EXMMSK93HZCHAQJFZPY1FKBON.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/simd-6XJSVH2F8OTGFSLHLNL45R90O.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/os_object-5L201HC5SG7LW9H2QA7QCM2WH.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/os_object-77YQMKDPUDI7H17SSJ0J88PHS.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/os_workgroup-7BL4E29ZKY9DGTIZ46QVWGIDB.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/os_workgroup-CU9B0YDI9P7DH0FEPAM9WY8RN.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/Spatial-4KNMMVF6TKZGI8WXZNVDGLIGD.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/Dispatch-9LYFQJGK9XXVEPIFJNKQMLEDT.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/Dispatch-C8DF5FND9I9KKB9W7CB5SNWU4.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/XPC-5XL3Z83C7AQEO02XA7P1ECX01.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/CoreFoundation-8NNTNXBE84Z1E4FYWKLB5KBBZ.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/XPC-2469ALZH7ESS90H77EGFXK6Y8.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/CoreFoundation-AD269K0JUQG4QS4KBQSH2XMTB.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/os-7QFMPYE1HFCFM5REYF8OIAVJT.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/os-F1PCBBTIYW7CVNUXG3DO9VZ83.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/Spatial-4XIZVJ3ZYOH2DSOA7WXZGHW2U.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/CoreGraphics-CGOFM3QMRFRS4WLPEZ57KFZ7J.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/CFNetwork-8P2DCKR4PFCNB5HJD0KL8VRBH.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/Security-6SLSDCIJ3HZVFOVASI5J2A0CC.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/Security-265GFWCPM3ML2YDMK6DI85KZ.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/CFNetwork-DB798PX7660CQJLD1TRK1RDK7.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/CoreGraphics-5JMHB27EZ5AUCFNF07AWDFKY8.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/Foundation-23J7QEQ358TKCT3ZR3S9SZRC5.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/CoreText-2VE527JRBJFOGA7VREQK1J0EF.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/ImageIO-25SMC6AP1OF8FWX70FUZYD7VN.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/Foundation-8JKGRLMY1ZF4SEL72MKX181ZS.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/ImageIO-AN0SJ9Q6UN087G0PRRJQY7AY.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/CoreText-4NEJXQY4MA7GLR7A89VPEJQI6.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/UIUtilities-E55WST0C3QRHBQISAL99BQXQJ.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/FileProvider-9VKX8I9Q1986WLFYPRY6WFCVV.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/_LocationEssentials-96O0BGA02SNDN6LIRRPS49EY3.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/OSLog-49G72CHKK7TEDSA6X67OPG1RJ.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/UserNotifications-9FFL8VSFZ3APE17NSYNJWQVZR.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/DataDetection-AW4130NAG8JM313VD9X1JWE5M.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/IOSurface-8RW91MMSW4O2SG59H04F3UMOP.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/Symbols-3STL6MGAD87P7D225B5IVQE6L.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/CoreTransferable-8X9NBR7CPWIYTAUVVAVHULID7.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/OpenGLES-3TEMQ7BXPNGPTM3OV3756150F.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/UniformTypeIdentifiers-9LRB6R9Q0792XYQ8JN3FPRVTV.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/Accessibility-EAEF1KSHEA4CUOIEWVKOKE16G.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/OSLog-76MEK9FV6YB1X7BO5KV8CY5ZB.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/UIUtilities-CNED3Z6MF38XMG2GNVHWPWCIV.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/FileProvider-CXQM8WSCKOJ4XNL6L7LNX42UD.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/CoreLocation-OCBW07EVD9VV10G42XX0ICQA.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/Metal-CEKWGCDBHJ7VETFXWEVZ1QVIX.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/_LocationEssentials-2BQX229W4UDIEY1WHV6OOWHC6.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/DataDetection-1UIXHB6JDUUDQA83DJDB63WW3.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/Accessibility-4MA410I4U6NWP7HZBXEKZFP1S.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/UniformTypeIdentifiers-BG9ZA4OOHTI8Q4YJLE2OC7IRN.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/CoreTransferable-EK119A923T6QCS47JHB6PXOIT.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/OpenGLES-4YXZ25XIP4GE69GHD0UO63W4H.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/Symbols-5FJ48V7HALVW54J9CTSXUMOE7.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/UserNotifications-DSXVDQ6AKSWDIPOSH3TTGHEEF.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/IOSurface-C8JV04WB9ATUB8PXNR1GKS6MM.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/CoreLocation-5Q4U2PKRZZH7LE6L2WJHOUFAB.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/CoreMotion-BSM1MZZUMPN7GW0K65FGR64AW.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/Metal-209AF64E6IVD1PNBK30ZBJHO9.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/CoreVideo-3FBHUGDYAU6MMON5U943Q0DIN.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/CoreMotion-ASAXJWQ0GGY0TINHLBP3F9TY1.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/CoreImage-41TOJ33LK7P8OBIA28L39XA05.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/QuartzCore-40XL1C5F9JWQR0JM0KZY8WCMN.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/CoreVideo-ELHNCP50OQFCG8SROAZJAY5HC.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/SwiftUICore-51PXFVT6PJ5JTNR8W1KTI1K7K.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/UIKit-3UI11N51XQL4KBJVGBV2C2NM6.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/CoreImage-14FC5AK31KWURD91QP07GTU1O.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/QuartzCore-1T33ZBHRZ9LD9WXMNGBWZWI4K.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/SwiftUICore-DVX6KN12YSK3OQB4U1SMT0MLR.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules/UIKit-45BLB3IXTZJ53CD9TJWNUGO4Y.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules/XCUIAutomation-EWPP1FAJPSBPCC65HQZ9V0PK.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules/XCTest-7QM6302XXN2KGMNOC2KBJT0MA.pcm
+
+SwiftExplicitDependencyCompileModuleFromInterface x86_64 /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules/XCUIAutomation-TVGZFAYQ0BH1.swiftmodule
+
+SwiftExplicitDependencyGeneratePcm arm64 /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules/XCUIAutomation-8QS9UZY2S825NXI60T89LQW4.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules/XCTest-BUIZDN861ABTUXE8A7JS45OBW.pcm
+
+SwiftExplicitDependencyCompileModuleFromInterface arm64 /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules/XCUIAutomation-PSKH1B9HWRMZ.swiftmodule
+
+SwiftExplicitDependencyCompileModuleFromInterface x86_64 /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules/XCTest-1B8HVM60BC5WY.swiftmodule
+
+SwiftExplicitDependencyCompileModuleFromInterface arm64 /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules/XCTest-1T3BAH6M2RVVP.swiftmodule
+
+SwiftCompile normal x86_64 Compiling\ NativeTabTests.swift /Volumes/ExternalSSD/T3Worktrees/exact-t3-mobile/a7229a65-665a34579d76838c/.audit/NativeTabTests.swift (in target 'TabQA' from project 'TabQA')
+
+SwiftCompile normal x86_64 /Volumes/ExternalSSD/T3Worktrees/exact-t3-mobile/a7229a65-665a34579d76838c/.audit/NativeTabTests.swift (in target 'TabQA' from project 'TabQA')
+    cd /tmp/exact-tab-qa.UYOo80
+    builtin-SwiftPerFileCompile NativeTabTests.swift
+
+SwiftEmitModule normal x86_64 Emitting\ module\ for\ TabQA (in target 'TabQA' from project 'TabQA')
+
+SwiftCompile normal x86_64 (in target 'TabQA' from project 'TabQA')
+    cd /tmp/exact-tab-qa.UYOo80
+    
+
+SwiftEmitModule normal arm64 Emitting\ module\ for\ TabQA (in target 'TabQA' from project 'TabQA')
+
+SwiftCompile normal arm64 (in target 'TabQA' from project 'TabQA')
+    cd /tmp/exact-tab-qa.UYOo80
+    
+
+SwiftCompile normal arm64 Compiling\ NativeTabTests.swift /Volumes/ExternalSSD/T3Worktrees/exact-t3-mobile/a7229a65-665a34579d76838c/.audit/NativeTabTests.swift (in target 'TabQA' from project 'TabQA')
+
+SwiftCompile normal arm64 /Volumes/ExternalSSD/T3Worktrees/exact-t3-mobile/a7229a65-665a34579d76838c/.audit/NativeTabTests.swift (in target 'TabQA' from project 'TabQA')
+    cd /tmp/exact-tab-qa.UYOo80
+    builtin-SwiftPerFileCompile NativeTabTests.swift
+
+SwiftDriverJobDiscovery normal arm64 Emitting module for TabQA (in target 'TabQA' from project 'TabQA')
+
+SwiftDriver\ Compilation\ Requirements TabQA normal arm64 com.apple.xcode.tools.swift.compiler (in target 'TabQA' from project 'TabQA')
+    cd /tmp/exact-tab-qa.UYOo80
+    builtin-Swift-Compilation-Requirements -- /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc -module-name TabQA -Onone @/tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/Objects-normal/arm64/TabQA.SwiftFileList -DDEBUG -module-alias Testing\=_Testing_Unavailable -plugin-path /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/host/plugins/testing -enable-bare-slash-regex -enable-experimental-feature DebugDescriptionMacro -sdk /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator27.2.sdk -target arm64-apple-ios17.0-simulator -g -module-cache-path /tmp/exact-tab-qa.UYOo80/dd/ModuleCache.noindex -Xfrontend -serialize-debugging-options -enable-testing -index-store-path /tmp/exact-tab-qa.UYOo80/dd/Index.noindex/DataStore -Xcc -D_LIBCPP_HARDENING_MODE\=_LIBCPP_HARDENING_MODE_DEBUG -swift-version 5 -I /tmp/exact-tab-qa.UYOo80/dd/Build/Products/Debug-iphonesimulator -Isystem /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/usr/lib -F /tmp/exact-tab-qa.UYOo80/dd/Build/Products/Debug-iphonesimulator -F /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/Frameworks -F /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator27.2.sdk/Developer/Library/Frameworks -parse-as-library -c -j12 -enable-batch-mode -incremental -Xcc -ivfsstatcache -Xcc /tmp/exact-tab-qa.UYOo80/dd/SDKStatCaches.noindex/iphonesimulator27.2-24B8118-9aa026f88bf9ed31cff8761912ac5bd1cc78df9d8a9de6526dea716b1c70fd8e.sdkstatcache -output-file-map /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/Objects-normal/arm64/TabQA-OutputFileMap.json -save-temps -no-color-diagnostics -explicit-module-build -module-cache-path /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules -clang-scanner-module-cache-path /tmp/exact-tab-qa.UYOo80/dd/ModuleCache.noindex -sdk-module-cache-path /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules -emit-dependencies -emit-module -emit-module-path /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/Objects-normal/arm64/TabQA.swiftmodule -serialize-diagnostics -dependency-scan-serialize-diagnostics-path /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/Objects-normal/arm64/TabQA-dependency-scan.dia -validate-clang-modules-once -clang-build-session-file /tmp/exact-tab-qa.UYOo80/dd/ModuleCache.noindex/Session.modulevalidation -Xcc -fmodules-prune-interval\=86400 -Xcc -fmodules-prune-after\=345600 -emit-const-values -const-gather-protocols-list /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/Objects-normal/arm64/TabQA_const_extract_protocols.json -Xcc -iquote -Xcc /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/TabQA-generated-files.hmap -Xcc -I/tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/TabQA-own-target-headers.hmap -Xcc -I/tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/TabQA-all-target-headers.hmap -Xcc -iquote -Xcc /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/TabQA-project-headers.hmap -Xcc -I/tmp/exact-tab-qa.UYOo80/dd/Build/Products/Debug-iphonesimulator/include -Xcc -I/tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/DerivedSources-normal/arm64 -Xcc -I/tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/DerivedSources/arm64 -Xcc -I/tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/DerivedSources -Xcc -DDEBUG\=1 -emit-objc-header -emit-objc-header-path /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/Objects-normal/arm64/TabQA-Swift.h -working-directory /tmp/exact-tab-qa.UYOo80 -experimental-emit-module-separately -disable-cmo
+
+SwiftDriverJobDiscovery normal x86_64 Emitting module for TabQA (in target 'TabQA' from project 'TabQA')
+
+SwiftDriver\ Compilation\ Requirements TabQA normal x86_64 com.apple.xcode.tools.swift.compiler (in target 'TabQA' from project 'TabQA')
+    cd /tmp/exact-tab-qa.UYOo80
+    builtin-Swift-Compilation-Requirements -- /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc -module-name TabQA -Onone @/tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/Objects-normal/x86_64/TabQA.SwiftFileList -DDEBUG -module-alias Testing\=_Testing_Unavailable -plugin-path /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/host/plugins/testing -enable-bare-slash-regex -enable-experimental-feature DebugDescriptionMacro -sdk /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator27.2.sdk -target x86_64-apple-ios17.0-simulator -g -module-cache-path /tmp/exact-tab-qa.UYOo80/dd/ModuleCache.noindex -Xfrontend -serialize-debugging-options -enable-testing -index-store-path /tmp/exact-tab-qa.UYOo80/dd/Index.noindex/DataStore -Xcc -D_LIBCPP_HARDENING_MODE\=_LIBCPP_HARDENING_MODE_DEBUG -swift-version 5 -I /tmp/exact-tab-qa.UYOo80/dd/Build/Products/Debug-iphonesimulator -Isystem /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/usr/lib -F /tmp/exact-tab-qa.UYOo80/dd/Build/Products/Debug-iphonesimulator -F /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/Frameworks -F /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator27.2.sdk/Developer/Library/Frameworks -parse-as-library -c -j12 -enable-batch-mode -incremental -Xcc -ivfsstatcache -Xcc /tmp/exact-tab-qa.UYOo80/dd/SDKStatCaches.noindex/iphonesimulator27.2-24B8118-9aa026f88bf9ed31cff8761912ac5bd1cc78df9d8a9de6526dea716b1c70fd8e.sdkstatcache -output-file-map /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/Objects-normal/x86_64/TabQA-OutputFileMap.json -save-temps -no-color-diagnostics -explicit-module-build -module-cache-path /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules -clang-scanner-module-cache-path /tmp/exact-tab-qa.UYOo80/dd/ModuleCache.noindex -sdk-module-cache-path /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules -emit-dependencies -emit-module -emit-module-path /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/Objects-normal/x86_64/TabQA.swiftmodule -serialize-diagnostics -dependency-scan-serialize-diagnostics-path /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/Objects-normal/x86_64/TabQA-dependency-scan.dia -validate-clang-modules-once -clang-build-session-file /tmp/exact-tab-qa.UYOo80/dd/ModuleCache.noindex/Session.modulevalidation -Xcc -fmodules-prune-interval\=86400 -Xcc -fmodules-prune-after\=345600 -emit-const-values -const-gather-protocols-list /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/Objects-normal/x86_64/TabQA_const_extract_protocols.json -Xcc -iquote -Xcc /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/TabQA-generated-files.hmap -Xcc -I/tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/TabQA-own-target-headers.hmap -Xcc -I/tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/TabQA-all-target-headers.hmap -Xcc -iquote -Xcc /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/TabQA-project-headers.hmap -Xcc -I/tmp/exact-tab-qa.UYOo80/dd/Build/Products/Debug-iphonesimulator/include -Xcc -I/tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/DerivedSources-normal/x86_64 -Xcc -I/tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/DerivedSources/x86_64 -Xcc -I/tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/DerivedSources -Xcc -DDEBUG\=1 -emit-objc-header -emit-objc-header-path /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/Objects-normal/x86_64/TabQA-Swift.h -working-directory /tmp/exact-tab-qa.UYOo80 -experimental-emit-module-separately -disable-cmo
+
+SwiftMergeGeneratedHeaders /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/DerivedSources/TabQA-Swift.h /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/Objects-normal/arm64/TabQA-Swift.h /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/Objects-normal/x86_64/TabQA-Swift.h (in target 'TabQA' from project 'TabQA')
+    cd /tmp/exact-tab-qa.UYOo80
+    builtin-swiftHeaderTool -arch arm64 /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/Objects-normal/arm64/TabQA-Swift.h -arch x86_64 /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/Objects-normal/x86_64/TabQA-Swift.h -o /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/DerivedSources/TabQA-Swift.h
+
+Copy /tmp/exact-tab-qa.UYOo80/dd/Build/Products/Debug-iphonesimulator/TabQA.swiftmodule/arm64-apple-ios-simulator.swiftmodule /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/Objects-normal/arm64/TabQA.swiftmodule (in target 'TabQA' from project 'TabQA')
+    cd /tmp/exact-tab-qa.UYOo80
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks -rename /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/Objects-normal/arm64/TabQA.swiftmodule /tmp/exact-tab-qa.UYOo80/dd/Build/Products/Debug-iphonesimulator/TabQA.swiftmodule/arm64-apple-ios-simulator.swiftmodule
+
+Copy /tmp/exact-tab-qa.UYOo80/dd/Build/Products/Debug-iphonesimulator/TabQA.swiftmodule/x86_64-apple-ios-simulator.abi.json /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/Objects-normal/x86_64/TabQA.abi.json (in target 'TabQA' from project 'TabQA')
+    cd /tmp/exact-tab-qa.UYOo80
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks -rename /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/Objects-normal/x86_64/TabQA.abi.json /tmp/exact-tab-qa.UYOo80/dd/Build/Products/Debug-iphonesimulator/TabQA.swiftmodule/x86_64-apple-ios-simulator.abi.json
+
+Copy /tmp/exact-tab-qa.UYOo80/dd/Build/Products/Debug-iphonesimulator/TabQA.swiftmodule/arm64-apple-ios-simulator.swiftdoc /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/Objects-normal/arm64/TabQA.swiftdoc (in target 'TabQA' from project 'TabQA')
+    cd /tmp/exact-tab-qa.UYOo80
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks -rename /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/Objects-normal/arm64/TabQA.swiftdoc /tmp/exact-tab-qa.UYOo80/dd/Build/Products/Debug-iphonesimulator/TabQA.swiftmodule/arm64-apple-ios-simulator.swiftdoc
+
+Copy /tmp/exact-tab-qa.UYOo80/dd/Build/Products/Debug-iphonesimulator/TabQA.swiftmodule/arm64-apple-ios-simulator.abi.json /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/Objects-normal/arm64/TabQA.abi.json (in target 'TabQA' from project 'TabQA')
+    cd /tmp/exact-tab-qa.UYOo80
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks -rename /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/Objects-normal/arm64/TabQA.abi.json /tmp/exact-tab-qa.UYOo80/dd/Build/Products/Debug-iphonesimulator/TabQA.swiftmodule/arm64-apple-ios-simulator.abi.json
+
+Copy /tmp/exact-tab-qa.UYOo80/dd/Build/Products/Debug-iphonesimulator/TabQA.swiftmodule/x86_64-apple-ios-simulator.swiftmodule /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/Objects-normal/x86_64/TabQA.swiftmodule (in target 'TabQA' from project 'TabQA')
+    cd /tmp/exact-tab-qa.UYOo80
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks -rename /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/Objects-normal/x86_64/TabQA.swiftmodule /tmp/exact-tab-qa.UYOo80/dd/Build/Products/Debug-iphonesimulator/TabQA.swiftmodule/x86_64-apple-ios-simulator.swiftmodule
+
+Copy /tmp/exact-tab-qa.UYOo80/dd/Build/Products/Debug-iphonesimulator/TabQA.swiftmodule/x86_64-apple-ios-simulator.swiftdoc /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/Objects-normal/x86_64/TabQA.swiftdoc (in target 'TabQA' from project 'TabQA')
+    cd /tmp/exact-tab-qa.UYOo80
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks -rename /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/Objects-normal/x86_64/TabQA.swiftdoc /tmp/exact-tab-qa.UYOo80/dd/Build/Products/Debug-iphonesimulator/TabQA.swiftmodule/x86_64-apple-ios-simulator.swiftdoc
+
+Copy /tmp/exact-tab-qa.UYOo80/dd/Build/Products/Debug-iphonesimulator/TabQA.swiftmodule/Project/x86_64-apple-ios-simulator.swiftsourceinfo /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/Objects-normal/x86_64/TabQA.swiftsourceinfo (in target 'TabQA' from project 'TabQA')
+    cd /tmp/exact-tab-qa.UYOo80
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks -rename /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/Objects-normal/x86_64/TabQA.swiftsourceinfo /tmp/exact-tab-qa.UYOo80/dd/Build/Products/Debug-iphonesimulator/TabQA.swiftmodule/Project/x86_64-apple-ios-simulator.swiftsourceinfo
+
+Copy /tmp/exact-tab-qa.UYOo80/dd/Build/Products/Debug-iphonesimulator/TabQA.swiftmodule/Project/arm64-apple-ios-simulator.swiftsourceinfo /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/Objects-normal/arm64/TabQA.swiftsourceinfo (in target 'TabQA' from project 'TabQA')
+    cd /tmp/exact-tab-qa.UYOo80
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks -rename /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/Objects-normal/arm64/TabQA.swiftsourceinfo /tmp/exact-tab-qa.UYOo80/dd/Build/Products/Debug-iphonesimulator/TabQA.swiftmodule/Project/arm64-apple-ios-simulator.swiftsourceinfo
+
+SwiftDriverJobDiscovery normal x86_64 Compiling NativeTabTests.swift (in target 'TabQA' from project 'TabQA')
+
+SwiftDriverJobDiscovery normal arm64 Compiling NativeTabTests.swift (in target 'TabQA' from project 'TabQA')
+
+SwiftDriver\ Compilation TabQA normal arm64 com.apple.xcode.tools.swift.compiler (in target 'TabQA' from project 'TabQA')
+    cd /tmp/exact-tab-qa.UYOo80
+    builtin-Swift-Compilation -- /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc -module-name TabQA -Onone @/tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/Objects-normal/arm64/TabQA.SwiftFileList -DDEBUG -module-alias Testing\=_Testing_Unavailable -plugin-path /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/host/plugins/testing -enable-bare-slash-regex -enable-experimental-feature DebugDescriptionMacro -sdk /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator27.2.sdk -target arm64-apple-ios17.0-simulator -g -module-cache-path /tmp/exact-tab-qa.UYOo80/dd/ModuleCache.noindex -Xfrontend -serialize-debugging-options -enable-testing -index-store-path /tmp/exact-tab-qa.UYOo80/dd/Index.noindex/DataStore -Xcc -D_LIBCPP_HARDENING_MODE\=_LIBCPP_HARDENING_MODE_DEBUG -swift-version 5 -I /tmp/exact-tab-qa.UYOo80/dd/Build/Products/Debug-iphonesimulator -Isystem /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/usr/lib -F /tmp/exact-tab-qa.UYOo80/dd/Build/Products/Debug-iphonesimulator -F /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/Frameworks -F /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator27.2.sdk/Developer/Library/Frameworks -parse-as-library -c -j12 -enable-batch-mode -incremental -Xcc -ivfsstatcache -Xcc /tmp/exact-tab-qa.UYOo80/dd/SDKStatCaches.noindex/iphonesimulator27.2-24B8118-9aa026f88bf9ed31cff8761912ac5bd1cc78df9d8a9de6526dea716b1c70fd8e.sdkstatcache -output-file-map /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/Objects-normal/arm64/TabQA-OutputFileMap.json -save-temps -no-color-diagnostics -explicit-module-build -module-cache-path /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules -clang-scanner-module-cache-path /tmp/exact-tab-qa.UYOo80/dd/ModuleCache.noindex -sdk-module-cache-path /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules -emit-dependencies -emit-module -emit-module-path /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/Objects-normal/arm64/TabQA.swiftmodule -serialize-diagnostics -dependency-scan-serialize-diagnostics-path /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/Objects-normal/arm64/TabQA-dependency-scan.dia -validate-clang-modules-once -clang-build-session-file /tmp/exact-tab-qa.UYOo80/dd/ModuleCache.noindex/Session.modulevalidation -Xcc -fmodules-prune-interval\=86400 -Xcc -fmodules-prune-after\=345600 -emit-const-values -const-gather-protocols-list /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/Objects-normal/arm64/TabQA_const_extract_protocols.json -Xcc -iquote -Xcc /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/TabQA-generated-files.hmap -Xcc -I/tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/TabQA-own-target-headers.hmap -Xcc -I/tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/TabQA-all-target-headers.hmap -Xcc -iquote -Xcc /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/TabQA-project-headers.hmap -Xcc -I/tmp/exact-tab-qa.UYOo80/dd/Build/Products/Debug-iphonesimulator/include -Xcc -I/tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/DerivedSources-normal/arm64 -Xcc -I/tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/DerivedSources/arm64 -Xcc -I/tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/DerivedSources -Xcc -DDEBUG\=1 -emit-objc-header -emit-objc-header-path /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/Objects-normal/arm64/TabQA-Swift.h -working-directory /tmp/exact-tab-qa.UYOo80 -experimental-emit-module-separately -disable-cmo
+
+SwiftDriver\ Compilation TabQA normal x86_64 com.apple.xcode.tools.swift.compiler (in target 'TabQA' from project 'TabQA')
+    cd /tmp/exact-tab-qa.UYOo80
+    builtin-Swift-Compilation -- /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc -module-name TabQA -Onone @/tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/Objects-normal/x86_64/TabQA.SwiftFileList -DDEBUG -module-alias Testing\=_Testing_Unavailable -plugin-path /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/host/plugins/testing -enable-bare-slash-regex -enable-experimental-feature DebugDescriptionMacro -sdk /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator27.2.sdk -target x86_64-apple-ios17.0-simulator -g -module-cache-path /tmp/exact-tab-qa.UYOo80/dd/ModuleCache.noindex -Xfrontend -serialize-debugging-options -enable-testing -index-store-path /tmp/exact-tab-qa.UYOo80/dd/Index.noindex/DataStore -Xcc -D_LIBCPP_HARDENING_MODE\=_LIBCPP_HARDENING_MODE_DEBUG -swift-version 5 -I /tmp/exact-tab-qa.UYOo80/dd/Build/Products/Debug-iphonesimulator -Isystem /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/usr/lib -F /tmp/exact-tab-qa.UYOo80/dd/Build/Products/Debug-iphonesimulator -F /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/Frameworks -F /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator27.2.sdk/Developer/Library/Frameworks -parse-as-library -c -j12 -enable-batch-mode -incremental -Xcc -ivfsstatcache -Xcc /tmp/exact-tab-qa.UYOo80/dd/SDKStatCaches.noindex/iphonesimulator27.2-24B8118-9aa026f88bf9ed31cff8761912ac5bd1cc78df9d8a9de6526dea716b1c70fd8e.sdkstatcache -output-file-map /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/Objects-normal/x86_64/TabQA-OutputFileMap.json -save-temps -no-color-diagnostics -explicit-module-build -module-cache-path /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules -clang-scanner-module-cache-path /tmp/exact-tab-qa.UYOo80/dd/ModuleCache.noindex -sdk-module-cache-path /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules -emit-dependencies -emit-module -emit-module-path /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/Objects-normal/x86_64/TabQA.swiftmodule -serialize-diagnostics -dependency-scan-serialize-diagnostics-path /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/Objects-normal/x86_64/TabQA-dependency-scan.dia -validate-clang-modules-once -clang-build-session-file /tmp/exact-tab-qa.UYOo80/dd/ModuleCache.noindex/Session.modulevalidation -Xcc -fmodules-prune-interval\=86400 -Xcc -fmodules-prune-after\=345600 -emit-const-values -const-gather-protocols-list /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/Objects-normal/x86_64/TabQA_const_extract_protocols.json -Xcc -iquote -Xcc /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/TabQA-generated-files.hmap -Xcc -I/tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/TabQA-own-target-headers.hmap -Xcc -I/tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/TabQA-all-target-headers.hmap -Xcc -iquote -Xcc /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/TabQA-project-headers.hmap -Xcc -I/tmp/exact-tab-qa.UYOo80/dd/Build/Products/Debug-iphonesimulator/include -Xcc -I/tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/DerivedSources-normal/x86_64 -Xcc -I/tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/DerivedSources/x86_64 -Xcc -I/tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/DerivedSources -Xcc -DDEBUG\=1 -emit-objc-header -emit-objc-header-path /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/Objects-normal/x86_64/TabQA-Swift.h -working-directory /tmp/exact-tab-qa.UYOo80 -experimental-emit-module-separately -disable-cmo
+
+Ld /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/Objects-normal/x86_64/Binary/TabQA normal x86_64 (in target 'TabQA' from project 'TabQA')
+    cd /tmp/exact-tab-qa.UYOo80
+    /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang -Xlinker -reproducible -target x86_64-apple-ios17.0-simulator -bundle -isysroot /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator27.2.sdk -O0 -Xlinker -no_warn_duplicate_libraries -L/tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/EagerLinkingTBDs/Debug-iphonesimulator -L/tmp/exact-tab-qa.UYOo80/dd/Build/Products/Debug-iphonesimulator -L/Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/usr/lib -F/tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/EagerLinkingTBDs/Debug-iphonesimulator -F/tmp/exact-tab-qa.UYOo80/dd/Build/Products/Debug-iphonesimulator -iframework /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/Frameworks -iframework /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator27.2.sdk/Developer/Library/Frameworks -filelist /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/Objects-normal/x86_64/TabQA.LinkFileList -Xlinker -rpath -Xlinker /usr/lib/swift -Xlinker -rpath -Xlinker @loader_path/Frameworks -Xlinker -dead_strip -Xlinker -object_path_lto -Xlinker /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/Objects-normal/x86_64/TabQA_lto.o -rdynamic -Xlinker -no_deduplicate -Xlinker -objc_abi_version -Xlinker 2 -Xlinker -dependency_info -Xlinker /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/Objects-normal/x86_64/TabQA_dependency_info.dat -fobjc-link-runtime -L/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphonesimulator -L/usr/lib/swift -Xlinker -add_ast_path -Xlinker /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/Objects-normal/x86_64/TabQA.swiftmodule -Xlinker -needed_framework -Xlinker XCTest -framework XCTest -Xlinker -needed-lXCTestSwiftSupport -lXCTestSwiftSupport -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __entitlements -Xlinker /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/TabQA.xctest-Simulated.xcent -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __ents_der -Xlinker /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/TabQA.xctest-Simulated.xcent.der -framework Foundation -Xlinker -no_adhoc_codesign -o /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/Objects-normal/x86_64/Binary/TabQA
+
+Ld /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/Objects-normal/arm64/Binary/TabQA normal arm64 (in target 'TabQA' from project 'TabQA')
+    cd /tmp/exact-tab-qa.UYOo80
+    /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang -Xlinker -reproducible -target arm64-apple-ios17.0-simulator -bundle -isysroot /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator27.2.sdk -O0 -Xlinker -no_warn_duplicate_libraries -L/tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/EagerLinkingTBDs/Debug-iphonesimulator -L/tmp/exact-tab-qa.UYOo80/dd/Build/Products/Debug-iphonesimulator -L/Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/usr/lib -F/tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/EagerLinkingTBDs/Debug-iphonesimulator -F/tmp/exact-tab-qa.UYOo80/dd/Build/Products/Debug-iphonesimulator -iframework /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/Frameworks -iframework /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator27.2.sdk/Developer/Library/Frameworks -filelist /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/Objects-normal/arm64/TabQA.LinkFileList -Xlinker -rpath -Xlinker /usr/lib/swift -Xlinker -rpath -Xlinker @loader_path/Frameworks -Xlinker -dead_strip -Xlinker -object_path_lto -Xlinker /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/Objects-normal/arm64/TabQA_lto.o -rdynamic -Xlinker -no_deduplicate -Xlinker -objc_abi_version -Xlinker 2 -Xlinker -dependency_info -Xlinker /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/Objects-normal/arm64/TabQA_dependency_info.dat -fobjc-link-runtime -L/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphonesimulator -L/usr/lib/swift -Xlinker -add_ast_path -Xlinker /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/Objects-normal/arm64/TabQA.swiftmodule -Xlinker -needed_framework -Xlinker XCTest -framework XCTest -Xlinker -needed-lXCTestSwiftSupport -lXCTestSwiftSupport -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __entitlements -Xlinker /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/TabQA.xctest-Simulated.xcent -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __ents_der -Xlinker /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/TabQA.xctest-Simulated.xcent.der -framework Foundation -Xlinker -no_adhoc_codesign -o /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/Objects-normal/arm64/Binary/TabQA
+
+CreateUniversalBinary /tmp/exact-tab-qa.UYOo80/dd/Build/Products/Debug-iphonesimulator/TabQA-Runner.app/PlugIns/TabQA.xctest/TabQA normal arm64\ x86_64 (in target 'TabQA' from project 'TabQA')
+    cd /tmp/exact-tab-qa.UYOo80
+    /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/lipo -create /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/Objects-normal/arm64/Binary/TabQA /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/Objects-normal/x86_64/Binary/TabQA -output /tmp/exact-tab-qa.UYOo80/dd/Build/Products/Debug-iphonesimulator/TabQA-Runner.app/PlugIns/TabQA.xctest/TabQA
+
+CopySwiftLibs /tmp/exact-tab-qa.UYOo80/dd/Build/Products/Debug-iphonesimulator/TabQA-Runner.app/PlugIns/TabQA.xctest (in target 'TabQA' from project 'TabQA')
+    cd /tmp/exact-tab-qa.UYOo80
+    builtin-swiftStdLibTool --copy --verbose --sign - --scan-executable /tmp/exact-tab-qa.UYOo80/dd/Build/Products/Debug-iphonesimulator/TabQA-Runner.app/PlugIns/TabQA.xctest/TabQA --scan-folder /tmp/exact-tab-qa.UYOo80/dd/Build/Products/Debug-iphonesimulator/TabQA-Runner.app/PlugIns/TabQA.xctest/Frameworks --scan-folder /tmp/exact-tab-qa.UYOo80/dd/Build/Products/Debug-iphonesimulator/TabQA-Runner.app/PlugIns/TabQA.xctest/PlugIns --scan-folder /tmp/exact-tab-qa.UYOo80/dd/Build/Products/Debug-iphonesimulator/TabQA-Runner.app/PlugIns/TabQA.xctest/SystemExtensions --scan-folder /tmp/exact-tab-qa.UYOo80/dd/Build/Products/Debug-iphonesimulator/TabQA-Runner.app/PlugIns/TabQA.xctest/Extensions --scan-folder /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.0.sdk/System/Library/Frameworks/Foundation.framework --platform iphonesimulator --toolchain /var/run/com.apple.security.cryptexd/mnt/com.apple.MobileAsset.MetalToolchain-v27.2.47.0.4rpRrT/Metal.xctoolchain --toolchain /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain --destination /tmp/exact-tab-qa.UYOo80/dd/Build/Products/Debug-iphonesimulator/TabQA-Runner.app/PlugIns/TabQA.xctest/Frameworks --strip-bitcode --scan-executable /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/usr/lib/libXCTestSwiftSupport.dylib --strip-bitcode-tool /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/bitcode_strip --emit-dependency-info /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/SwiftStdLibToolInputDependencies.dep --filter-for-swift-os --back-deploy-swift-span
+
+ExtractAppIntentsMetadata (in target 'TabQA' from project 'TabQA')
+    cd /tmp/exact-tab-qa.UYOo80
+    /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/appintentsmetadataprocessor --toolchain-dir /var/run/com.apple.security.cryptexd/mnt/com.apple.MobileAsset.MetalToolchain-v27.2.47.0.4rpRrT/Metal.xctoolchain --module-name TabQA --sdk-root /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator27.2.sdk --xcode-version 27B52 --platform-family iOS --deployment-target 17.0 --bundle-identifier dev.exact.tabqa.tests --output /tmp/exact-tab-qa.UYOo80/dd/Build/Products/Debug-iphonesimulator/TabQA-Runner.app/PlugIns/TabQA.xctest --target-triple arm64-apple-ios17.0-simulator --target-triple x86_64-apple-ios17.0-simulator --binary-file /tmp/exact-tab-qa.UYOo80/dd/Build/Products/Debug-iphonesimulator/TabQA-Runner.app/PlugIns/TabQA.xctest/TabQA --dependency-file /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/Objects-normal/arm64/TabQA_dependency_info.dat --dependency-file /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/Objects-normal/x86_64/TabQA_dependency_info.dat --stringsdata-file /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/Objects-normal/arm64/ExtractedAppShortcutsMetadata.stringsdata --stringsdata-file /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/Objects-normal/x86_64/ExtractedAppShortcutsMetadata.stringsdata --source-file-list /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/Objects-normal/arm64/TabQA.SwiftFileList --source-file-list /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/Objects-normal/x86_64/TabQA.SwiftFileList --metadata-file-list /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/TabQA.DependencyMetadataFileList --static-metadata-file-list /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/TabQA.DependencyStaticMetadataFileList --swift-const-vals-list /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/Objects-normal/arm64/TabQA.SwiftConstValuesFileList --swift-const-vals-list /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/Objects-normal/x86_64/TabQA.SwiftConstValuesFileList --compile-time-extraction --deployment-aware-processing --no-app-shortcuts-localization
+2026-11-28 17:47:20.715 appintentsmetadataprocessor[27971:14546763] Starting App Intents metadata extraction
+2026-11-28 17:47:20.723 appintentsmetadataprocessor[27971:14546763] warning: Metadata extraction skipped, no AppIntents.framework dependency found
+
+AppIntentsSSUTraining (in target 'TabQA' from project 'TabQA')
+    cd /tmp/exact-tab-qa.UYOo80
+    /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/appintentsnltrainingprocessor --infoplist-path /tmp/exact-tab-qa.UYOo80/dd/Build/Products/Debug-iphonesimulator/TabQA-Runner.app/PlugIns/TabQA.xctest/Info.plist --temp-dir-path /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/ssu --bundle-id dev.exact.tabqa.tests --product-path /tmp/exact-tab-qa.UYOo80/dd/Build/Products/Debug-iphonesimulator/TabQA-Runner.app/PlugIns/TabQA.xctest --extracted-metadata-path /tmp/exact-tab-qa.UYOo80/dd/Build/Products/Debug-iphonesimulator/TabQA-Runner.app/PlugIns/TabQA.xctest/Metadata.appintents --metadata-file-list /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/TabQA.build/Debug-iphonesimulator/TabQA.build/TabQA.DependencyMetadataFileList --source-file /tmp/exact-tab-qa.UYOo80/dd/Build/Products/Debug-iphonesimulator/TabQA-Runner.app/PlugIns/TabQA.xctest/Info.plist --archive-ssu-assets
+2026-11-28 17:47:20.743 appintentsnltrainingprocessor[27972:14546764] Parsing options for appintentsnltrainingprocessor
+2026-11-28 17:47:20.744 appintentsnltrainingprocessor[27972:14546764] Starting AppIntents SSU YAML Generation
+2026-11-28 17:47:20.746 appintentsnltrainingprocessor[27972:14546764] No AppShortcuts found - Skipping.
+
+MkDir /tmp/exact-tab-qa.UYOo80/dd/Build/Products/Debug-iphonesimulator/TabQA-Runner.app (in target 'TabQA' from project 'TabQA')
+    cd /tmp/exact-tab-qa.UYOo80
+    /bin/mkdir -p /tmp/exact-tab-qa.UYOo80/dd/Build/Products/Debug-iphonesimulator/TabQA-Runner.app
+
+CopyPlistFile /tmp/exact-tab-qa.UYOo80/dd/Build/Products/Debug-iphonesimulator/TabQA-Runner.app/Info.plist /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/Xcode/Agents/XCTRunner.app/Info.plist (in target 'TabQA' from project 'TabQA')
+    cd /tmp/exact-tab-qa.UYOo80
+    builtin-copyPlist --validate --convert xml1 --macro-expansion WRAPPEDPRODUCTNAME TabQA-Runner --macro-expansion WRAPPEDPRODUCTBUNDLEIDENTIFIER dev.exact.tabqa.tests.xctrunner --macro-expansion TESTPRODUCTNAME TabQA --macro-expansion TESTPRODUCTBUNDLEIDENTIFIER dev.exact.tabqa.tests --copy-value UIDeviceFamily /tmp/exact-tab-qa.UYOo80/dd/Build/Products/Debug-iphonesimulator/TabQA-Runner.app/PlugIns/TabQA.xctest/Info.plist --outdir /tmp/exact-tab-qa.UYOo80/dd/Build/Products/Debug-iphonesimulator/TabQA-Runner.app -- /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/Xcode/Agents/XCTRunner.app/Info.plist
+
+Copy /tmp/exact-tab-qa.UYOo80/dd/Build/Products/Debug-iphonesimulator/TabQA-Runner.app/PkgInfo /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/Xcode/Agents/XCTRunner.app/PkgInfo (in target 'TabQA' from project 'TabQA')
+    cd /tmp/exact-tab-qa.UYOo80
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/Xcode/Agents/XCTRunner.app/PkgInfo /tmp/exact-tab-qa.UYOo80/dd/Build/Products/Debug-iphonesimulator/TabQA-Runner.app
+
+CopyAndPreserveArchs /tmp/exact-tab-qa.UYOo80/dd/Build/Products/Debug-iphonesimulator/TabQA-Runner.app/TabQA-Runner (in target 'TabQA' from project 'TabQA')
+    cd /tmp/exact-tab-qa.UYOo80
+    /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/lipo /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/Xcode/Agents/XCTRunner.app/XCTRunner -output /tmp/exact-tab-qa.UYOo80/dd/Build/Products/Debug-iphonesimulator/TabQA-Runner.app/TabQA-Runner -extract arm64 -extract x86_64
+
+CodeSign /tmp/exact-tab-qa.UYOo80/dd/Build/Products/Debug-iphonesimulator/TabQA-Runner.app/PlugIns/TabQA.xctest (in target 'TabQA' from project 'TabQA')
+    cd /tmp/exact-tab-qa.UYOo80
+    
+    Signing Identity:     "Sign to Run Locally"
+    
+    /usr/bin/codesign --force --sign - --timestamp\=none --generate-entitlement-der --strip-disallowed-xattrs /tmp/exact-tab-qa.UYOo80/dd/Build/Products/Debug-iphonesimulator/TabQA-Runner.app/PlugIns/TabQA.xctest
+
+CodeSign /tmp/exact-tab-qa.UYOo80/dd/Build/Products/Debug-iphonesimulator/TabQA-Runner.app (in target 'TabQA' from project 'TabQA')
+    cd /tmp/exact-tab-qa.UYOo80
+    
+    Signing Identity:     "Sign to Run Locally"
+    
+    /usr/bin/codesign --force --sign - --timestamp\=none --generate-entitlement-der --strip-disallowed-xattrs /tmp/exact-tab-qa.UYOo80/dd/Build/Products/Debug-iphonesimulator/TabQA-Runner.app
+/tmp/exact-tab-qa.UYOo80/dd/Build/Products/Debug-iphonesimulator/TabQA-Runner.app: replacing existing signature
+
+RegisterExecutionPolicyException /tmp/exact-tab-qa.UYOo80/dd/Build/Products/Debug-iphonesimulator/TabQA-Runner.app/PlugIns/TabQA.xctest (in target 'TabQA' from project 'TabQA')
+    cd /tmp/exact-tab-qa.UYOo80
+    builtin-RegisterExecutionPolicyException /tmp/exact-tab-qa.UYOo80/dd/Build/Products/Debug-iphonesimulator/TabQA-Runner.app/PlugIns/TabQA.xctest
+
+Touch /tmp/exact-tab-qa.UYOo80/dd/Build/Products/Debug-iphonesimulator/TabQA-Runner.app/PlugIns/TabQA.xctest (in target 'TabQA' from project 'TabQA')
+    cd /tmp/exact-tab-qa.UYOo80
+    /usr/bin/touch -c /tmp/exact-tab-qa.UYOo80/dd/Build/Products/Debug-iphonesimulator/TabQA-Runner.app/PlugIns/TabQA.xctest
+
+PruneExplicitPrecompiledModules /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules
+
+PruneExplicitPrecompiledModules /tmp/exact-tab-qa.UYOo80/dd/Build/Intermediates.noindex/ExplicitPrecompiledModules
+
+PruneExplicitPrecompiledModules /tmp/exact-tab-qa.UYOo80/dd/SDKExplicitPrecompiledModules
+
+** TEST BUILD SUCCEEDED **
+

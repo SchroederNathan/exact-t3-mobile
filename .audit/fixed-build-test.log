@@ -1,0 +1,55 @@
+building for iOS: there is no build yet; its log: .exact/ios-build.log
+  still building (30 s)
+  still building (60 s): Compiling exact-svg-file v0.1.0 (/Volumes/ExternalSSD/expo-exact/host/svg-file)
+  still building (90 s): Compiling exact-data v0.1.0 (/Volumes/ExternalSSD/expo-exact/data)
+  still building (120 s): Compiling exact-apple-update v0.1.0 (/Volumes/ExternalSSD/expo-exact/host/apple-update)
+  still building (150 s): Compiling exact-apple-update v0.1.0 (/Volumes/ExternalSSD/expo-exact/host/apple-update)
+  still building (180 s): Finished `host-dev` profile [optimized] target(s) in 2m 14s
+  still building (210 s): Building for debugging...
+app.contract:1826:292 warning [lower-count-plural] this count reads "1 models" when it is 1: choose the noun by the number, `${n} ${n == 1 ? "model" : "models"}` with the count as `n`, or a `fn` that words every count (`contract vocab plural`)
+markdown.contract:223:262 warning [lower-count-plural] this count reads "1 additions" when it is 1: choose the noun by the number, `${n} ${n == 1 ? "addition" : "additions"}` with the count as `n`, or a `fn` that words every count (`contract vocab plural`)
+app.contract:2440:72 warning [lower-key-position] this key reads `groupIndex`, the row's position: after a row is inserted or removed before others, their keys name other records, so what a row holds (its state, a field's focus or text, its motion) follows the position; key by something the record keeps, such as its id
+tool-row.contract:122:55 warning [lower-key-position] this key reads `index`, the row's position: after a row is inserted or removed before others, their keys name other records, so what a row holds (its state, a field's focus or text, its motion) follows the position; key by something the record keeps, such as its id
+attachment-state.contract:492:27 warning [analyze-read-after-assign] `attachmentError` here is its value from before the action, not the one assigned at line 487: writes land when the action ends. Bind the new value and read it: `let next = …`, `attachmentError = next`, then `next`
+tool-row.contract:229:45 warning [analyze-read-after-assign] `contentHeight` here is its value from before the action, not the one assigned at line 223: writes land when the action ends. Bind the new value and read it: `let next = …`, `contentHeight = next`, then `next`
+tool-row.contract:234:14 warning [analyze-read-after-assign] `pendingEnd` here is its value from before the action, not the one assigned at line 230: writes land when the action ends. Bind the new value and read it: `let next = …`, `pendingEnd = next`, then `next`
+tool-group.contract:143:40 warning [analyze-read-after-assign] `previousDetails` here is its value from before the action, not the one assigned at line 123: writes land when the action ends. Bind the new value and read it: `let next = …`, `previousDetails = next`, then `next`
+attachment-state.contract:69:18 warning [analyze-read-after-assign] `persistDraft` (called at line 334) reads `draftEdits`, which `persistDraft` (called at line 323) assigns at line 69; `persistDraft` sees the value `draftEdits` had when the action started: writes land when the action ends. Pass the value it should see: a `let` bound before line 323 keeps the starting value, and the value assigned at line 69 gives the new one
+app.tamber:4:3 warning [tamber-unreachable] accent-color on iOS disabled prominent buttons: iOS draws a disabled prominent glass button grey; style a pressable instead (LLP 1121 D8) (the first at line 181; LLP 1121 D9). The app ships ios (app.json `host.ios`, app.json `deploy.store.ios`); not shipping it? delete those keys
+app.contract:1417:94 warning [lower-colour-one-scheme] `#4d4d4d` on `border` stays the same in dark mode: name a role (`-exact-separator`) or leave it unsaid
+app.contract:1418:111 warning [lower-colour-one-scheme] `#666666` on `color` stays the same in dark mode: name a role (`-exact-label`, `-exact-secondary-label`, `AccentColor`) or leave it unsaid
+app.contract:1419:75 warning [lower-colour-one-scheme] `#4d4d4d` on `color` stays the same in dark mode: name a role (`-exact-label`, `-exact-secondary-label`, `AccentColor`) or leave it unsaid
+app.contract:1420:104 warning [lower-colour-one-scheme] `#4d4d4d` on `color` stays the same in dark mode: name a role (`-exact-label`, `-exact-secondary-label`, `AccentColor`) or leave it unsaid
+attachments.contract:274:101 warning [lower-colour-one-scheme] `rgba(0, 0, 0, 0.55)` on `background-color` stays the same in dark mode: name a role (`-exact-secondary-grouped-background`, `-exact-fill`, `AccentColor`) or leave it unsaid
+attachments.contract:275:74 warning [lower-colour-one-scheme] `white` on `color` stays the same in dark mode: name a role (`-exact-label`, `-exact-secondary-label`, `AccentColor`) or leave it unsaid
+attachments.contract:277:201 warning [lower-colour-one-scheme] `rgba(0, 0, 0, 0.7)` on `background-color` stays the same in dark mode: name a role (`-exact-secondary-grouped-background`, `-exact-fill`, `AccentColor`) or leave it unsaid
+attachments.contract:278:70 warning [lower-colour-one-scheme] `white` on `color` stays the same in dark mode: name a role (`-exact-label`, `-exact-secondary-label`, `AccentColor`) or leave it unsaid
+attachments.contract:279:62 warning [lower-colour-one-scheme] `white` on `color` stays the same in dark mode: name a role (`-exact-label`, `-exact-secondary-label`, `AccentColor`) or leave it unsaid
+attachments.contract:281:118 warning [lower-colour-one-scheme] `rgba(0, 0, 0, 0.7)` on `background-color` stays the same in dark mode: name a role (`-exact-secondary-grouped-background`, `-exact-fill`, `AccentColor`) or leave it unsaid
+attachments.contract:282:63 warning [lower-colour-one-scheme] `white` on `color` stays the same in dark mode: name a role (`-exact-label`, `-exact-secondary-label`, `AccentColor`) or leave it unsaid
+attachments.contract:283:116 warning [lower-colour-one-scheme] `white` on `color` stays the same in dark mode: name a role (`-exact-label`, `-exact-secondary-label`, `AccentColor`) or leave it unsaid
+attachments.contract:297:106 warning [lower-colour-one-scheme] `rgba(0, 0, 0, 0.7)` on `background-color` stays the same in dark mode: name a role (`-exact-secondary-grouped-background`, `-exact-fill`, `AccentColor`) or leave it unsaid
+attachments.contract:298:112 warning [lower-colour-one-scheme] `white` on `color` stays the same in dark mode: name a role (`-exact-label`, `-exact-secondary-label`, `AccentColor`) or leave it unsaid
+composer-parity.contract:442:187 warning [lower-colour-one-scheme] `white` on `color` stays the same in dark mode: name a role (`-exact-label`, `-exact-secondary-label`, `AccentColor`) or leave it unsaid
+turn-review.contract:41:44 warning [lower-colour-one-scheme] `#00cab1`, `#ff2e3f` on `background-color` stay the same in dark mode: name a role (`-exact-secondary-grouped-background`, `-exact-fill`, `AccentColor`) or leave it unsaid
+app.contract:1417:94 warning [lower-colour-one-scheme] these 16 literal colours stay the same in dark mode while the platform's text and controls change, so a light card keeps its colour under the platform's white text: name a role for each or leave it unsaid. Leave the accent unsaid (the platform's; a brand is an `app.tamber`), or write it as a role or one `light-dark(light, dark)` pair on `accent-color`. A forced `color-scheme` is no repair: the app then has no dark mode (docs/contract-for-agents.md, "Colours: say a role, not a value")
+app.contract:1398:41 warning [lower-symbol-alias] symbol `sf/checkmark` is the role `checkmark`: write `symbol:checkmark`
+app.contract:1401:41 warning [lower-symbol-alias] symbol `sf/arrow.clockwise` is the role `refresh`: write `symbol:refresh`
+app.contract:1403:41 warning [lower-symbol-alias] symbol `sf/trash` is the role `delete`: write `symbol:delete`
+app.contract:1413:29 warning [lower-symbol-alias] symbol `sf/checkmark` is the role `checkmark`: write `symbol:checkmark`
+app.contract:1444:31 warning [lower-symbol-alias] symbol `sf/plus` is the role `add`: write `symbol:add`
+attachments.contract:330:25 warning [lower-symbol-alias] symbol `sf/photo` is the role `photo`: write `symbol:photo`
+media-image.contract:107:23 warning [lower-symbol-alias] symbol `sf/arrow.clockwise` is the role `refresh`: write `symbol:refresh`
+markdown.contract:320:17 warning [lower-symbol-alias] symbol `sf/doc.on.doc` is the role `copy`: write `symbol:copy`
+markdown.contract:199:21 warning [lower-symbol-alias] symbol `sf/doc.on.doc` is the role `copy`: write `symbol:copy`
+compiler: 35 warnings and 1 note (not counted); .exact/warnings-ios.txt lists them all
+note: this simulator minimizes its software keyboard (AutomaticMinimizationEnabled = 1, kept since the Mac's keyboard was attached), so a focused field shows none in a screenshot, unlike an iPhone; a simulator the drive boots has it cleared for the drive, or clear it here: xcrun simctl spawn 90900400-D7E5-4824-98DD-3A13E29D579E defaults delete com.apple.keyboard.preferences AutomaticMinimizationEnabled
+test "fresh install has no fabricated environments or threads": ok
+test "a refused pairing keeps the address available to correct": ok
+test "Back from Add environment pops to the screen beneath": ok
+test "a phone keeps the list tab selected and never the detail tab": ok
+test "a new thread draft without a project opens Choose project, and Back closes both": ok
+test "composer command filtering leaves unknown commands in the draft": skipped on ios (on web)
+test "disconnected file context never fabricates a matching repository path": skipped on ios (on web)
+test "currency is not interpreted as a skill command": skipped on ios (on web)
+5 passed, 0 failed, 3 skipped

@@ -1,0 +1,346 @@
+Command line invocation:
+    /Applications/Xcode.app/Contents/Developer/usr/bin/xcodebuild test-without-building -xctestrun /tmp/exact-tab-qa.UYOo80/dd/Build/Products/TabQA_iphonesimulator27.2-arm64-x86_64.xctestrun -destination id=90900400-D7E5-4824-98DD-3A13E29D579E -parallel-testing-enabled NO "-only-testing:TabQA/NativeTabTests/testRestoredSettingsFormSurvivesRepeat" -resultBundlePath /tmp/exact-tab-qa.UYOo80/duo-form.xcresult
+
+Writing result bundle at path:
+	/tmp/exact-tab-qa.UYOo80/duo-form.xcresult
+
+2026-11-28 17:49:38.829 xcodebuild[28506:14552370] [MT] IDESchemeActionDeviceRecord: versionAndBuild = 27.2 (24B91016s), error = invalidDigitCount(91016).
+2026-11-28 17:49:41.320764-0500 TabQA-Runner[28507:14552627] [Default] Running tests...
+    t =      nans Interface orientation changed to Portrait
+Test Suite 'Selected tests' started at 2026-11-28 17:49:41.449.
+Test Suite 'TabQA.xctest' started at 2026-11-28 17:49:41.449.
+Test Suite 'NativeTabTests' started at 2026-11-28 17:49:41.450.
+Test Case '-[TabQA.NativeTabTests testRestoredSettingsFormSurvivesRepeat]' started.
+    t =     0.01s Start Test at 2026-11-28 17:49:41.458
+    t =     0.08s Set Up
+    t =     0.09s Open com.exact.t3code.ios
+    t =     0.25s     Launch com.exact.t3code.ios
+    t =     0.25s         Terminate com.exact.t3code.ios:28230
+objc[28507]: Class UIAccessibilityLoaderWebShared is implemented in both /private/var/run/com.apple.security.cryptexd/mnt/com.apple.iPhoneOS.SimulatorRuntime-v24.2.91016.19.qG6QKp/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebCore.axbundle/WebCore (0x108428310) and /private/var/run/com.apple.security.cryptexd/mnt/com.apple.iPhoneOS.SimulatorRuntime-v24.2.91016.19.qG6QKp/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebKit.axbundle/WebKit (0x1084cc398). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
+    t =     1.46s         Setting up automation session
+    t =     2.75s         Wait for com.exact.t3code.ios to idle
+    t =     4.86s Tap "workspace-tab-settings" Button
+    t =     4.86s     Wait for com.exact.t3code.ios to idle
+    t =     4.95s     Find the "workspace-tab-settings" Button
+    t =     4.99s     Check for interrupting elements affecting "workspace-tab-settings" Button
+    t =     5.00s         Wait for com.apple.springboard to idle
+    t =     5.15s     Synthesize event
+    t =     5.52s     Wait for com.exact.t3code.ios to idle
+    t =     6.98s Requesting snapshot of accessibility hierarchy for app with pid 28520
+    t =     7.11s Requesting snapshot of accessibility hierarchy for app with pid 28520
+Settings landing
+Attributes: Application, 0x104de3980, pid: 28520, label: 'T3 Code Exact iOS'
+Element subtree:
+ →Application, 0x104de3980, pid: 28520, label: 'T3 Code Exact iOS'
+    Window (Main), 0x104de3ac0, {{0.0, 0.0}, {466.0, 678.0}}
+      Other, 0x104de3e80, {{0.0, 0.0}, {466.0, 678.0}}
+      Other, 0x104de2440, {{0.0, 0.0}, {466.0, 678.0}}
+        Other, 0x104de21c0, {{0.0, 0.0}, {466.0, 678.0}}
+          Other, 0x104de3c00, {{0.0, 0.0}, {466.0, 678.0}}
+            Other, 0x1081ec000, {{0.0, 0.0}, {466.0, 678.0}}
+              ScrollView, 0x1081ec140, {{0.0, 0.0}, {466.0, 678.0}}
+              Other, 0x1081ec280, {{0.0, 0.0}, {466.0, 678.0}}
+                Other, 0x1081ec3c0, {{0.0, 0.0}, {466.0, 678.0}}
+                  Other, 0x1081ec500, {{0.0, 0.0}, {466.0, 678.0}}, identifier: 'root'
+                    Other, 0x1081ec640, {{0.0, 0.0}, {466.0, 678.0}}
+                      Other, 0x1081ec780, {{0.0, 0.0}, {466.0, 678.0}}
+                      Other, 0x1081ec8c0, {{0.0, 0.0}, {466.0, 678.0}}
+                      Other, 0x1081eca00, {{0.0, 0.0}, {466.0, 678.0}}
+                      Other, 0x1081ecb40, {{0.0, 0.0}, {466.0, 678.0}}
+                      Other, 0x1081ecc80, {{0.0, 0.0}, {466.0, 678.0}}
+                      Other, 0x1081ecdc0, {{0.0, 0.0}, {466.0, 678.0}}
+                    Other, 0x1081ecf00, {{0.0, 0.0}, {466.0, 678.0}}, identifier: 'exact-navigation-CF1CFA67-6600-418C-B0F1-3A23B62C81AB'
+                      Other, 0x1081ed040, {{0.0, 0.0}, {466.0, 678.0}}
+                        Other, 0x1081ed180, {{0.0, 0.0}, {466.0, 678.0}}
+                          Other, 0x1081ed2c0, {{0.0, 0.0}, {466.0, 678.0}}
+                            Other, 0x1081ed400, {{0.0, 0.0}, {466.0, 678.0}}, identifier: 'exact-navigation-A6D7BD07-DB4C-4F32-B2DD-C74FF676C81B'
+                              Toolbar, 0x1081ed540, {{0.0, 0.0}, {466.0, 678.0}}, identifier: 'Toolbar', label: 'Toolbar'
+                                Other, 0x1081ed680, {{0.0, 0.0}, {466.0, 678.0}}
+                              NavigationBar, 0x1081ed7c0, {{0.0, 24.0}, {466.0, 58.0}}, identifier: 'Settings'
+                                StaticText, 0x1081ed900, {{20.0, 37.0}, {75.7, 22.0}}, label: 'Settings'
+                              Other, 0x1081eda40, {{0.0, 0.0}, {466.0, 678.0}}
+                                Other, 0x1081edb80, {{0.0, 0.0}, {466.0, 678.0}}
+                                  Other, 0x1081edcc0, {{0.0, 0.0}, {466.0, 678.0}}
+                                    Other, 0x1081ede00, {{0.0, 0.0}, {466.0, 678.0}}
+                                      Other, 0x1081edf40, {{0.0, 0.0}, {382.0, 678.0}}
+                                        CollectionView, 0x1081ee080, {{0.0, 0.0}, {466.0, 678.0}}
+                                          Other, 0x1081ee1c0, {{-20.0, -1274.0}, {570.0, 2836.7}}
+                                          Other, 0x1081ee300, {{0.0, 0.0}, {466.0, 678.0}}
+                                            Other, 0x1081ee440, {{0.0, 0.0}, {466.0, 122.0}}
+                                          Other, 0x1081ee580, {{0.0, 0.0}, {466.0, 678.0}}
+                                          Cell, 0x1081ee6c0, {{20.0, 82.0}, {362.0, 52.3}}, label: 'T3 Code, Exact iOS', value: Exact iOS
+                                            Other, 0x1081ee800, {{20.0, 82.0}, {362.0, 52.3}}
+                                              Other, 0x1081ee940, {{20.0, 82.0}, {362.0, 52.3}}
+                                            Other, 0x1081eea80, {{20.0, 82.0}, {362.0, 52.3}}
+                                              StaticText, 0x1081eebc0, {{40.0, 97.0}, {66.3, 22.3}}, label: 'T3 Code'
+                                              StaticText, 0x1081eed00, {{304.3, 101.0}, {57.7, 17.0}}, label: 'Exact iOS'
+                                          Cell, 0x1081eee40, {{20.0, 134.3}, {362.0, 52.3}}, identifier: 'environments-button', label: 'Environments'
+                                            Other, 0x1081eef80, {{20.0, 134.3}, {362.0, 52.3}}
+                                              Other, 0x1081ef0c0, {{20.0, 134.3}, {362.0, 52.3}}
+                                            Other, 0x1081ef200, {{20.0, 134.3}, {328.0, 52.3}}
+                                              StaticText, 0x1081ef340, {{40.0, 149.3}, {108.0, 22.3}}, label: 'Environments'
+                                            Other, 0x1081ef480, {{348.0, 153.7}, {14.0, 14.0}}, Disabled
+                                              Image, 0x1081ef5c0, {{349.7, 153.7}, {10.3, 14.0}}, identifier: 'chevron.forward', label: 'Forward'
+                                          Other, 0x1081ef700, {{40.0, 133.3}, {322.0, 1.0}}
+                                          Other, 0x1081ef840, {{433.0, 82.0}, {30.0, 537.0}}, label: 'Vertical scroll bar, 1 page', value: 0%
+                                            Other, 0x1081ef980, {{460.0, 522.3}, {3.0, 93.7}}
+                                          Other, 0x1081efac0, {{8.0, 645.0}, {399.0, 30.0}}, label: 'Horizontal scroll bar, 1 page', value: 0%
+                                            Other, 0x1081efc00, {{11.0, 672.0}, {393.0, 3.0}}
+                                          Other, 0x1081efd40, {{433.0, 82.0}, {30.0, 537.0}}, label: 'Vertical scroll bar, 1 page', value: 0%
+                                            Other, 0x1081efe80, {{460.0, 522.3}, {3.0, 93.7}}
+                                          Other, 0x1081f4000, {{8.0, 645.0}, {399.0, 30.0}}, label: 'Horizontal scroll bar, 1 page', value: 0%
+                                            Other, 0x1081f4140, {{11.0, 672.0}, {393.0, 3.0}}
+                      Other, 0x1081f4280, {{0.0, 0.0}, {466.0, 678.0}}
+                        Toolbar, 0x1081f43c0, {{0.0, 0.0}, {466.0, 678.0}}, identifier: 'Toolbar', label: 'Toolbar'
+                          Other, 0x1081f4500, {{0.0, 0.0}, {466.0, 678.0}}
+                            Other, 0x1081f4640, {{0.0, 0.0}, {466.0, 678.0}}
+                              Other, 0x1081f4780, {{0.0, 0.0}, {466.0, 678.0}}
+                                Other, 0x1081f48c0, {{0.0, 0.0}, {0.0, 0.0}}
+                                  Other, 0x1081f4a00, {{394.0, 442.0}, {48.0, 212.0}}
+                                    Other, 0x1081f4b40, {{394.0, 442.0}, {48.0, 212.0}}
+                                      Other, 0x1081f4c80, {{394.0, 442.0}, {48.0, 212.0}}
+                                        Other, 0x1081f4dc0, {{394.0, 442.0}, {48.0, 212.0}}
+                                          Other, 0x1081f4f00, {{394.0, 442.0}, {48.0, 212.0}}
+                                            Other, 0x1081f5040, {{394.0, 442.0}, {48.0, 212.0}}
+                                              Other, 0x1081f5180, {{394.0, 442.0}, {44.0, 58.0}}
+                                              Other, 0x1081f52c0, {{394.0, 442.0}, {48.0, 212.0}}
+                                                Button, 0x1081f5400, {{396.0, 444.0}, {44.0, 58.0}}, identifier: 'workspace-tab-threads', label: 'Chats'
+                                                  Image, 0x1081f5540, {{402.3, 459.7}, {31.3, 27.7}}, identifier: 'text.bubble', label: 'comment lines'
+                                                Button, 0x1081f5680, {{396.0, 494.0}, {44.0, 58.0}}, identifier: 'workspace-tab-pullRequests', label: 'PRs'
+                                                Button, 0x1081f57c0, {{396.0, 544.0}, {44.0, 58.0}}, identifier: 'workspace-tab-usage', label: 'Usage'
+                                                  Image, 0x1081f5900, {{402.3, 560.3}, {31.7, 25.3}}, identifier: 'chart.bar.xaxis', label: 'Bar chart with an X axis'
+                                                Button, 0x1081f5a40, {{396.0, 594.0}, {44.0, 58.0}}, identifier: 'workspace-tab-settings', label: 'Settings', Selected
+                                                  Image, 0x1081f5b80, {{403.7, 608.3}, {28.7, 28.7}}, identifier: 'gearshape', label: 'Gear shape'
+                                              Other, 0x1081f5cc0, {{394.0, 442.0}, {48.0, 212.0}}
+                                              Other, 0x1081f5e00, {{394.0, 442.0}, {48.0, 212.0}}
+                                                Other, 0x1081f5f40, {{394.0, 442.0}, {48.0, 212.0}}
+                                                  Other, 0x1081f6080, {{394.0, 442.0}, {48.0, 212.0}}
+                                                    Other, 0x1081f61c0, {{394.0, 442.0}, {48.0, 212.0}}
+                                                      Other, 0x1081f6300, {{394.0, 442.0}, {48.0, 212.0}}
+                                                    Other, 0x1081f6440, {{394.0, 442.0}, {48.0, 212.0}}
+                                              Other, 0x1081f6580, {{396.0, 594.0}, {44.0, 58.0}}
+                                                Other, 0x1081f66c0, {{396.0, 594.0}, {44.0, 58.0}}
+                                                  Other, 0x1081f6800, {{396.0, 594.0}, {44.0, 58.0}}
+                                                  Other, 0x1081f6940, {{396.0, 594.0}, {44.0, 58.0}}
+                                                    Other, 0x1081f6a80, {{396.0, 594.0}, {44.0, 58.0}}
+                                                      Other, 0x1081f6bc0, {{396.0, 594.0}, {44.0, 58.0}}
+                                                        Other, 0x1081f6d00, {{396.0, 594.0}, {44.0, 58.0}}
+                                                      Other, 0x1081f6e40, {{396.0, 594.0}, {44.0, 58.0}}
+                                                    Other, 0x1081f6f80, {{396.0, 594.0}, {44.0, 58.0}}
+Path to element:
+ →Application, 0x104de3980, pid: 28520, label: 'T3 Code Exact iOS'
+Query chain:
+ →Find: Application 'com.exact.t3code.ios'
+  Output: {
+    Application, 0x1081f70c0, pid: 28520, label: 'T3 Code Exact iOS'
+  }
+
+    t =     7.13s Waiting 2.0s for Button (First Match) to exist
+    t =     8.18s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =     8.19s         Checking existence of `Button (First Match)`
+    t =     8.22s         Capturing element debug description
+    t =     9.14s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =     9.14s         Checking existence of `Button (First Match)`
+    t =     9.18s         Capturing element debug description
+    t =     9.18s     Checking existence of `Button (First Match)`
+    t =     9.19s Collecting debug information to assist test failure triage
+    t =     9.19s     Requesting snapshot of accessibility hierarchy for app with pid 28520
+    t =     9.28s Tap Any (First Match)
+    t =     9.28s     Wait for com.exact.t3code.ios to idle
+    t =     9.43s     Find the Any (First Match)
+    t =     9.44s     Check for interrupting elements affecting "environments-button" Cell
+    t =     9.45s         Wait for com.apple.springboard to idle
+    t =     9.62s     Synthesize event
+    t =     9.99s     Wait for com.exact.t3code.ios to idle
+    t =    10.38s Waiting 3.0s for Button (First Match) to exist
+    t =    11.42s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    11.42s         Checking existence of `Button (First Match)`
+    t =    11.45s Tap Button (First Match)
+    t =    11.45s     Wait for com.exact.t3code.ios to idle
+    t =    11.52s     Find the Button (First Match)
+    t =    11.53s     Check for interrupting elements affecting "environment-add-environments" Button
+    t =    11.55s         Wait for com.apple.springboard to idle
+    t =    11.71s     Synthesize event
+    t =    12.09s     Wait for com.exact.t3code.ios to idle
+    t =    12.45s Waiting 3.0s for "Tap to scan" StaticText to exist
+    t =    13.50s     Checking `Expect predicate `existsNoRetry == 1` for object "Tap to scan" StaticText`
+    t =    13.50s         Checking existence of `"Tap to scan" StaticText`
+    t =    13.53s Checking existence of `"workspace-tab-usage" Button`
+    t =    13.55s Find the "workspace-tab-usage" Button
+    t =    13.57s Tap "workspace-tab-usage" Button
+    t =    13.57s     Wait for com.exact.t3code.ios to idle
+    t =    13.64s     Find the "workspace-tab-usage" Button
+    t =    13.65s     Check for interrupting elements affecting "workspace-tab-usage" Button
+    t =    13.67s         Wait for com.apple.springboard to idle
+    t =    13.82s     Synthesize event
+    t =    14.19s     Wait for com.exact.t3code.ios to idle
+    t =    15.44s Waiting 3.0s for "This month" StaticText to exist
+    t =    16.48s     Checking `Expect predicate `existsNoRetry == 1` for object "This month" StaticText`
+    t =    16.48s         Checking existence of `"This month" StaticText`
+    t =    16.51s Tap "workspace-tab-settings" Button
+    t =    16.51s     Wait for com.exact.t3code.ios to idle
+    t =    16.59s     Find the "workspace-tab-settings" Button
+    t =    16.60s     Check for interrupting elements affecting "workspace-tab-settings" Button
+    t =    16.61s         Wait for com.apple.springboard to idle
+    t =    16.76s     Synthesize event
+    t =    17.13s     Wait for com.exact.t3code.ios to idle
+    t =    18.37s Waiting 3.0s for "Tap to scan" StaticText to exist
+    t =    19.42s     Checking `Expect predicate `existsNoRetry == 1` for object "Tap to scan" StaticText`
+    t =    19.42s         Checking existence of `"Tap to scan" StaticText`
+First return restored Add environment
+    t =    19.46s Tap "workspace-tab-settings" Button
+    t =    19.46s     Wait for com.exact.t3code.ios to idle
+    t =    19.55s     Find the "workspace-tab-settings" Button
+    t =    19.56s     Check for interrupting elements affecting "workspace-tab-settings" Button
+    t =    19.57s         Wait for com.apple.springboard to idle
+    t =    19.73s     Synthesize event
+    t =    20.11s     Wait for com.exact.t3code.ios to idle
+    t =    20.81s Checking existence of `"Tap to scan" StaticText`
+    t =    20.84s Requesting snapshot of accessibility hierarchy for app with pid 28520
+    t =    20.94s Requesting snapshot of accessibility hierarchy for app with pid 28520
+/Volumes/ExternalSSD/T3Worktrees/exact-t3-mobile/a7229a65-665a34579d76838c/.audit/NativeTabTests.swift:25: error: -[TabQA.NativeTabTests testRestoredSettingsFormSurvivesRepeat] : XCTAssertTrue failed - Reselect lost restored form: Attributes: Application, 0x11161bac0, pid: 28520, label: 'T3 Code Exact iOS'
+Element subtree:
+ →Application, 0x11161bac0, pid: 28520, label: 'T3 Code Exact iOS'
+    Window (Main), 0x11161bc00, {{0.0, 0.0}, {466.0, 678.0}}
+      Other, 0x11161bd40, {{0.0, 0.0}, {466.0, 678.0}}
+      Other, 0x11161be80, {{0.0, 0.0}, {466.0, 678.0}}
+        Other, 0x107f46e40, {{0.0, 0.0}, {466.0, 678.0}}
+          Other, 0x107f470c0, {{0.0, 0.0}, {466.0, 678.0}}
+            Other, 0x107f47340, {{0.0, 0.0}, {466.0, 678.0}}
+              ScrollView, 0x107f475c0, {{0.0, 0.0}, {466.0, 678.0}}
+              Other, 0x107f47700, {{0.0, 0.0}, {466.0, 678.0}}
+                Other, 0x107f47480, {{0.0, 0.0}, {466.0, 678.0}}
+                  Other, 0x107f47840, {{0.0, 0.0}, {466.0, 678.0}}, identifier: 'root'
+                    Other, 0x107f47ac0, {{0.0, 0.0}, {466.0, 678.0}}
+                      Other, 0x107f47c00, {{0.0, 0.0}, {466.0, 678.0}}
+                      Other, 0x107f47980, {{0.0, 0.0}, {466.0, 678.0}}
+                      Other, 0x107f47d40, {{0.0, 0.0}, {466.0, 678.0}}
+                      Other, 0x107f47e80, {{0.0, 0.0}, {466.0, 678.0}}
+                      Other, 0x107f443c0, {{0.0, 0.0}, {466.0, 678.0}}
+                      Other, 0x107f44000, {{0.0, 0.0}, {466.0, 678.0}}
+                    Other, 0x1081f4dc0, {{0.0, 0.0}, {466.0, 678.0}}, identifier: 'exact-navigation-CF1CFA67-6600-418C-B0F1-3A23B62C81AB'
+                      Other, 0x1081f4f00, {{0.0, 0.0}, {466.0, 678.0}}
+                        Other, 0x1081f5040, {{0.0, 0.0}, {466.0, 678.0}}
+                          Other, 0x1081f6580, {{0.0, 0.0}, {466.0, 678.0}}
+                            Other, 0x1081f66c0, {{0.0, 0.0}, {466.0, 678.0}}, identifier: 'exact-navigation-A6D7BD07-DB4C-4F32-B2DD-C74FF676C81B'
+                              Toolbar, 0x1081f6940, {{0.0, 0.0}, {466.0, 678.0}}, identifier: 'Toolbar', label: 'Toolbar'
+                                Other, 0x1081f6f80, {{0.0, 0.0}, {466.0, 678.0}}
+                              NavigationBar, 0x1081efc00, {{0.0, 24.0}, {466.0, 58.0}}, identifier: 'Settings'
+                                StaticText, 0x1081efd40, {{20.0, 37.0}, {75.7, 22.0}}, label: 'Settings'
+                              Other, 0x1081efe80, {{0.0, 0.0}, {466.0, 678.0}}
+                                Other, 0x1081ee300, {{0.0, 0.0}, {466.0, 678.0}}
+                                  Other, 0x1081ee440, {{0.0, 0.0}, {466.0, 678.0}}
+                                    Other, 0x1081ec780, {{0.0, 0.0}, {466.0, 678.0}}
+                                      Other, 0x1081ec8c0, {{0.0, 0.0}, {382.0, 678.0}}
+                                        CollectionView, 0x1081eca00, {{0.0, 0.0}, {466.0, 678.0}}
+                                          Other, 0x1081ecb40, {{-20.0, -1274.0}, {570.0, 2836.7}}
+                                          Other, 0x1081ecc80, {{0.0, 0.0}, {466.0, 678.0}}
+                                            Other, 0x1081ecdc0, {{0.0, 0.0}, {466.0, 122.0}}
+                                          Other, 0x1081ecf00, {{0.0, 0.0}, {466.0, 678.0}}
+                                          Cell, 0x1081ed040, {{20.0, 82.0}, {362.0, 52.3}}, label: 'T3 Code, Exact iOS', value: Exact iOS
+                                            Other, 0x1081ed180, {{20.0, 82.0}, {362.0, 52.3}}
+                                              Other, 0x1081ed2c0, {{20.0, 82.0}, {362.0, 52.3}}
+                                            Other, 0x1081ed400, {{20.0, 82.0}, {362.0, 52.3}}
+                                              StaticText, 0x1081ed540, {{40.0, 97.0}, {66.3, 22.3}}, label: 'T3 Code'
+                                              StaticText, 0x1081ed680, {{304.3, 101.0}, {57.7, 17.0}}, label: 'Exact iOS'
+                                          Cell, 0x1081ed7c0, {{20.0, 134.3}, {362.0, 52.3}}, identifier: 'environments-button', label: 'Environments'
+                                            Other, 0x1081ed900, {{20.0, 134.3}, {362.0, 52.3}}
+                                              Other, 0x1081eda40, {{20.0, 134.3}, {362.0, 52.3}}
+                                            Other, 0x1081edb80, {{20.0, 134.3}, {328.0, 52.3}}
+                                              StaticText, 0x1081edcc0, {{40.0, 149.3}, {108.0, 22.3}}, label: 'Environments'
+                                            Other, 0x1081ede00, {{348.0, 153.7}, {14.0, 14.0}}, Disabled
+                                              Image, 0x1081edf40, {{349.7, 153.7}, {10.3, 14.0}}, identifier: 'chevron.forward', label: 'Forward'
+                                          Other, 0x1081ee080, {{40.0, 133.3}, {322.0, 1.0}}
+                                          Other, 0x1081ee1c0, {{433.0, 82.0}, {30.0, 537.0}}, label: 'Vertical scroll bar, 1 page', value: 0%
+                                            Other, 0x104de35c0, {{460.0, 522.3}, {3.0, 93.7}}
+                                          Other, 0x104de3840, {{8.0, 645.0}, {399.0, 30.0}}, label: 'Horizontal scroll bar, 1 page', value: 0%
+                                            Other, 0x104de26c0, {{11.0, 672.0}, {393.0, 3.0}}
+                                          Other, 0x104de2800, {{433.0, 82.0}, {30.0, 537.0}}, label: 'Vertical scroll bar, 1 page', value: 0%
+                                            Other, 0x104de2d00, {{460.0, 522.3}, {3.0, 93.7}}
+                                          Other, 0x104de2f80, {{8.0, 645.0}, {399.0, 30.0}}, label: 'Horizontal scroll bar, 1 page', value: 0%
+                                            Other, 0x104de30c0, {{11.0, 672.0}, {393.0, 3.0}}
+                      Other, 0x104de3340, {{0.0, 0.0}, {466.0, 678.0}}
+                        Toolbar, 0x104de3200, {{0.0, 0.0}, {466.0, 678.0}}, identifier: 'Toolbar', label: 'Toolbar'
+                          Other, 0x104de2e40, {{0.0, 0.0}, {466.0, 678.0}}
+                            Other, 0x104de3980, {{0.0, 0.0}, {466.0, 678.0}}
+                              Other, 0x104de3ac0, {{0.0, 0.0}, {466.0, 678.0}}
+                                Other, 0x104de2440, {{0.0, 0.0}, {0.0, 0.0}}
+                                  Other, 0x104de21c0, {{394.0, 442.0}, {48.0, 212.0}}
+                                    Other, 0x104de3c00, {{394.0, 442.0}, {48.0, 212.0}}
+                                      Other, 0x104de3e80, {{394.0, 442.0}, {48.0, 212.0}}
+                                        Other, 0x1116f0000, {{394.0, 442.0}, {48.0, 212.0}}
+                                          Other, 0x1116f0140, {{394.0, 442.0}, {48.0, 212.0}}
+                                            Other, 0x1116f0280, {{394.0, 442.0}, {48.0, 212.0}}
+                                              Other, 0x1116f03c0, {{394.0, 442.0}, {44.0, 58.0}}
+                                              Other, 0x1116f0500, {{394.0, 442.0}, {48.0, 212.0}}
+                                                Button, 0x1116f0640, {{396.0, 444.0}, {44.0, 58.0}}, identifier: 'workspace-tab-threads', label: 'Chats'
+                                                  Image, 0x1116f0780, {{402.3, 459.7}, {31.3, 27.7}}, identifier: 'text.bubble', label: 'comment lines'
+                                                Button, 0x1116f08c0, {{396.0, 494.0}, {44.0, 58.0}}, identifier: 'workspace-tab-pullRequests', label: 'PRs'
+                                                Button, 0x1116f0a00, {{396.0, 544.0}, {44.0, 58.0}}, identifier: 'workspace-tab-usage', label: 'Usage'
+                                                  Image, 0x1116f0b40, {{402.3, 560.3}, {31.7, 25.3}}, identifier: 'chart.bar.xaxis', label: 'Bar chart with an X axis'
+                                                Button, 0x1116f0c80, {{396.0, 594.0}, {44.0, 58.0}}, identifier: 'workspace-tab-settings', label: 'Settings', Selected
+                                                  Image, 0x1116f0dc0, {{403.7, 608.3}, {28.7, 28.7}}, identifier: 'gearshape', label: 'Gear shape'
+                                              Other, 0x1116f0f00, {{394.0, 442.0}, {48.0, 212.0}}
+                                              Other, 0x1116f1040, {{394.0, 442.0}, {48.0, 212.0}}
+                                                Other, 0x1116f1180, {{394.0, 442.0}, {48.0, 212.0}}
+                                                  Other, 0x1116f12c0, {{394.0, 442.0}, {48.0, 212.0}}
+                                                    Other, 0x1116f1400, {{394.0, 442.0}, {48.0, 212.0}}
+                                                      Other, 0x1116f1540, {{394.0, 442.0}, {48.0, 212.0}}
+                                                    Other, 0x1116f1680, {{394.0, 442.0}, {48.0, 212.0}}
+                                              Other, 0x1116f17c0, {{396.0, 594.0}, {44.0, 58.0}}
+                                                Other, 0x1116f1900, {{396.0, 594.0}, {44.0, 58.0}}
+                                                  Other, 0x1116f1a40, {{396.0, 594.0}, {44.0, 58.0}}
+                                                    Other, 0x1116f1b80, {{396.0, 594.0}, {44.0, 58.0}}
+                                                      Other, 0x1116f1cc0, {{396.0, 594.0}, {44.0, 58.0}}
+                                                  Other, 0x1116f1e00, {{396.0, 594.0}, {44.0, 58.0}}
+                                                  Other, 0x1116f1f40, {{396.0, 594.0}, {44.0, 58.0}}
+                                                    Other, 0x1116f2080, {{396.0, 594.0}, {44.0, 58.0}}
+                                                      Other, 0x1116f21c0, {{396.0, 594.0}, {44.0, 58.0}}
+                                                        Other, 0x1116f2300, {{396.0, 594.0}, {44.0, 58.0}}
+                                                      Other, 0x1116f2440, {{396.0, 594.0}, {44.0, 58.0}}
+                                                    Other, 0x1116f2580, {{396.0, 594.0}, {44.0, 58.0}}
+                                                    Other, 0x1116f26c0, {{396.0, 594.0}, {44.0, 58.0}}
+                                                      Other, 0x1116f2800, {{396.0, 594.0}, {44.0, 58.0}}
+                                                        Other, 0x1116f2940, {{396.0, 594.0}, {44.0, 58.0}}
+                                                          Other, 0x1116f2a80, {{396.0, 594.0}, {44.0, 58.0}}
+                                                            Other, 0x1116f2bc0, {{396.0, 594.0}, {44.0, 58.0}}
+                                                              Other, 0x1116f2d00, {{396.0, 594.0}, {44.0, 58.0}}
+                                                          Other, 0x1116f2e40, {{396.0, 594.0}, {44.0, 58.0}}
+                                                            Other, 0x1116f2f80, {{396.0, 594.0}, {44.0, 58.0}}
+                                                              Other, 0x1116f30c0, {{396.0, 594.0}, {44.0, 58.0}}
+                                                            Other, 0x1116f3200, {{396.0, 594.0}, {44.0, 58.0}}
+                                                          Other, 0x1116f3340, {{396.0, 594.0}, {44.0, 58.0}}
+                                                            Other, 0x1116f3480, {{396.0, 594.0}, {44.0, 58.0}}
+                                                              Other, 0x1116f35c0, {{396.0, 594.0}, {44.0, 58.0}}
+Path to element:
+ →Application, 0x11161bac0, pid: 28520, label: 'T3 Code Exact iOS'
+Query chain:
+ →Find: Application 'com.exact.t3code.ios'
+  Output: {
+    Application, 0x1116f3700, pid: 28520, label: 'T3 Code Exact iOS'
+  }
+
+    t =    21.05s Tear Down
+Test Case '-[TabQA.NativeTabTests testRestoredSettingsFormSurvivesRepeat]' failed (21.248 seconds).
+Test Suite 'NativeTabTests' failed at 2026-11-28 17:50:02.706.
+	 Executed 1 test, with 1 failure (0 unexpected) in 21.248 (21.256) seconds
+Test Suite 'TabQA.xctest' failed at 2026-11-28 17:50:02.714.
+	 Executed 1 test, with 1 failure (0 unexpected) in 21.248 (21.265) seconds
+Test Suite 'Selected tests' failed at 2026-11-28 17:50:02.715.
+	 Executed 1 test, with 1 failure (0 unexpected) in 21.248 (21.266) seconds
+2026-11-28 17:50:02.724 xcodebuild[28506:14552370] [MT] IDESchemeActionDeviceRecord: versionAndBuild = 27.2 (24B91016s), error = invalidDigitCount(91016).
+2026-11-28 17:50:02.724 xcodebuild[28506:14552370] [MT] IDESchemeActionDeviceRecord: versionAndBuild = 27.2 (24B91016s), error = invalidDigitCount(91016).
+2026-11-28 17:50:02.725 xcodebuild[28506:14552370] [MT] IDESchemeActionDeviceRecord: versionAndBuild = 27.2 (24B91016s), error = invalidDigitCount(91016).
+2026-11-28 17:50:15.204 xcodebuild[28506:14552370] [MT] IDETestOperationsObserverDebug: 36.407 elapsed -- Testing started completed.
+2026-11-28 17:50:15.204 xcodebuild[28506:14552370] [MT] IDETestOperationsObserverDebug: 0.000 sec, +0.000 sec -- start
+2026-11-28 17:50:15.204 xcodebuild[28506:14552370] [MT] IDETestOperationsObserverDebug: 36.407 sec, +36.407 sec -- end
+
+Test session results, code coverage, and logs:
+	/tmp/exact-tab-qa.UYOo80/duo-form.xcresult
+
+Failing tests:
+	NativeTabTests.testRestoredSettingsFormSurvivesRepeat()
+
+** TEST EXECUTE FAILED **
+
+Testing started

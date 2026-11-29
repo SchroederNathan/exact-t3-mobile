@@ -1,0 +1,182 @@
+Command line invocation:
+    /Applications/Xcode.app/Contents/Developer/usr/bin/xcodebuild test-without-building -xctestrun /tmp/exact-tab-qa.UYOo80/dd/Build/Products/TabQA_iphonesimulator27.2-arm64-x86_64.xctestrun -destination id=EC360ACD-BF32-46A1-96D5-F07C649D53E5 -parallel-testing-enabled NO "-only-testing:TabQA/NativeTabTests/testRestoredSettingsFormSurvivesRepeat" -resultBundlePath /tmp/exact-tab-qa.UYOo80/rigid-form.xcresult
+
+Writing result bundle at path:
+	/tmp/exact-tab-qa.UYOo80/rigid-form.xcresult
+
+2026-11-28 17:49:41.808000-0500 TabQA-Runner[28508:14552648] [Default] Running tests...
+    t =      nans Interface orientation changed to Portrait
+Test Suite 'Selected tests' started at 2026-11-28 17:49:42.088.
+Test Suite 'TabQA.xctest' started at 2026-11-28 17:49:42.088.
+Test Suite 'NativeTabTests' started at 2026-11-28 17:49:42.089.
+Test Case '-[TabQA.NativeTabTests testRestoredSettingsFormSurvivesRepeat]' started.
+    t =     0.00s Start Test at 2026-11-28 17:49:42.092
+    t =     0.02s Set Up
+    t =     0.02s Open com.exact.t3code.ios
+    t =     0.08s     Launch com.exact.t3code.ios
+    t =     0.08s         Terminate com.exact.t3code.ios:28229
+objc[28508]: Class UIAccessibilityLoaderWebShared is implemented in both /private/var/run/com.apple.security.cryptexd/mnt/com.apple.iPhoneOS.SimulatorRuntime-v24.2.8117.0.fYNLU9/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebCore.axbundle/WebCore (0x105240310) and /private/var/run/com.apple.security.cryptexd/mnt/com.apple.iPhoneOS.SimulatorRuntime-v24.2.8117.0.fYNLU9/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebKit.axbundle/WebKit (0x105274398). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
+    t =     1.21s         Setting up automation session
+    t =     2.63s         Wait for com.exact.t3code.ios to idle
+    t =     4.65s Tap "workspace-tab-settings" Button
+    t =     4.65s     Wait for com.exact.t3code.ios to idle
+    t =     4.67s     Find the "workspace-tab-settings" Button
+    t =     4.70s     Check for interrupting elements affecting "workspace-tab-settings" Button
+    t =     4.72s     Synthesize event
+    t =     5.03s     Wait for com.exact.t3code.ios to idle
+    t =     6.57s Requesting snapshot of accessibility hierarchy for app with pid 28524
+    t =     6.68s Requesting snapshot of accessibility hierarchy for app with pid 28524
+Settings landing
+Attributes: Application, 0x10873d7c0, pid: 28524, label: 'T3 Code Exact iOS'
+Element subtree:
+ →Application, 0x10873d7c0, pid: 28524, label: 'T3 Code Exact iOS'
+    Window (Main), 0x10873d400, {{0.0, 0.0}, {402.0, 874.0}}
+      Other, 0x10873d900, {{0.0, 0.0}, {402.0, 874.0}}
+      Other, 0x10873db80, {{0.0, 0.0}, {402.0, 874.0}}
+        Other, 0x10873dcc0, {{0.0, 0.0}, {402.0, 874.0}}
+          Other, 0x10873e080, {{0.0, 0.0}, {402.0, 874.0}}
+            Other, 0x10873da40, {{0.0, 0.0}, {402.0, 874.0}}
+              ScrollView, 0x10873e1c0, {{0.0, 0.0}, {402.0, 874.0}}
+                Other, 0x10873e440, {{0.0, 0.0}, {402.0, 874.0}}
+                  Other, 0x10873e6c0, {{0.0, 0.0}, {402.0, 102.0}}
+                Other, 0x10873e580, {{0.0, 0.0}, {402.0, 874.0}}
+                  Other, 0x10873e800, {{0.0, 0.0}, {402.0, 102.0}}
+              Other, 0x10873e940, {{0.0, 0.0}, {402.0, 874.0}}
+                Other, 0x10873ebc0, {{0.0, 0.0}, {402.0, 874.0}}
+                  Other, 0x10873ea80, {{0.0, 0.0}, {402.0, 874.0}}, identifier: 'root'
+                    Other, 0x10873ed00, {{0.0, 0.0}, {402.0, 874.0}}
+                      Other, 0x10873ee40, {{0.0, 0.0}, {402.0, 874.0}}
+                      Other, 0x10873f0c0, {{0.0, 0.0}, {402.0, 874.0}}
+                      Other, 0x10873ef80, {{0.0, 0.0}, {402.0, 874.0}}
+                      Other, 0x10873f200, {{0.0, 0.0}, {402.0, 874.0}}
+                      Other, 0x10873f480, {{0.0, 0.0}, {402.0, 874.0}}
+                      Other, 0x10873f5c0, {{0.0, 0.0}, {402.0, 874.0}}
+                    Other, 0x10873f340, {{0.0, 0.0}, {402.0, 874.0}}, identifier: 'exact-navigation-82BD1A2F-0067-4B77-9DCE-D61FEA7233F1'
+                      Other, 0x10873f700, {{0.0, 0.0}, {402.0, 874.0}}
+                        Other, 0x10873f980, {{0.0, 0.0}, {402.0, 874.0}}
+                          Other, 0x10873fac0, {{0.0, 0.0}, {402.0, 874.0}}
+                            Other, 0x10873f840, {{0.0, 0.0}, {402.0, 874.0}}, identifier: 'exact-navigation-071F1578-4B10-4A68-8F8F-B889DF1B8D6E'
+                              NavigationBar, 0x10873fc00, {{0.0, 62.0}, {402.0, 54.0}}, identifier: 'Settings'
+                                StaticText, 0x10873fe80, {{163.0, 73.0}, {75.7, 22.0}}, label: 'Settings'
+                              Other, 0x10873fd40, {{0.0, 0.0}, {402.0, 874.0}}
+                                Other, 0x10873c3c0, {{0.0, 0.0}, {402.0, 874.0}}
+                                  Other, 0x10873c000, {{0.0, 0.0}, {402.0, 874.0}}
+                                    Other, 0x1089c4000, {{0.0, 0.0}, {402.0, 874.0}}
+                                      Other, 0x1089c4140, {{0.0, 0.0}, {402.0, 874.0}}
+                                        CollectionView, 0x1089c4280, {{0.0, 0.0}, {402.0, 874.0}}
+                                          Other, 0x1089c43c0, {{-16.0, -1574.0}, {434.0, 3539.7}}
+                                          Other, 0x1089c4500, {{0.0, 0.0}, {402.0, 874.0}}
+                                            Other, 0x1089c4640, {{0.0, 0.0}, {402.0, 156.0}}
+                                          Other, 0x1089c4780, {{0.0, 0.0}, {402.0, 874.0}}
+                                          Cell, 0x1089c48c0, {{16.0, 151.0}, {370.0, 52.3}}, label: 'T3 Code, Exact iOS', value: Exact iOS
+                                            Other, 0x1089c4a00, {{16.0, 151.0}, {370.0, 52.3}}
+                                              Other, 0x1089c4b40, {{16.0, 151.0}, {370.0, 52.3}}
+                                            Other, 0x1089c4c80, {{16.0, 151.0}, {370.0, 52.3}}
+                                              StaticText, 0x1089c4dc0, {{36.0, 166.0}, {66.3, 22.3}}, label: 'T3 Code'
+                                              StaticText, 0x1089c4f00, {{308.3, 170.0}, {57.7, 17.0}}, label: 'Exact iOS'
+                                          Cell, 0x1089c5040, {{16.0, 203.3}, {370.0, 52.3}}, identifier: 'environments-button', label: 'Environments'
+                                            Other, 0x1089c5180, {{16.0, 203.3}, {370.0, 52.3}}
+                                              Other, 0x1089c52c0, {{16.0, 203.3}, {370.0, 52.3}}
+                                            Other, 0x1089c5400, {{16.0, 203.3}, {336.0, 52.3}}
+                                              StaticText, 0x1089c5540, {{36.0, 218.3}, {108.0, 22.3}}, label: 'Environments'
+                                            Other, 0x1089c5680, {{352.0, 222.7}, {14.0, 14.0}}, Disabled
+                                              Image, 0x1089c57c0, {{353.7, 222.7}, {10.3, 14.0}}, identifier: 'chevron.forward', label: 'Forward'
+                                          Other, 0x1089c5900, {{36.0, 202.3}, {330.0, 1.0}}
+                                          Other, 0x1089c5a40, {{369.0, 116.0}, {30.0, 696.0}}, label: 'Vertical scroll bar, 1 page', value: 0%
+                                            Other, 0x1089c5b80, {{396.0, 683.3}, {3.0, 125.7}}
+                                          Other, 0x1089c5cc0, {{62.0, 841.0}, {278.0, 30.0}}, label: 'Horizontal scroll bar, 1 page', value: 0%
+                                            Other, 0x1089c5e00, {{65.0, 868.0}, {272.0, 3.0}}
+                                          Other, 0x1089c5f40, {{369.0, 116.0}, {30.0, 696.0}}, label: 'Vertical scroll bar, 1 page', value: 0%
+                                            Other, 0x1089c6080, {{396.0, 683.3}, {3.0, 125.7}}
+                                          Other, 0x1089c61c0, {{62.0, 841.0}, {278.0, 30.0}}, label: 'Horizontal scroll bar, 1 page', value: 0%
+                                            Other, 0x1089c6300, {{65.0, 868.0}, {272.0, 3.0}}
+                              Toolbar, 0x1089c6440, {{0.0, 0.0}, {402.0, 874.0}}, identifier: 'Toolbar', label: 'Toolbar'
+                                Other, 0x1089c6580, {{0.0, 0.0}, {402.0, 874.0}}
+                      Other, 0x1089c66c0, {{0.0, 0.0}, {402.0, 874.0}}
+                        Other, 0x1089c6800, {{0.0, 791.0}, {402.0, 83.0}}
+                          Other, 0x1089c6940, {{0.0, 0.0}, {402.0, 874.0}}
+                          Other, 0x1089c6a80, {{0.0, 791.0}, {402.0, 83.0}}
+                    Other, 0x1089c6bc0, {{8.0, 746.0}, {318.0, 128.0}}
+                      Other, 0x1089c6d00, {{8.0, 746.0}, {318.0, 128.0}}
+                        TabBar, 0x1089c6e40, {{8.0, 791.0}, {318.0, 83.0}}, label: 'Tab Bar'
+                          Other, 0x1089c6f80, {{29.0, 791.0}, {276.0, 62.0}}
+                            Other, 0x1089c70c0, {{29.0, 791.0}, {82.0, 54.0}}
+                            Other, 0x1089c7200, {{29.0, 791.0}, {276.0, 62.0}}
+                              Button, 0x1089c7340, {{33.0, 795.0}, {82.0, 54.0}}, identifier: 'workspace-tab-threads', label: 'Chats'
+                              Button, 0x1089c7480, {{95.0, 795.0}, {82.0, 54.0}}, identifier: 'workspace-tab-pullRequests', label: 'PRs'
+                              Button, 0x1089c75c0, {{157.0, 795.0}, {82.0, 54.0}}, identifier: 'workspace-tab-usage', label: 'Usage'
+                              Button, 0x1089c7700, {{219.0, 795.0}, {82.0, 54.0}}, identifier: 'workspace-tab-settings', label: 'Settings', Selected
+                            Other, 0x1089c7840, {{29.0, 791.0}, {276.0, 62.0}}
+                            Other, 0x1089c7980, {{29.0, 791.0}, {276.0, 62.0}}
+                              Other, 0x1089c7ac0, {{29.0, 791.0}, {276.0, 62.0}}
+                                Other, 0x1089c7c00, {{29.0, 791.0}, {276.0, 62.0}}
+                                  Other, 0x1089c7d40, {{29.0, 791.0}, {276.0, 62.0}}
+                                    Other, 0x1089c7e80, {{29.0, 791.0}, {276.0, 62.0}}
+                                      Other, 0x1089cc000, {{29.0, 791.0}, {276.0, 62.0}}
+                                  Other, 0x1089cc140, {{29.0, 791.0}, {276.0, 62.0}}
+                                    Other, 0x1089cc280, {{29.0, 791.0}, {276.0, 62.0}}
+                            Other, 0x1089cc3c0, {{219.0, 795.0}, {82.0, 54.0}}
+                              Other, 0x1089cc500, {{219.0, 795.0}, {82.0, 54.0}}
+                                Other, 0x1089cc640, {{219.0, 795.0}, {82.0, 54.0}}
+                                Other, 0x1089cc780, {{219.0, 795.0}, {82.0, 54.0}}
+                                  Other, 0x1089cc8c0, {{219.0, 795.0}, {82.0, 54.0}}
+                                    Other, 0x1089cca00, {{219.0, 795.0}, {82.0, 54.0}}
+                                      Other, 0x1089ccb40, {{219.0, 795.0}, {82.0, 54.0}}
+                                    Other, 0x1089ccc80, {{219.0, 795.0}, {82.0, 54.0}}
+                                  Other, 0x1089ccdc0, {{219.0, 795.0}, {82.0, 54.0}}
+Path to element:
+ →Application, 0x10873d7c0, pid: 28524, label: 'T3 Code Exact iOS'
+Query chain:
+ →Find: Application 'com.exact.t3code.ios'
+  Output: {
+    Application, 0x1089ccf00, pid: 28524, label: 'T3 Code Exact iOS'
+  }
+
+    t =     6.70s Waiting 2.0s for Button (First Match) to exist
+    t =     7.74s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =     7.75s         Checking existence of `Button (First Match)`
+    t =     7.78s         Capturing element debug description
+    t =     8.71s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =     8.71s         Checking existence of `Button (First Match)`
+    t =     8.74s         Capturing element debug description
+    t =     8.74s     Checking existence of `Button (First Match)`
+    t =     8.75s Collecting debug information to assist test failure triage
+    t =     8.75s     Requesting snapshot of accessibility hierarchy for app with pid 28524
+    t =     8.78s Tap Any (First Match)
+    t =     8.78s     Wait for com.exact.t3code.ios to idle
+    t =     8.85s     Find the Any (First Match)
+    t =     8.86s     Check for interrupting elements affecting "environments-button" Cell
+    t =     8.88s     Synthesize event
+    t =     9.19s     Wait for com.exact.t3code.ios to idle
+    t =     9.57s Waiting 3.0s for Button (First Match) to exist
+    t =    10.63s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    10.64s         Checking existence of `Button (First Match)`
+    t =    10.66s Tap Button (First Match)
+    t =    10.66s     Wait for com.exact.t3code.ios to idle
+    t =    10.68s     Find the Button (First Match)
+    t =    10.69s     Check for interrupting elements affecting "environment-add-environments" Button
+    t =    10.71s     Synthesize event
+    t =    11.05s     Wait for com.exact.t3code.ios to idle
+    t =    11.39s Waiting 3.0s for "Tap to scan" StaticText to exist
+    t =    12.44s     Checking `Expect predicate `existsNoRetry == 1` for object "Tap to scan" StaticText`
+    t =    12.45s         Checking existence of `"Tap to scan" StaticText`
+    t =    12.48s Checking existence of `"workspace-tab-usage" Button`
+/Volumes/ExternalSSD/T3Worktrees/exact-t3-mobile/a7229a65-665a34579d76838c/.audit/NativeTabTests.swift:18: -[TabQA.NativeTabTests testRestoredSettingsFormSurvivesRepeat] : Test skipped - Tab bar not reachable on this detail screen
+    t =    12.52s Tear Down
+Test Case '-[TabQA.NativeTabTests testRestoredSettingsFormSurvivesRepeat]' skipped (12.728 seconds).
+Test Suite 'NativeTabTests' passed at 2026-11-28 17:49:54.820.
+	 Executed 1 test, with 1 test skipped and 0 failures (0 unexpected) in 12.728 (12.731) seconds
+Test Suite 'TabQA.xctest' passed at 2026-11-28 17:49:54.824.
+	 Executed 1 test, with 1 test skipped and 0 failures (0 unexpected) in 12.728 (12.735) seconds
+Test Suite 'Selected tests' passed at 2026-11-28 17:49:54.824.
+	 Executed 1 test, with 1 test skipped and 0 failures (0 unexpected) in 12.728 (12.736) seconds
+2026-11-28 17:49:55.098 xcodebuild[28505:14552371] [MT] IDETestOperationsObserverDebug: 16.301 elapsed -- Testing started completed.
+2026-11-28 17:49:55.099 xcodebuild[28505:14552371] [MT] IDETestOperationsObserverDebug: 0.000 sec, +0.000 sec -- start
+2026-11-28 17:49:55.099 xcodebuild[28505:14552371] [MT] IDETestOperationsObserverDebug: 16.301 sec, +16.301 sec -- end
+
+Test session results, code coverage, and logs:
+	/tmp/exact-tab-qa.UYOo80/rigid-form.xcresult
+
+** TEST EXECUTE SUCCEEDED **
+
+Testing started
