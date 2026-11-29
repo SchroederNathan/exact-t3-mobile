@@ -1,4 +1,6 @@
 use ProviderIcon from "./provider-icon.contract"
+use cameraStatus, getUserMedia, stopTrack, CameraStatus, MediaStream, MediaStreamTrack, MediaTrackConstraints from "@exact/media-capture"
+use detectedBarcodes, BarcodeScan from "@exact/barcode-detection"
 use ToolRow, ToolChild, ToolExpansion, ToolImage, ToolPanel, ToolBatch, toolAttempt, matchingToolPanels, toolCopyText from "./tool-row.contract"
 use MediaBatch, MediaImage from "./media-image.contract"
 use TurnReview, TurnReviewContent, ReviewRow from "./turn-review.contract"
@@ -782,6 +784,30 @@ component T3Code
   state draftEdits: ThreadDraft[] = []
   state address = ""
   state code = ""
+  state cameraOwner = ""
+  state parkedScan = ""
+  state scanTrack = ""
+  state parsingTrack = ""
+  state lastScan = ""
+  state scanMessage = ""
+  resource scannerPage = exactPage() as shape ScannerPage
+  resource pairingCamera = cameraStatus() when current.name == "addEnvironment" as shape CameraStatus else empty()
+  derive scanRoute = current.name == "addEnvironment" ? `${current.id}` : ""
+  derive scanVisible = scanRoute != "" and scannerPage.visibilityState == "visible"
+  derive rearCamera = MediaTrackConstraints(deviceId=none, groupId=none, facingMode=some("environment"), width=none, height=none, aspectRatio=none, frameRate=none, resizeMode=none, zoom=none, torch=none, sampleRate=none, sampleSize=none, channelCount=none, echoCancellation=none, autoGainControl=none, noiseSuppression=none, latency=none)
+  mutation cameraOpened as shape MediaStream then cameraReady
+  mutation cameraStopped as shape MediaStreamTrack queue
+  mutation parsedScan as shape PairingScanResult then finishScan
+  resource pairingFrames = detectedBarcodes(track=scanTrack, formats=["qr_code"]) when scanVisible and cameraOwner == scanRoute and scanTrack != "" as shape BarcodeScan else empty()
+  derive framePayload = match first(pairingFrames.barcodes) { case some(barcode) => barcode.rawValue, case none => "" }
+  task resumeCamera when scanVisible and pairingCamera.state == "granted" and parkedScan != scanRoute and cameraOwner == "" and not pending(cameraOpened) key=scanRoute
+    after(1, openCamera)
+  task leaveCamera when cameraOwner != "" and (not scanVisible or cameraOwner != scanRoute) key=cameraOwner
+    after(1, releaseCamera)
+  task readScan when scanVisible and scanTrack != "" and cameraOwner == scanRoute and framePayload != "" and framePayload != lastScan and not pending(parsedScan) key=`${scanTrack}:${framePayload}`
+    after(1, parseScan)
+  task cameraFailure when cameraOwner != "" and (failed(cameraOpened) or (scanTrack != "" and (failed(pairingFrames) or pairingFrames.state == "ended" or pairingFrames.error != none))) key=cameraOwner
+    after(1, cameraUnavailable)
   state expandedEnvironment = ""
   state environmentName = ""
   state environmentUrl = ""
@@ -1989,12 +2015,76 @@ component T3Code
     nav = split ? push(select(settingsNav, "settingsDetail"), "/environments/new") : push(nav, "/environments/new")
 
   action editAddress(value: string)
+    parkCamera()
     address = value
 
   action editCode(value: string)
+    parkCamera()
     code = value
 
+  action releaseCamera
+    if scanTrack != ""
+      send cameraStopped = stopTrack(track=scanTrack)
+    cameraOwner = ""
+    scanTrack = ""
+    lastScan = ""
+    scanMessage = ""
+
+  action parkCamera
+    parkedScan = scanRoute
+    releaseCamera()
+
+  action openCamera
+    if scanVisible and not pending(cameraOpened) and cameraOwner == ""
+      cameraOwner = scanRoute
+      parkedScan = ""
+      scanMessage = ""
+      send cameraOpened = getUserMedia(video=true, videoConstraints=rearCamera)
+
+  action openCameraSettings
+    parkedScan = ""
+    scanMessage = ""
+    openURL("app-settings:")
+
+  action cameraReady
+    match cameraOpened
+      case some(stream)
+        let track = match first(stream.tracks) { case some(video) => video.id, case none => "" }
+        if track == ""
+          cameraUnavailable()
+        else if scanVisible and cameraOwner == scanRoute
+          scanTrack = track
+        else
+          send cameraStopped = stopTrack(track=track)
+      case none
+        cameraUnavailable()
+
+  action cameraUnavailable
+    if cameraOwner != "" and cameraOwner == scanRoute
+      parkCamera()
+      scanMessage = "Camera unavailable. Check camera access in Settings or enter the details below."
+
+  action parseScan
+    if scanVisible and cameraOwner == scanRoute and scanTrack != "" and framePayload != "" and framePayload != lastScan and not pending(parsedScan)
+      parsingTrack = scanTrack
+      lastScan = framePayload
+      send parsedScan = scannedPairing(framePayload)
+
+  action finishScan
+    if scanVisible and cameraOwner == scanRoute and scanTrack != "" and parsingTrack == scanTrack
+      match parsedScan
+        case some(result)
+          if result.error == "" and result.address != "" and result.code != ""
+            parkCamera()
+            address = result.address
+            code = result.code
+          else
+            scanMessage = result.error != "" ? result.error : "Scanned QR code was not recognized."
+        case none
+          scanMessage = "Scanned QR code was not recognized."
+
   action pair
+    parkCamera()
     send paired = command("pair", address.trim(), code.trim())
 
   action afterPair
@@ -2058,10 +2148,8 @@ component T3Code
       send composed = startNewTask(activeThreadId != "" ? activeThreadId : activeDraftKey, time.epochAtZero + performanceNow())
 
   action workspaceAction(value: string)
-    if value.startsWith("tab:")
-      cancelForkNavigation()
-      clearForceStopDialogs()
-      nav = select(nav, value.replaceAll("tab:", ""))
+    if value == "tab:threads" or value == "tab:pullRequests" or value == "tab:usage" or value == "tab:settings"
+      selectTab(value.replaceAll("tab:", ""))
     else if value == "compose"
       compose()
 

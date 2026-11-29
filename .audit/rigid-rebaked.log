@@ -1,0 +1,5 @@
+building for iOS: the build is older than its sources (assets changed); its log: .exact/ios-build.log
+compiler: 35 warnings and 1 note (not counted), as before (.exact/warnings-ios.txt lists them; bun exact.mjs contract build quotes each line)
+test "native tab selection follows the last tap and tolerates reselect": FAIL
+  native tab selection follows the last tap and tolerates reselect: line 3: no view matches workspace-tab-usage by testId, label or text; targets here: attachment-photos, attachment-files, choose-photos, search, empty-add-environment, force-stop-cancel, force-stop-confirm, force-stop-ok, draft-menu-discard, discard-draft-cancel, discard-draft-confirm, delete-pending-cancel, …; not yet opened: panel-threadDetail (`tap tab-threadDetail`), panel-pullRequests (`tap tab-pullRequests`), panel-usage (`tap tab-usage`), panel-settings (`tap tab-settings`), panel-settingsDetail (`tap tab-settingsDetail`), a tab whose views exist once it is first selected; tree lists live targets, and a virtualized list's row outside its window comes in by key: `tap <list> into <key>` (feed F10)
+0 passed, 1 failed

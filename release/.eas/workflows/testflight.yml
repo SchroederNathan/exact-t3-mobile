@@ -1,0 +1,24 @@
+name: Build and submit to TestFlight
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch: {}
+
+jobs:
+  build_ios:
+    name: Build iOS
+    type: build
+    params:
+      platform: ios
+      profile: testflight
+
+  submit_to_testflight:
+    name: Submit to TestFlight
+    type: submit
+    needs:
+      - build_ios
+    params:
+      build_id: ${{ needs.build_ios.outputs.build_id }}
+      profile: testflight

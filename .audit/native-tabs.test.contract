@@ -1,0 +1,12 @@
+test "native tab selection follows the last tap and tolerates reselect" on ios
+  clock data
+  tap "workspace-tab-usage"
+  clock settle
+  expect state visibleTab == "usage"
+  tap "workspace-tab-settings"
+  tap "workspace-tab-pullRequests"
+  tap "workspace-tab-usage"
+  tap "workspace-tab-usage"
+  clock settle
+  expect state visibleTab == "usage"
+  expect state current.name == "usage"

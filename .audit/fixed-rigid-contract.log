@@ -1,0 +1,9 @@
+test "fresh install has no fabricated environments or threads": ok
+test "a refused pairing keeps the address available to correct": ok
+test "Back from Add environment pops to the screen beneath": ok
+test "a phone keeps the list tab selected and never the detail tab": ok
+test "a new thread draft without a project opens Choose project, and Back closes both": ok
+test "composer command filtering leaves unknown commands in the draft": skipped on ios (on web)
+test "disconnected file context never fabricates a matching repository path": skipped on ios (on web)
+test "currency is not interpreted as a skill command": skipped on ios (on web)
+5 passed, 0 failed, 3 skipped
