@@ -1,0 +1,4 @@
+building for iOS: the build is older than its sources (assets changed); its log: .exact/ios-build.log
+compiler: 35 warnings and 1 note (not counted), as before (.exact/warnings-ios.txt lists them; bun exact.mjs contract build quotes each line)
+ios build is stale: /Volumes/ExternalSSD/T3Worktrees/exact-t3-mobile/42d11e36-795c375a84212695/assets changed since /Volumes/ExternalSSD/T3Worktrees/exact-t3-mobile/42d11e36-795c375a84212695/target/clients/001f0122bd3c73f924f10a7c/com.exact.t3code.ios/ios-simulator/aarch64-apple-ios-sim/embedded/development/standalone/T3 Code Exact iOS.app/receipt.json was built; run (cd '/Volumes/ExternalSSD/T3Worktrees/exact-t3-mobile/42d11e36-795c375a84212695' && bun exact.mjs ios)
+exact: if this was unclear or slow, tell the exact2 team in one line: bun exact.mjs feedback note "<what happened>"
