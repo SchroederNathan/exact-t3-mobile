@@ -1,4 +1,4 @@
 {
-  "purpose.microphone": "Record speech to add it to your message.",
-  "purpose.camera": "Scan a pairing QR code from your T3 Code environment."
+  "purpose.camera": "Scan a pairing QR code to fill in the environment address and code.",
+  "purpose.microphone": "Record speech to add it to your message."
 }

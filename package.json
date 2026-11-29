@@ -2,16 +2,15 @@
   "name": "exact-ios-app",
   "private": true,
   "scripts": {
-    "deps": "bun tools/install-deps.ts",
     "build": "bun exact.mjs web-build --out dist",
     "start": "bun exact.mjs serve dist",
     "test": "bun test tests"
   },
   "dependencies": {
+    "@exact/barcode-detection": "link:../../expo-exact/packages/barcode-detection",
+    "@exact/camera": "link:../../expo-exact/packages/camera",
+    "@exact/media-capture": "link:../../expo-exact/packages/media-capture",
     "entities": "9.0.0",
-    "marked": "18.1.3",
-    "@exact/barcode-detection": "file:.exact/framework/packages/barcode-detection",
-    "@exact/media-capture": "file:.exact/framework/packages/media-capture",
-    "@exact/camera": "file:.exact/framework/packages/camera"
+    "marked": "18.1.3"
   }
 }

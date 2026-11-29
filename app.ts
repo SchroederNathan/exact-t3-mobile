@@ -47,6 +47,7 @@ import {
   parsePairingAddress,
   object,
   pair,
+  parsePairingAddress,
   readJson,
   socketUrl,
   scopedThreadId,
@@ -576,6 +577,14 @@ const sources: Sources = {
         ? { ...reply, hits: hits.map(hit => ({ ...hit, runs: excerptRuns(hit.snippet, query) })) } : reply;
     } catch {
       return { ...reply, unavailable: true };
+    }
+  },
+  scannedPairing: ([payload]) => {
+    try {
+      const { origin, credential } = parsePairingAddress(payload, "");
+      return { address: origin, code: credential, error: "" };
+    } catch {
+      return { address: "", code: "", error: "Scan a pairing QR code from t3 pair or desktop Connections settings." };
     }
   },
   ...composerSources({sessionFor, sessions: allSessions, composerSettings, awaitReply}),
