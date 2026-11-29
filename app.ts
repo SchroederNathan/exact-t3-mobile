@@ -2,11 +2,13 @@ import type { Answer, NativeModule, Result, Sources, Storage, Store } from "./ap
 import { TableLayouts } from "./table-layout";
 import { usageWindow } from "./usage";
 import { poolLimitReports } from "./limit-pools";
-import { pullRow } from "./pull-row";
+import { pullCounts, pullRow } from "./pull-row";
+import { activityEvents, activityTimeline } from "./pull-activity";
+import { discussionGrants, discussionPage, discussionPosts, discussionSeeds } from "./pull-discussion";
 import { hostFacetChoices, facetSearchRows } from "./pull-facet-search";
 import { orderPulls, pullControlMenu, pullFacets } from "./pull-controls";
-import { decodePullRoute, pullRouteKey } from "./pull-route";
-import { ChangedFilePages } from "./pull-files";
+import { decodePullRoute, providerLink, pullRouteKey } from "./pull-route";
+import { ChangedFilePages, filePickerRows } from "./pull-files";
 import { pullDiffRows } from "./pull-diff-view";
 import { pullListPredicate } from "./pull-search";
 import { PullPages } from "./pull-pages";
@@ -15,6 +17,7 @@ import { customSnoozeDeadline, localSnoozeField } from "./snooze";
 import { excerptRuns } from "./search-excerpt";
 import { CodeHighlights, codeRuns, type CodeRun } from "./code-highlight";
 import { parseFileLink, parseThreadLink, resolveThreadLink } from "./markdown-links";
+import { markdownBlocks } from "./markdown";
 import { regroupNavigation } from "./navigation";
 import { loadDrafts, saveDraft, restoreDrafts, parseSendSelection, parseLaunch, parseTaskStamp, type Draft } from "./drafts";
 import { RpcFailure } from "./attachment-session";
@@ -574,13 +577,13 @@ function projectPull(value: unknown, environmentId: string, hostOverride?: strin
   if (!summary.repository || !projectId || summary.number < 1) return [];
   const host = hostOverride ?? string(raw.host);
   return [{ row: pullRow(raw), environmentId, host, routeKey:pullRouteKey(environmentId,projectId,host,summary.repository),
-    projectId, number:summary.number, title:summary.title, url:summary.url, state:summary.state, isDraft:raw.isDraft === true,
+    projectId, number:summary.number, title:summary.title, url:providerLink(summary.url), state:summary.state, isDraft:raw.isDraft === true,
     repository:summary.repository, baseBranch:summary.baseBranch, headBranch:summary.branch, updatedAt:summary.updatedAt, createdAt:string(raw.createdAt), author:summary.author,
     body:string(raw.body) || string(raw.description), additions:Number(raw.additions ?? raw.addedLines ?? 0),
     deletions:Number(raw.deletions ?? raw.deletedLines ?? 0), changedFiles:Number(raw.changedFiles ?? raw.changedFileCount ?? 0) }];
 }
 
-async function readPullRequestData<T>(id: string, store: Store, native: NativeModule | null | undefined, read: (session: DirectSession, token: string) => Promise<T>): Promise<T> {
+async function readPullRequestData<T>(id: string, store: Store, native: NativeModule | null | undefined, read: (session: DirectSession, token: string, auth: Record<string, unknown>) => Promise<T>): Promise<T> {
   const session = sessionFor(id);
   const key = session.controlAccessKey();
   const token = credentials(store)[id];
@@ -592,7 +595,7 @@ async function readPullRequestData<T>(id: string, store: Store, native: NativeMo
   const auth = await readJson(`${session.environment.url}/api/auth/session`, { headers: { Authorization: `Bearer ${token}` } });
   assertCurrent();
   if (!sessionScope(auth, "orchestration:read")) throw new Error("This connection cannot read pull requests.");
-  const result = await awaitReply(read(session, token), native);
+  const result = await awaitReply(read(session, token, auth), native);
   assertCurrent();
   return result;
 }
@@ -600,6 +603,42 @@ async function readPullRequestData<T>(id: string, store: Store, native: NativeMo
 const filePages = new WeakMap<DirectSession, ChangedFilePages>();
 
 const sources: Sources = {
+  writePullDiscussion: async ([matches,key,visit,thread,access,operation,body,resolved],store,_storage,native) => {
+    const receipt = {key,visit,operation,body,error:""};
+    try {
+      const row = matches[0];
+      if (matches.length !== 1 || !row || !thread || !access || key !== `${row.routeKey}:${row.number}:${thread}`) throw new Error("Reopen the discussion before making changes.");
+      if (operation !== "resolve" && (operation !== "reply" || !body.trim() || body.length > 65536)) throw new Error("Enter a reply of up to 65,536 characters.");
+      const ref = {projectId:row.projectId,repository:row.repository,number:row.number,host:row.host,threadId:thread};
+      const denied = "This connection cannot change this discussion.";
+      await readPullRequestData(row.environmentId,store,native,async (session,_token,auth) => {
+        if (session.controlAccessKey() !== access || !sessionScope(auth,"source-control:write")) throw new Error(denied);
+        const [detail,activity] = await Promise.all([session.pullRequestDetail(row.projectId,row.repository,row.number,row.host,false),session.pullRequestActivity(row.projectId,row.repository,row.number,row.host,false)]);
+        if (["projectId","repository","number","host"].some(field => detail[field] !== undefined && detail[field] !== row[field as keyof typeof row])) throw new Error(denied);
+        const grants = discussionGrants(detail,true), threads = discussionSeeds(activity).filter(item=>item.id===thread);
+        if (threads.length !== 1 || (operation === "reply" ? !grants.canReply : !grants.canResolve || !threads[0]!.resolutionAllowed)) throw new Error(denied);
+        if (operation === "resolve" && threads[0]!.resolved === resolved) throw new Error("The discussion status changed. Check its current status.");
+        await readPullRequestData(row.environmentId,store,native,async (current,_currentToken,fresh) => {
+          if (current !== session || current.controlAccessKey() !== access || !sessionScope(fresh,"source-control:write")) throw new Error(denied);
+          await current.changePullDiscussion(ref, operation === "reply" ? {body} : {resolved});
+        });
+      });
+      return receipt;
+    } catch (error) {return {...receipt,error:error instanceof Error ? error.message : "The provider could not complete this action."};}
+  },
+  mergeDiscussionPosts: ([seeds,extra]) => seeds.length === 1 ? discussionPage(seeds[0]!,extra) : [],
+  nextDiscussionPosts: async ([matches,key,thread,cursor],store,_storage,native) => {
+    const empty={key,cursor,next:"",posts:[],hidden:0,error:""};
+    try {
+      const row=matches[0];
+      if (matches.length !== 1 || !row || !thread || !cursor || key !== `${row.routeKey}:${row.number}:${thread}`) throw new Error("Reopen the discussion to load replies.");
+      const page=await readPullRequestData(row.environmentId,store,native,session=>session.pullThreadComments(row.projectId,row.repository,row.number,row.host,thread,cursor));
+      if (!Array.isArray(page.comments) || !(page.nextCursor === null || typeof page.nextCursor === "string")) throw new Error("The environment returned an invalid replies page.");
+      return {...empty,next:string(page.nextCursor),posts:discussionPosts(page.comments),hidden:Number.isSafeInteger(page.hiddenCount) && Number(page.hiddenCount)>0 ? Number(page.hiddenCount) : 0};
+    } catch(error) {return {...empty,error:error instanceof Error ? error.message : "More replies could not be loaded."};}
+  },
+  localPullTimeline: ([events,kind,bots,resolved,newest]) => activityTimeline(events,kind,bots,resolved,newest),
+  pullFilePickerRows: ([files,folded]) => filePickerRows(files,folded),
   pullDiffRows: ([files,collapsed]) => pullDiffRows(files,collapsed),
   readPullPrefs: async (_args,_store,storage) => {
     try { return {ready:true,items:await readPullPreferences(storage.fs),error:""}; }
@@ -1798,88 +1837,84 @@ const sources: Sources = {
     return ref ? [ref] : [];
   },
   loadPullRequestDetail: async ([matches], store, _storage, native) => {
-    const empty = { ready: true, error: "", body: "", author: "", additions: 0, deletions: 0, changedFiles: 0, checksState: "", items: [] };
+    const empty = { ready: true, error: "", description: [], discussionAccess:"", ...discussionGrants({},false), author: "", counts:pullCounts({}), key:"", additions: 0, deletions: 0, changedFiles: 0, checksState: "", viewedKey: "", items: [] };
     if (matches.length !== 1) return empty;
     const row = matches[0];
     try {
-      const value = await readPullRequestData(row.environmentId, store, native, session => session.pullRequestDetail(row.projectId, row.repository, row.number, row.host));
+      const {value,discussionAccess,writable} = await readPullRequestData(row.environmentId, store, native, async (session,_token,auth) => ({value:await session.pullRequestDetail(row.projectId, row.repository, row.number, row.host),discussionAccess:session.controlAccessKey(),writable:sessionScope(auth,"source-control:write")}));
       const authorValue = object(value.author);
       const checks = object(value.checks);
       const items = projectPull(value, row.environmentId, row.host);
-      if (items.some(item => item.projectId !== row.projectId || item.repository !== row.repository || item.number !== row.number) || (value.host && value.host !== row.host)) throw new Error("The environment returned a different pull request.");
+      if (["projectId","repository","number","host"].some(field => value[field] !== undefined && value[field] !== row[field as keyof typeof row])) throw new Error("The environment returned a different pull request.");
       return {
         items,
         ready: true,
         error: "",
-        body: string(value.body) || string(value.description),
+        description: markdownBlocks(string(value.body) || string(value.description), `${row.routeKey}:${row.number}`),
+        discussionAccess, ...discussionGrants(value,writable),
         author: string(authorValue.login) || string(authorValue.name) || string(value.author),
         additions: Number(value.additions ?? 0),
         deletions: Number(value.deletions ?? 0),
         changedFiles: Number(value.changedFiles ?? value.changedFileCount ?? 0),
         checksState: string(value.checksState) || string(checks.state),
+        counts:pullCounts(value), key:`${row.routeKey}:${row.number}`,
+        viewedKey: ["host", "environment"].includes(string(object(value.capabilities).viewedFiles)) ? `${row.routeKey}:${row.number}` : "",
       };
     } catch (error) {
       return { ...empty, error: error instanceof Error ? error.message : "Pull request detail could not be loaded." };
     }
   },
-  loadPullFiles: async ([matches, revision], store, _storage, native) => {
-    const empty = { files: [], truncated: false, nextCursor: "", error: "" };
+  loadViewedFiles: async ([matches, key], store, _storage, native) => {
+    const empty = { key: "", access: "", paths: [], complete: false, writable: false };
     if (matches.length !== 1) return empty;
     const row = matches[0];
+    if (key !== `${row.routeKey}:${row.number}`) return empty;
     try {
-      return await readPullRequestData(row.environmentId, store, native, (session, token) => {
+      return await readPullRequestData(row.environmentId, store, native, async (session, _token, auth) => {
+        const result = await session.pullFilesViewed(row.projectId, row.repository, row.number, row.host);
+        if (!Array.isArray(result.files)) return empty;
+        return { key, access:session.controlAccessKey(), writable:sessionScope(auth,"source-control:write"), paths: result.files.filter(file => file && file.state === "viewed" && typeof file.path === "string").map(file => file.path), complete: result.truncated === false };
+      });
+    } catch { return empty; }
+  },
+  changeViewedFile: async ([matches, key, access, path, viewed], store, _storage, native) => {
+    try {
+      const row = matches[0];
+      if (matches.length !== 1 || !row || key !== `${row.routeKey}:${row.number}` || !access || !path) throw new Error("Reopen the file to change its viewed state.");
+      await readPullRequestData(row.environmentId,store,native,async (session,_token,auth) => {
+        if (session.controlAccessKey() !== access || !sessionScope(auth,"source-control:write")) throw new Error("This connection cannot change viewed files.");
+        await session.setPullFileViewed(row.projectId,row.repository,row.number,row.host,path,viewed);
+      });
+      return {key,path,viewed,error:""};
+    } catch (error) { return {key,path,viewed,error:error instanceof Error ? error.message : "Could not update the viewed file."}; }
+  },
+  loadPullFiles: async ([matches, revision, commit], store, _storage, native) => {
+    const empty = { key:"", files: [], truncated: false, nextCursor: "", error: "" };
+    if (matches.length !== 1) return empty;
+    const row = matches[0];
+    const key = `${row.routeKey}:${row.number}:${commit}`;
+    if (commit && !/^[0-9a-f]{7,64}$/i.test(commit)) return {...empty,key,error:"This link does not identify a commit."};
+    try {
+      const result = await readPullRequestData(row.environmentId, store, native, (session, token) => {
         const pages = filePages.get(session) ?? new ChangedFilePages();
         filePages.set(session, pages);
-        return pages.read(JSON.stringify([session.controlAccessKey(),row.routeKey,row.number]), revision, cursor => readJson(`${session.environment.url}/api/pull-requests/diff`, {
+        return pages.read(JSON.stringify([session.controlAccessKey(),row.routeKey,row.number,commit]), revision, cursor => readJson(`${session.environment.url}/api/pull-requests/diff`, {
           method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-          body: JSON.stringify({ projectId: row.projectId, repository: row.repository, number: row.number, ...(row.host ? {host: row.host} : {}), ...(cursor ? {cursor} : {}) }),
+          body: JSON.stringify({ projectId: row.projectId, repository: row.repository, number: row.number, ...(row.host ? {host: row.host} : {}), ...(commit ? {commit} : {}), ...(cursor ? {cursor} : {}) }),
         }));
       });
+      return {...result,key};
     } catch (error) {
-      return { ...empty, error: error instanceof Error ? error.message : "Changed files could not be loaded." };
+      return { ...empty, key, error: error instanceof Error ? error.message : "Changed files could not be loaded." };
     }
   },
   loadPullRequestActivity: async ([matches], store, _storage, native) => {
-    const empty = { ready: true, error: "", comments: [], commits: [], commentCount: 0, commentsTruncated: false };
+    const empty = { key:"", ready:true, error:"", events:[], discussions:[], truncated:false };
     if (matches.length !== 1) return empty;
     const row = matches[0];
     try {
       const activity = await readPullRequestData(row.environmentId, store, native, session => session.pullRequestActivity(row.projectId, row.repository, row.number, row.host));
-      const comments = (Array.isArray(activity.comments) ? activity.comments : []).map(
-        (candidate: unknown) => {
-          const value = object(candidate);
-          const author = object(value.author);
-          return {
-            id: string(value.id),
-            author: string(author.login) || string(author.name) || string(value.author),
-            body: string(value.body),
-            createdAt: string(value.createdAt),
-            kind: string(value.kind),
-            path: string(value.path),
-            reviewState: string(value.reviewState),
-          };
-        },
-      );
-      const commits = (Array.isArray(activity.commits) ? activity.commits : []).map(
-        (candidate: unknown) => {
-          const value = object(candidate);
-          const author = Array.isArray(value.authors) ? object(value.authors[0]) : {};
-          return {
-            id: string(value.oid) || string(value.id),
-            subject: string(value.messageHeadline) || string(value.subject) || string(value.message),
-            author: string(author.login) || string(author.name),
-            createdAt: string(value.committedDate) || string(value.createdAt),
-          };
-        },
-      );
-      return {
-        ready: true,
-        error: "",
-        comments,
-        commits,
-        commentCount: Number(activity.commentCount ?? comments.length),
-        commentsTruncated: activity.commentsTruncated === true,
-      };
+      return {key:`${row.routeKey}:${row.number}`, ready:true, error:"", events:activityEvents(activity), discussions:discussionSeeds(activity), truncated:activity.commentsTruncated === true || activity.reviewThreadsTruncated === true};
     } catch (error) {
       return { ...empty, error: error instanceof Error ? error.message : "Pull request activity could not be loaded." };
     }
@@ -2126,7 +2161,11 @@ const sources: Sources = {
       };
     }
   },
-  loadThreadStatus: ([id, _catalog, stopping, _revision, now]) => {
+  loadThreadStatus: ([id, _catalog, stopping, _revision, now], _store, _storage, native) => {
+    if (!native?.available && current) {
+      const active = catalogThreadIdentity(id);
+      current.select(active?.environmentId === current.environment.id ? active.threadId : "");
+    }
     if (!id) return [];
     try {
       const identity = threadIdentity(id);

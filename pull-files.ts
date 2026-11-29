@@ -1,7 +1,7 @@
 import { projectTurnDiff, type ReviewRow } from "./turn-review";
 
 function describePath(path: string) {
-  const parts = path.replaceAll("\\", "/").split("/");
+  const parts = path.split("/");
   const name = parts.pop() ?? path;
   const directory = parts.join("/");
   const generated = /(?:^|\/)(?:__generated__|_?generated)(?:\/|$)|\.(?:generated|gen|min)\.|(?:\.lockb?|\.sum|lock\.json|lock\.yaml|\.map)$/i.test(path);
@@ -10,7 +10,22 @@ function describePath(path: string) {
   return {name, directory, testFile: !generated && (testDirectory || testName)};
 }
 
-export type ChangedFile = ReturnType<typeof describePath> & { path: string; additions: number; deletions: number; omitted: boolean; rows: ReviewRow[] };
+export type ChangedFile = ReturnType<typeof describePath> & { path: string; previousPath: string; copied: boolean; additions: number; deletions: number; omitted: boolean; rows: ReviewRow[] };
+
+export function filePickerRows(files: readonly Pick<ChangedFile,"path"|"name"|"directory"|"previousPath"|"copied"|"additions"|"deletions">[], folded: readonly string[]) {
+  const hidden = new Set(folded);
+  const order = [...files].sort((left,right) => left.directory.localeCompare(right.directory) || left.path.localeCompare(right.path));
+  let previous: string | undefined;
+  return order.flatMap(file => {
+    const items = [];
+    if (previous !== file.directory) {
+      previous = file.directory;
+      items.push({kind:"directory",key:`dir:${previous}`,path:previous,label:previous || "Repository root",origin:"",added:0,deleted:0});
+    }
+    if (!hidden.has(file.directory)) items.push({kind:"file",key:`file:${file.path}`,path:file.path,label:file.name,origin:file.previousPath ? `${file.copied ? "Copied" : "Renamed"} from ${file.previousPath}` : "",added:file.additions,deleted:file.deletions});
+    return items;
+  });
+}
 
 export function changedFiles(value: Record<string, unknown>) {
   if (typeof value.patch !== "string" || typeof value.truncated !== "boolean" || !(value.nextCursor === null || typeof value.nextCursor === "string")) throw new Error("The environment returned an invalid diff.");
@@ -18,7 +33,8 @@ export function changedFiles(value: Record<string, unknown>) {
   let file: ChangedFile | undefined;
   for (const row of projectTurnDiff(value.patch)) {
     if (row.kind === "file") {
-      file = { path: row.text, ...describePath(row.text), additions: 0, deletions: 0, omitted: false, rows: [] };
+      const path = row.targetPath ?? row.text;
+      file = { path, ...describePath(path), previousPath:row.previousPath ?? "", copied:row.copied === true, additions: 0, deletions: 0, omitted: false, rows: [] };
       files.push(file);
     } else if (file) {
       file.rows.push(row);
@@ -30,7 +46,7 @@ export function changedFiles(value: Record<string, unknown>) {
   if (Array.isArray(value.omittedFileStats)) for (const stat of value.omittedFileStats) {
     if (typeof stat?.path !== "string" || paths.has(stat.path) || !Number.isSafeInteger(stat.additions) || !Number.isSafeInteger(stat.deletions)) continue;
     paths.add(stat.path);
-    files.push({ path: stat.path, ...describePath(stat.path), additions: stat.additions, deletions: stat.deletions, omitted: true, rows: [] });
+    files.push({ path: stat.path, ...describePath(stat.path), previousPath:"", copied:false, additions: stat.additions, deletions: stat.deletions, omitted: true, rows: [] });
   }
   return { files, truncated: value.truncated, nextCursor: value.nextCursor || "" };
 }

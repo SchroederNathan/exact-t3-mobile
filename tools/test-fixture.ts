@@ -91,6 +91,7 @@ let nextSocket = 0;
 let secondaryAccepted = 0;
 const settingsCommands: Record<string, unknown>[] = [];
 let checkpoint: { primary: number; secondary: number } | undefined;
+let homeSocket: number | undefined;
 
 function barrier(signal: AbortSignal, inspect: () => Response | undefined) {
   const response = inspect();
@@ -216,6 +217,13 @@ function environment(id: string, label: string, secondary = false, port = 0) {
     : undefined;
   let modelFavorites: Array<{ provider: string; model: string }> = [];
   const pullReads: string[] = [];
+  let viewedPanel = true;
+  let viewedWritable = true;
+  let viewedWrites = 0;
+  let discussionResolved = true;
+  let discussionWrites = 0;
+  let discussionViewer = true;
+  const postedReplies: {id:string;body:string;createdAt:string;author:{login:string}}[] = [];
   const pullFilters: string[] = [];
   let lastPullProject = "";
   const optionReads: {kind:string;query?:string;projectId?:string}[] = [];
@@ -322,13 +330,28 @@ function environment(id: string, label: string, secondary = false, port = 0) {
       const activityResponse = await activities?.http(request);
       if (activityResponse) return activityResponse;
       if (request.method === "POST") {
+        if (pullsMode && path.startsWith("/fixture/discussion-viewer/")) {
+          discussionViewer = path.endsWith("/allow");
+          return json({discussionViewer});
+        }
+        if (pullsMode && path.startsWith("/assert/discussion-writes/")) return json({discussionWrites},path === `/assert/discussion-writes/${discussionWrites}` ? 200 : 409);
+        if (pullsMode && path.startsWith("/fixture/viewed-permission/")) {
+          viewedWritable = path.endsWith("/allow");
+          return json({viewedWritable});
+        }
+        if (pullsMode && path.startsWith("/assert/viewed-writes/")) return json({viewedWrites}, path === `/assert/viewed-writes/${viewedWrites}` ? 200 : 409);
         if (pullsMode && path === "/api/pull-requests/diff") {
           const ref = await request.json();
           if (request.headers.get("authorization") !== "Bearer fixture-access" || ref.projectId !== "shared" || ref.repository !== `${id}/client` || !(ref.number === 9 || (secondary && ref.host === "second.test" && ref.number === 29)) || !["first.test", "second.test"].includes(ref.host)) return json({message:"Incorrect diff reference"}, 403);
           pullReads.push("diff");
+          if (ref.commit !== undefined) {
+            if (ref.commit !== "abcd1234" || ref.host !== "second.test" || ref.number !== 9 || (ref.cursor && ref.cursor !== "commit page / 1")) return json({message:"Incorrect commit scope"},400);
+            const file = ref.cursor ? "src/final.ts" : "example";
+            return json({patch:`diff --git a/${file} b/${file}\n@@ -0,0 +1 @@\n+commit-only ${file}`,truncated:!ref.cursor,nextCursor:ref.cursor ? null : "commit page / 1"});
+          }
           if (ref.cursor && ref.cursor !== "after fixture/1") return json({message:"Invalid diff cursor"}, 400);
-          if (ref.host === "first.test") return json({patch:"diff --git a/src/panel.test.ts b/src/panel.test.ts\n@@ -0,0 +1 @@\n+ok", truncated:false, nextCursor:null});
-          return ref.cursor ? json({patch:"diff --git a/final.txt b/final.txt\n@@ -0,0 +1 @@\n+last", truncated:false, nextCursor:null}) : json({patch:`diff --git a/example b/example\n--- a/example\n+++ b/example\n@@ -1 +1 @@\n-old\n+${ref.host}\n`, truncated:true, nextCursor:"after fixture/1", omittedFileStats:[{path:"omitted",additions:4,deletions:2}]});
+          if (ref.host === "first.test") return json({patch:`diff --git a/src/panel.test.ts b/src/panel.test.ts\n@@ -0,0 +1,3 @@\n+ok\n+\t  ${"very_long_name_".repeat(12)}é  \n+`, truncated:false, nextCursor:null});
+          return ref.cursor ? json({patch:"diff --git a/docs/old.txt b/final.txt\nrename from docs/old.txt\nrename to final.txt\n--- a/docs/old.txt\n+++ b/final.txt\n@@ -1 +1 @@\n-old\n+last", truncated:false, nextCursor:null}) : json({patch:`diff --git a/example b/example\n--- a/example\n+++ b/example\n@@ -1 +1 @@\n-old\n+${ref.host}\n`, truncated:true, nextCursor:"after fixture/1", omittedFileStats:[{path:"omitted",additions:4,deletions:2}]});
         }
         if (pullsMode && path.startsWith("/assert/project/")) return json({lastPullProject}, lastPullProject === path.slice("/assert/project/".length) ? 200 : 409);
         if (pullsMode && path.startsWith("/assert/options/")) {
@@ -353,7 +376,7 @@ function environment(id: string, label: string, secondary = false, port = 0) {
       if (path === "/api/auth/session" && !controls && !attachments) {
         return json({
           authenticated: true,
-          scopes: ["orchestration:read", "orchestration:operate", "source-control:write", "filesystem:read", ...(usageMode ? ["diagnostics:read"] : [])],
+          scopes: ["orchestration:read", "orchestration:operate", ...(viewedWritable ? ["source-control:write"] : []), "filesystem:read", ...(usageMode ? ["diagnostics:read"] : [])],
         });
       }
       if (path === "/.well-known/t3/environment") {
@@ -471,6 +494,23 @@ function environment(id: string, label: string, secondary = false, port = 0) {
           else Object.assign(row, { pinnedAt: null, pinOrderKey: null });
           accepted(socket, frame.id);
           for (const peer of sockets) if (peer.data.shellRequest) chunk(peer, peer.data.shellRequest, { kind: "thread.updated", location: "active", thread: row });
+        } else if (pullsMode && ["pullRequests.replyToThread","pullRequests.setThreadResolution"].includes(frame.tag)) {
+          const target = frame.payload;
+          if (secondary || !discussionViewer || !viewedWritable || target.projectId !== "shared" || target.repository !== `${id}/client` || target.number !== 9 || target.host !== "second.test" || target.threadId !== "resolved") throw new Error("Unauthorized or misdirected discussion mutation");
+          discussionWrites++;
+          if (frame.tag === "pullRequests.replyToThread" && target.body === "fixture rejected") {
+            socket.send(JSON.stringify({_tag:"Exit",requestId:frame.id,exit:{_tag:"Failure",cause:[{_tag:"Fail",error:{message:"Fixture rejected the reply."}}]}}));
+            return;
+          }
+          if (frame.tag === "pullRequests.setThreadResolution" && typeof target.resolved === "boolean") discussionResolved = target.resolved;
+          else if (frame.tag === "pullRequests.replyToThread" && typeof target.body === "string" && target.body.trim()) postedReplies.push({id:`posted-${postedReplies.length+1}`,body:target.body,createdAt:"2026-01-05",author:{login:"otter"}});
+          else throw new Error("Invalid discussion mutation payload");
+          socket.send(JSON.stringify({_tag:"Exit",requestId:frame.id,exit:{_tag:"Success",value:null}}));
+        } else if (pullsMode && frame.tag === "pullRequests.threadComments") {
+          const ref = frame.payload;
+          if (ref.projectId !== "shared" || ref.repository !== `${id}/client` || ![9,29].includes(ref.number) || ref.host !== "second.test" || ref.threadId !== "resolved" || ref.cursor !== "older / page 1") throw new Error("Incorrect discussion target");
+          const value = {comments:[{id:"older",author:{login:"river"},body:"First reply",createdAt:"2026-01-01"},{id:"thread-post",body:"Stale duplicate",createdAt:"2026-01-04"}],nextCursor:secondary ? ref.cursor : null,hiddenCount:1};
+          socket.send(JSON.stringify({_tag:"Exit",requestId:frame.id,exit:{_tag:"Success",value}}));
         } else if (pullsMode && frame.tag === "pullRequests.filterOptions") {
           const input = frame.payload;
           if (!["authors","labels"].includes(input.kind) || (input.query && input.query.length > 100)) throw new Error("Invalid facet request");
@@ -495,8 +535,23 @@ function environment(id: string, label: string, secondary = false, port = 0) {
           const paged = frame.payload.query === "pages";
           const continued = frame.payload.cursors?.fixture === "page-2";
           if (paged && continued && listed.length) listed.push({...listed[0]!,number:19,title:"More pages"});
-          const value = method === "list" ? {entries: listed, providers: [{host:"first.test",searchesOnHost:false},{host:"second.test",searchesOnHost:true}], viewers:{"first.test":"juniper","second.test":"otter"}, errors: secondary || frame.payload.state !== "open" ? [] : [{ projectTitle: "Unavailable project", message: "Offline" }]} : method === "activity" ? {comments: [{id: `${id}-${frame.payload.host}`, body: "Fixture review", kind: "comment"}], commits: []} : {body: `${id} details`, changedFiles: 0, additions: 0, deletions: 0};
-          const detail = method === "detail" && offPage ? {...value,projectId:"shared",host:"second.test",repository,number:29,title:"Archived keyboard change",state:"merged",updatedAt:timestamp,baseBranch:"main",headBranch:"fix"} : value;
+          const value = method === "list" ? {entries: listed, providers: [{host:"first.test",searchesOnHost:false},{host:"second.test",searchesOnHost:true}], viewers:{"first.test":"juniper","second.test":"otter"}, errors: secondary || frame.payload.state !== "open" ? [] : [{ projectTitle: "Unavailable project", message: "Offline" }]} : method === "activity" ? {comments: [{id: `${id}-${frame.payload.host}`, body:"Fixture review",author:{login:"juniper"},kind:"comment",createdAt:"2026-01-02"},{id:"automated",body:"Builder noise",author:{login:"build",isBot:true},createdAt:"2026-01-03"},{id:"thread-post",body:"Nested copy"}], commits:[{oid:"abcd1234",messageHeadline:"Change spacing",authors:[{login:"juniper"}],committedDate:"2026-01-01"}],reviewThreads:[{id:"resolved",path:"example",line:8,isResolved:true,commentCount:3,nextCommentsCursor:"older / page 1",comments:[{id:"thread-post",author:{login:"reviewer"},body:"Fixed",createdAt:"2026-01-04"}]}],commentsTruncated:true} : {body: `${id} details`, changedFiles: 0, additions: 0, deletions: 0};
+          if (method === "setFilesViewed") {
+            const change = frame.payload.files?.[0];
+            if (!viewedWritable || frame.payload.host !== "first.test" || frame.payload.files?.length !== 1 || change?.path !== "src/panel.test.ts" || typeof change.viewed !== "boolean") throw new Error("Invalid viewed write");
+            viewedPanel = change.viewed;
+            viewedWrites++;
+          }
+          const detail = method === "setFilesViewed" ? null : method === "filesViewed" ? {files:[{path:"src/panel.test.ts",state:viewedPanel ? "viewed" : "unviewed"},{path:"example",state:"dismissed"}],truncated:false} : method === "detail" && frame.payload.host === "first.test" ? {...entries[0],...value,state:"open",changedFiles:1,additions:1234,deletions:0,title:"Updated title from the environment after the list was loaded",headBranch:"feature/keyboard-focus-and-accessibility-when-a-review-branch-has-a-long-name",capabilities:{viewedFiles:"host"}} : method === "detail" && offPage ? {...value,projectId:"shared",host:"second.test",repository,number:29,title:"Archived keyboard change",state:"merged",updatedAt:timestamp,baseBranch:"main",headBranch:"fix"} : value;
+          if (method === "detail" && detail && "body" in detail) {
+            Object.assign(detail,{url:frame.payload.host === "first.test" ? `https://review.example.invalid/${repository}/pull/9?tab=details#overview` : ""});
+            if (offPage) detail.body = "  \n";
+            else if (frame.payload.host === "first.test") detail.body = ["## Keyboard changes", ...Array.from({length:15}, (_, index) => `- Verify **alignment** for row ${index + 1}`), "", "Final paragraph with `shortcuts` and [documentation](https://example.invalid/guide)."].join("\n");
+          }
+          if (!secondary && frame.payload.host === "second.test" && frame.payload.number === 9) {
+            if (method === "detail" && detail) Object.assign(detail,entries[1],{state:"open",additions:0,capabilities:{review:{reply:true,resolve:true}},viewerPermissions:{comment:discussionViewer,resolve:discussionViewer}});
+            if (method === "activity" && value.reviewThreads) Object.assign(value.reviewThreads[0]!,{isResolved:discussionResolved,commentCount:3+postedReplies.length,comments:[...value.reviewThreads[0]!.comments,...postedReplies]});
+          }
           const answerPull = () => socket.send(JSON.stringify({ _tag: "Exit", requestId: frame.id, exit: { _tag: "Success", value: method === "list" && paged ? {...value, nextCursors:continued ? {} : {fixture:"page-2"}} : detail } }));
           if (method === "list" && paged && continued) setTimeout(answerPull, 400);
           else answerPull();
@@ -624,6 +679,16 @@ const topology = () => ({
 const refused = (error: string) => json({ error, ...topology() }, 409);
 
 function assertions(path: string, signal: AbortSignal): Promise<Response> | Response | undefined {
+  if (path === "/capture/home-socket") {
+    const socket = readySocket(primary.sockets);
+    homeSocket = socket?.data.serial;
+    return socket ? json({ serial: homeSocket }) : refused("Expected one subscribed home socket");
+  }
+  if (path === "/assert/home-socket") {
+    return homeSocket !== undefined && readySocket(primary.sockets)?.data.serial === homeSocket
+      ? json({ serial: homeSocket })
+      : refused("Thread navigation replaced the home connection");
+  }
   if (path === "/checkpoint")
     return barrier(signal, () => {
       if (primary.sockets.size > 1 || secondary.sockets.size > 1)
