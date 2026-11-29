@@ -348,7 +348,31 @@ shape GitActionReply
   action: string
   result: GitActionResult
 
+shape PullLabel
+  name: string
+  color: string
+
+fn pullFilterLabel(value: string, involvement: bool): string = involvement ? (value == "reviewing" ? "Your review" : value == "authored" ? "By you" : "All PRs") : (value == "open" ? "Open" : value == "merged" ? "Merged" : value == "closed" ? "Closed" : "All states")
+
+shape PullRow
+  status: string
+  conflict: bool
+  checks: string
+  review: string
+  stackText: string
+  labels: PullLabel[]
+  extraLabels: number
+  initial: string
+  updatedMs: number
+  addedText: string
+  deletedText: string
+  accessible: string
+
 shape PullRequest
+  row: PullRow
+  routeKey: string
+  environmentId: string
+  host: string
   number: number
   title: string
   url: string
@@ -499,14 +523,6 @@ shape RowSnoozeMenu
 shape CustomSnoozeStart
   field: string
   amounts: string[]
-
-shape PairingScanResult
-  address: string
-  code: string
-  error: string
-
-shape ScannerPage
-  visibilityState: string
 
 shape TerminalLaunchReply
   ok: bool
@@ -692,9 +708,17 @@ component T3Code
   resource gitStatus = loadGitStatus(activeThreadId != "" ? activeThreadId : activeDraftKey, gitStatusRevision, newTask.environmentId, newTask.cwd) as shape GitStatus else empty()
   resource gitRefs = loadGitRefs(activeThreadId) as shape GitRefs else empty()
   resource gitOperation = loadGitOperation(activeThreadId) as shape GitOperation else empty()
-  resource pullRequests = loadPullRequests() as shape PullRequests else empty()
-  resource pullRequestDetail = loadPullRequestDetail(current.name == "pullRequest" ? current.params.project : "", current.name == "pullRequest" ? current.params.number : "") as shape PullRequestDetail else empty()
-  resource pullRequestActivity = loadPullRequestActivity(current.name == "pullRequest" ? current.params.project : "", current.name == "pullRequest" ? current.params.number : "") as shape PullRequestActivity else empty()
+  state pullState = "open"
+  state pullInvolvement = "all"
+  state pullSearchDraft = ""
+  state pullQuery = ""
+  derive pullSearchText = pullSearchDraft.trim()
+  task debouncePullSearch when current.name == "pullRequests" and pullSearchText != pullQuery key=pullSearchText
+    after(180, applyPullSearch)
+  resource pullRequests = loadPullRequests(current.name == "pullRequests" or current.name == "pullRequest" ? catalog.environments.filter(env => env.enabled and env.status == "Connected").map(env => env.id) : [], pullState, pullInvolvement, pullQuery) as shape PullRequests else empty()
+  derive matchingPulls = pullRequests.items.filter(item => current.name == "pullRequest" and (item.routeKey == current.params.project or item.projectId == current.params.project) and `${item.number}` == current.params.number)
+  resource pullRequestDetail = loadPullRequestDetail(matchingPulls) as shape PullRequestDetail else empty()
+  resource pullRequestActivity = loadPullRequestActivity(matchingPulls) as shape PullRequestActivity else empty()
   resource terminalAccess = loadTerminalAccess(activeThreadId) as shape TerminalAccess else empty()
   resource terminalMenu = loadTerminalMenu(activeThreadId, threadRoute.name == "terminal" ? threadRoute.params.terminalId : "", terminalAccess.canRead, terminalAccess.canOperate, terminalClock) as shape TerminalMenu else empty()
   resource terminal = loadTerminal(activeThreadId, threadRoute.name == "terminal" ? threadRoute.params.terminalId : "", terminalAccess.canRead, terminalAccess.canOperate, terminalClock) as shape TerminalView else empty()
@@ -994,7 +1018,7 @@ component T3Code
   derive pairError = match paired { case some(reply) => reply.error, case none => "" }
   derive sendError = failed(sent) ? "The message could not be sent. Try again." : match sent { case some(reply) => reply.error, case none => "" }
   derive current = top(nav)
-  derive selectedPullRequest = match first(pullRequests.items.filter(item => item.projectId == current.params.project and `${item.number}` == current.params.number)) { case some(item) => some(item), case none => none }
+  derive selectedPullRequest = first(matchingPulls.filter(item => matchingPulls.length == 1))
   derive duoFolded = device.kind == "duo-folded"
   derive duoDevice = duoFolded or device.kind == "duo-unfolded"
   derive split = device.split
@@ -1024,9 +1048,10 @@ component T3Code
   derive searchHits = messageResults.filter(reply => reply.query == searchText).map(reply => reply.hits).flat()
   derive visibleThreads = filteredThreads(catalog.threads, selectedEnvironment, searchText.toLowerCase(), searchHits).filter(thread => selectedProject == "" or thread.projectId == selectedProject)
   derive agesVisible = (current.name == "threads" or (split and visibleTab == "threads" and not sidebarHidden)) and visibleThreads.filter(thread => thread.wakeAt > time.epochAtZero or (thread.settled ? showSettled or searchText != "" or (split and thread.id == activeThreadId) : thread.status == "" and (thread.pinRank >= 0 or not thread.working or showWorking or searchText != "" or (split and thread.id == activeThreadId)))).length > 0
-  task startThreadListClock when agesVisible key=agesVisible
+  derive listClockVisible = agesVisible or (current.name == "pullRequests" and pullRequests.items.length > 0)
+  task startThreadListClock when listClockVisible key=listClockVisible
     change(sampleThreadListClock)
-  task tickThreadListClock when agesVisible
+  task tickThreadListClock when listClockVisible
     every(60000, sampleThreadListClock)
   derive nearWake = visibleThreads.filter(thread => thread.wakeAt > time.epochAtZero + threadListClock and thread.wakeAt <= time.epochAtZero + threadListClock + 60000).length > 0
   task tickImminentWake when agesVisible and nearWake
@@ -1378,12 +1403,11 @@ component T3Code
         nav = nav
 
   action selectTab(name: string)
-    if name != visibleTab
-      if name == "usage"
-        usageWindowTime = performanceNow()
-      cancelForkNavigation()
-      clearForceStopDialogs()
-      nav = select(nav, split and name == "threads" ? "threadDetail" : split and name == "settings" ? "settingsDetail" : name)
+    if name == "usage"
+      usageWindowTime = performanceNow()
+    cancelForkNavigation()
+    clearForceStopDialogs()
+    nav = select(nav, split and name == "threads" ? "threadDetail" : split and name == "settings" ? "settingsDetail" : name)
 
   action search(value: string)
     query = value
@@ -1565,6 +1589,20 @@ component T3Code
     let base = split and nav.tab == "threads" ? threadNav : split and nav.tab == "settings" ? settingsNav : nav
     let followed = go(base, url)
     nav = followed.next == base.next ? followed : open(base, url)
+
+  action editPullSearch(value: string)
+    pullSearchDraft = value
+
+  action applyPullSearch
+    pullQuery = pullSearchText
+
+  action filterPullState(value: string)
+    if value == "open" or value == "closed" or value == "merged" or value == "all"
+      pullState = value
+
+  action filterPullInvolvement(value: string)
+    if value == "all" or value == "reviewing" or value == "authored"
+      pullInvolvement = value
 
   action openPullRequest(projectId: string, number: number)
     nav = push(nav, path("pullRequest", projectId, `${number}`))
@@ -1949,22 +1987,23 @@ component T3Code
                       image "symbol:sf/checkmark"
                   scroll id="add-environment" flex=1 min-height=0 padding="4px 16px 36px"
                     column gap=22.75
-                      column height=250 position="relative" overflow="hidden" border-radius=26 background-image="radial-gradient(ellipse closest-side, #f4f4f5, #d9d9dc)" align-items="center" padding-top=36 box-sizing="border-box" gap=12.25
-                        if scanVisible and cameraOwner == `${e.id}` and scanTrack != ""
-                          exact-camera srcObject=scanTrack object-fit="cover" position="absolute" inset=0 width="100%" height="100%" aria-label="QR camera viewfinder" testId="pair-viewfinder"
-                        column width=150 height=150 box-sizing="border-box" border-radius=28 border=(scanTrack != "" ? "3px solid white" : "3px solid #4d4d4d") align-items="center" justify-content="center" gap=7
-                          if scanTrack == ""
-                            image "symbol:sf/qrcode.viewfinder" width=44 height=44 font-size=44 font-weight=300 color="#666666"
-                            text (pairingCamera.state == "denied" ? "Open Settings" : pending(cameraOpened) ? "Opening camera…" : "Tap to scan") font-size=14 font-weight=500 color="#4d4d4d"
-                        text (pairingCamera.state == "denied" ? "Camera access is off. Enable it in Settings or enter the details below." : "Scan the code from t3 pair or desktop Connections settings") font-size=14 color=(scanTrack != "" ? "white" : "#4d4d4d") background-color=(scanTrack != "" ? "rgba(0,0,0,0.65)" : "transparent") text-align="center"
-                        if scanTrack == "" and pairingCamera.state == "denied"
-                          button press=openCameraSettings appearance="none" position="absolute" inset=0 width="100%" height="100%" background-color="transparent" aria-label="Open Settings" testId="pair-camera-settings"
-                            text ""
-                        else if scanTrack == ""
-                          button press=openCamera appearance="none" position="absolute" inset=0 width="100%" height="100%" background-color="transparent" disabled=pending(cameraOpened) aria-label="Scan QR code" testId="pair-scan"
-                            text ""
-                      if scanMessage != "" and pairingCamera.state != "denied" and (cameraOwner == `${e.id}` or parkedScan == `${e.id}`)
-                        text scanMessage role="alert" color="-exact-system-red" padding="0 14px" testId="pair-scan-message"
+                      column height=250 border-radius=26 position="relative" background-color="scan-edge" background-image="radial-gradient(ellipse closest-side, scan-center, scan-edge)" align-items="center" box-sizing="border-box" overflow="hidden"
+                        if scanTrack != "" and scanRoute == `${e.id}`
+                          exact-camera srcObject=scanTrack position="absolute" inset=0 width="100%" height="100%" aria-label="Pairing QR viewfinder" testId="pair-scan-camera"
+                          view width=150 height=150 box-sizing="border-box" margin-top=36 border-radius=28 border="3px solid scan-ink" pointer-events="none" aria-hidden=true
+                          button press=clearPairingScan testId="pair-scan-cancel" margin-top=8 buttonStyle="glass"
+                            text "Cancel scan"
+                        else
+                          button press=startPairingScan disabled=(pending(scanOpened) or pending(scanFields) or pending(scanFormats)) aria-label="Scan QR code" testId="pair-scan" appearance="none" display="flex" flex-direction="column" position="absolute" inset=0 align-items="center" padding="36px 0 0" box-sizing="border-box" gap=12.25
+                            column width=150 height=150 box-sizing="border-box" flex-shrink=0 border-radius=28 border="3px solid scan-ink" align-items="center" justify-content="center" gap=7
+                              if device.kind == "web"
+                                svg width=44 height=44 viewBox="0 0 32 32" fill="none" stroke="scan-icon" stroke-width=1.6 stroke-linejoin="round" stroke-linecap="round" aria-hidden=true
+                                  path d="M3 10V6Q3 3 6 3H10 M22 3H26Q29 3 29 6V10 M29 22V26Q29 29 26 29H22 M10 29H6Q3 29 3 26V22"
+                                  path d="M8 8H14V14H8Z M18 8H24V14H18Z M8 18H14V24H8Z M18 18H20V21H24V24H22 M18 23V24 M24 18V19"
+                              else
+                                image "symbol:sf/qrcode.viewfinder" width=44 height=44 font-size=44 font-weight=300 color="scan-icon"
+                              text (pending(scanOpened) ? "Opening camera…" : "Tap to scan") font-size=14 font-weight=500 color="scan-ink"
+                            text (scanMessage != "" ? scanMessage : "Scan the code from t3 pair or desktop Connections settings") role="status" font-size=14 color="scan-ink" text-align="center" padding="0 12px" testId="pair-scan-message"
                       column gap=7
                         text "Or enter it" font-size=14 line-height="19px" font-weight=500 color="muted" padding="0 14px"
                         column background-color="card" border-radius=26 border="1px solid transparent" overflow="hidden"
@@ -2673,35 +2712,65 @@ component T3Code
                     button press=confirmGitAction(true) disabled=gitBusy appearance="none" padding=12 testId="git-confirm-branch"
                       text (gitConfirmIncludesCommit ? "Feature branch & commit" : "Feature branch & continue")
               if e.name == "pullRequests"
-                column navigationKey=`${e.id}` navigationScroll="pulls" data-workspace-header="brand" data-brand-stage="DEV" position="absolute" inset=0 display="flex" flex-direction="column"
+                column navigationKey=`${e.id}` navigationScroll=(pullRequests.items.length == 0 ? "pulls" : "pulls-list") data-workspace-header="brand" data-search-placement=(split ? "integrated" : "button") data-brand-stage="DEV" position="absolute" inset=0 display="flex" flex-direction="column"
                   header
                     text "Pull Requests" role="heading" aria-level=2
-                  list id="pulls" appearance="auto" listStyle="inset-grouped" flex=1 min-height=0
-                    if pending(pullRequests)
-                      section
-                        row
-                          progress width=18 height=18
-                          text "Loading pull requests…" font="-exact-body" testId="pulls-loading"
-                    else if pullRequests.error != ""
-                      section
-                        row
-                          text pullRequests.error color="danger" testId="pulls-error"
-                    else if pullRequests.items.length == 0
-                      section
-                        row
-                          text "No pull requests yet" font="-exact-body" testId="pulls-empty"
-                        footer
-                          text "Pull requests linked to your threads will appear here." font="-exact-footnote" color="-exact-secondary-label"
-                    else
-                      section
-                        for pull in pullRequests.items key=`${pull.projectId}:${pull.number}`
-                          row press=openPullRequest(pull.projectId, pull.number) role="button" aria-label=`Open pull request #${pull.number}, ${pull.title}` testId=`pull-${pull.projectId}-${pull.number}`
-                            column flex=1 min-width=0 gap=3
-                              text `#${pull.number} ${pull.title}` font="-exact-body" line-clamp=2
-                              text `${pull.repository} · ${pull.headBranch} → ${pull.baseBranch}` font="-exact-footnote" color="-exact-secondary-label" line-clamp=1
-                              text (pull.author != "" ? `by ${pull.author}` : "") font="-exact-footnote" color="-exact-secondary-label" line-clamp=1
-                            text pull.state font="-exact-footnote" color=(pull.state == "open" ? "status-working" : "muted")
-                            text "View" color="foreground" testId=`pull-open-${pull.projectId}-${pull.number}`
+                    input type="search" value=pullSearchDraft input=editPullSearch placeholder="Search pull requests" aria-label="Search pull requests" testId="pulls-search"
+                  scroll overflow-x="auto" overflow-y="hidden" flex-shrink=0 background-color="screen" testId="pulls-filters"
+                    row gap=8 align-items="center" padding="2px 16px 10px"
+                      PullFilterChip(field="state", selected=pullState, options=["open", "closed", "merged", "all"], label="Filter by state", native=(device.kind != "web" and device.kind != ""), choose=filterPullState)
+                      PullFilterChip(field="involvement", selected=pullInvolvement, options=["all", "reviewing", "authored"], label="Filter by involvement", native=(device.kind != "web" and device.kind != ""), choose=filterPullInvolvement)
+                  if pullRequests.items.length == 0
+                    scroll id="pulls" flex=1 min-height=0 background-color="screen"
+                      if pending(pullRequests) or not environmentState.loaded or pending(catalog)
+                        column align-items="center" padding="48px 0"
+                          progress width=18 height=18 aria-label="Loading pull requests" testId="pulls-loading"
+                      else
+                        column align-items="center" padding="80px 64px" gap=8
+                          text (pullRequests.error != "" ? "Couldn't load pull requests" : catalog.environments.length == 0 ? "Connect an environment" : catalog.environments.filter(env => env.enabled and env.status == "Connected").length == 0 ? "Environment offline" : pullQuery != "" ? "No results" : "No matching pull requests") role="heading" aria-level=3 font-size=20 font-weight=700 text-align="center" testId="pulls-empty"
+                          text (pullRequests.error != "" ? pullRequests.error : catalog.environments.length == 0 ? "Add an environment in Settings to browse its pull requests." : catalog.environments.filter(env => env.enabled and env.status == "Connected").length == 0 ? "Reconnect to load pull requests that aren't saved on this device." : "Pull requests from the selected environments' projects appear here.") font-size=16 line-height=24 text-align="center" color="muted" testId="pulls-empty-detail"
+                  else
+                    list id="pulls-list" appearance="none" flex=1 min-height=0 background-color="screen"
+                      if pullRequests.error != ""
+                        text pullRequests.error padding="10.5px 14px" font-size=13 line-height="17px" color="muted" testId="pulls-error"
+                      for pull in pullRequests.items key=`${pull.routeKey}:${pull.number}`
+                        button press=openPullRequest(pull.routeKey, pull.number) appearance="none" aria-label=pull.row.accessible testId=`pull-${pull.environmentId}-${pull.host}-${pull.repository}-${pull.projectId}-${pull.number}` width="100%" box-sizing="border-box" display="flex" flex-direction="row" align-items="flex-start" text-align="left" gap=10.5 padding="0 14px" border="none" background-color="transparent" color="foreground"
+                          column position="relative" flex-shrink=0 margin-top=8.75 width=20 height=20 aria-hidden=true
+                            if pull.row.status == "Open" or pull.row.status == "Draft"
+                              image "assets/pull-request.png" width=20 height=20 -exact-tint-color=(pull.row.status == "Open" ? "status-done" : "icon-muted")
+                            else
+                              image (pull.row.status == "Merged" ? "symbol:sf/arrow.triangle.merge" : "symbol:sf/xmark.circle") width=20 height=20 color=(pull.row.status == "Merged" ? "status-input" : "danger")
+                            if pull.row.conflict
+                              image "symbol:sf/exclamationmark.triangle.fill" width=10 height=10 position="absolute" bottom=-2 right=-3 color="status-warning" background-color="screen" border-radius=3
+                          column min-width=0 flex=1 padding="8.75px 0" gap=3.5 border-bottom="1px solid border-subtle"
+                            row align-items="center" gap=5.25 min-width=0
+                              column width=16 height=16 flex-shrink=0 border-radius=8 background-color="card" align-items="center" justify-content="center"
+                                text pull.row.initial font-size=7.2 line-height="10px" font-weight=500 color="muted"
+                              text `${pull.repository} #${pull.number}` flex=1 min-width=0 font-size=13 line-height="17px" color="muted" line-clamp=1
+                              if pull.row.stackText != ""
+                                image "symbol:sf/square.3.layers.3d" width=12 height=12 color="muted"
+                                text pull.row.stackText font-size=12 line-height="16px" color="muted" font-variant-numeric="tabular-nums"
+                              text compactAge(pull.row.updatedMs, time.epochAtZero + threadListClock) font-size=12 line-height="16px" color="muted" font-variant-numeric="tabular-nums" flex-shrink=0
+                            text pull.title font-size=16 line-height="17.5px" font-weight=500 line-clamp=2
+                            row align-items="center" gap=5.25 min-width=0
+                              row flex=1 min-width=0 align-items="center" gap=3.5
+                                for label in pull.row.labels key=label.name
+                                  row min-width=0 max-width=160 flex-shrink=1 align-items="center" gap=3.5 border-radius=5 padding="1.75px 5.25px" background-color=(label.color == "" ? "subtle" : `${label.color}20`)
+                                    if label.color != ""
+                                      column width=5 height=5 border-radius=3 background-color=label.color flex-shrink=0
+                                    text label.name min-width=0 line-clamp=1 font-size=12 line-height="16px" font-weight=500 color="muted"
+                                if pull.row.extraLabels > 0
+                                  text `+${pull.row.extraLabels}` font-size=12 line-height="16px" color="muted" flex-shrink=0
+                              if pull.row.checks != ""
+                                image (pull.row.checks == "passing" ? "symbol:sf/checkmark.circle" : pull.row.checks == "failing" ? "symbol:sf/xmark.circle.fill" : "symbol:sf/clock") color=(pull.row.checks == "passing" ? "status-done" : pull.row.checks == "failing" ? "danger" : "status-warning") width=13 height=13 flex-shrink=0
+                              if pull.row.review != ""
+                                image (pull.row.review == "Reviews approved" ? "symbol:sf/person.fill.checkmark" : pull.row.review == "Changes requested" ? "symbol:sf/person.fill.xmark" : "symbol:sf/person.badge.clock") color=(pull.row.review == "Reviews approved" ? "status-done" : pull.row.review == "Changes requested" ? "danger" : pull.row.review == "Your review requested" ? "status-warning" : "muted") width=13 height=13 flex-shrink=0
+                              if pull.row.addedText != "" or pull.row.deletedText != ""
+                                row align-items="center" gap=7 flex-shrink=0
+                                  if pull.row.addedText != ""
+                                    text pull.row.addedText font-size=12 line-height="16px" font-weight=500 font-variant-numeric="tabular-nums" color="status-done"
+                                  if pull.row.deletedText != ""
+                                    text pull.row.deletedText font-size=12 line-height="16px" font-weight=500 font-variant-numeric="tabular-nums" color="danger"
               if e.name == "pullRequest"
                 column navigationKey=`${e.id}` navigationScroll="pull-request-detail" position="absolute" inset=0 display="flex" flex-direction="column" background-color="screen"
                   header
@@ -2713,7 +2782,9 @@ component T3Code
                       row align-items="center" gap=8
                         progress width=16 height=16
                         text "Loading pull requests…" color="muted" testId="pull-request-list-loading"
-                    else if pullRequests.error != ""
+                    else if matchingPulls.length > 1
+                      text "This link matches more than one pull request. Choose one from Pull Requests." color="muted" testId="pull-request-ambiguous"
+                    else if pullRequests.error != "" and matchingPulls.length == 0
                       text pullRequests.error color="danger" testId="pull-request-list-error"
                     else
                       match selectedPullRequest
@@ -2730,7 +2801,7 @@ component T3Code
                               text pullRequestDetail.error color="danger" testId="pull-request-detail-error"
                             else
                               text (pullRequestDetail.author != "" ? `Opened by ${pullRequestDetail.author}` : (pull.author != "" ? `Opened by ${pull.author}` : "")) color="muted"
-                              text `${pullRequestDetail.changedFiles > 0 ? pullRequestDetail.changedFiles : pull.changedFiles} changed file${(pullRequestDetail.changedFiles > 0 ? pullRequestDetail.changedFiles : pull.changedFiles) == 1 ? "" : "s"} · +${pullRequestDetail.additions > 0 ? pullRequestDetail.additions : pull.additions} −${pullRequestDetail.deletions > 0 ? pullRequestDetail.deletions : pull.deletions}` color="muted"
+                              text `${pullRequestDetail.changedFiles} changed file${pullRequestDetail.changedFiles == 1 ? "" : "s"} · +${pullRequestDetail.additions} −${pullRequestDetail.deletions}` color="muted" testId="pull-request-change-counts"
                               text (pullRequestDetail.checksState != "" ? `Checks: ${pullRequestDetail.checksState}` : "") color="muted"
                               if pullRequestDetail.body != ""
                                 text pullRequestDetail.body line-clamp=12 padding-top=6
@@ -2881,6 +2952,8 @@ component T3Code
           for environment in catalog.environments key=environment.id
             button press=filterEnvironment(environment.id) role="menuitemradio" aria-checked=(selectedEnvironment == environment.id) popovertarget="environment-filter-menu" popovertargetaction="hide" testId=`filter-${environment.id}`
               text environment.label
+        PullFilterMenu(field="state", selected=pullState, options=["open", "closed", "merged", "all"], label="Filter by state", choose=filterPullState)
+        PullFilterMenu(field="involvement", selected=pullInvolvement, options=["all", "reviewing", "authored"], label="Filter by involvement", choose=filterPullInvolvement)
         column id="project-filter-menu" popover="auto" role="menu" aria-label="Filter threads by project"
           button press=filterProject("") role="menuitemradio" aria-checked=(selectedProject == "") popovertarget="project-filter-menu" popovertargetaction="hide" testId="project-all"
             text "All projects"
@@ -3262,6 +3335,37 @@ component ThreadList
                   text thread.title aria-label=(thread.regeneratingTitle ? `${thread.title}, regenerating title` : thread.title) opacity=(thread.regeneratingTitle ? 0.55 : 1) font-size=16 line-height="23px" font-weight=400 line-clamp=1 color=(sidebar and selectedId == thread.id ? "foreground" : sidebar ? "sidebar-muted" : "muted")
                   SearchExcerpt(hits=searchHits, id=thread.id)
                 text (shelf == "snoozed" ? wakeLabel(thread.wakeAt - now) : compactAge(thread.activityAt, now)) testId=`${shelf == "snoozed" ? "wake" : "age"}-${thread.id}` font-family="Menlo" font-size="0.875rem" line-height="1.1875rem" color=(sidebar ? "sidebar-muted" : "muted") font-variant-numeric="tabular-nums"
+
+component PullFilterChip
+  props
+    field: string
+    selected: string
+    options: string[]
+    label: string
+    native: bool
+    choose: action
+  derive involvement = field == "involvement"
+  derive active = selected != (involvement ? "all" : "open")
+  view
+    if native
+      workspace-filter-menu chip-label=pullFilterLabel(selected, involvement) options-query=options.map(option => `${option}=${encodeURIComponent(pullFilterLabel(option, involvement))}`).join("&") selected-id=selected active=(active ? "true" : "false") accessibility-label=label test-id=`pull-filter-${field}` testId=`pull-filter-${field}` message=choose flex-shrink=0
+    else
+      button popovertarget=`pull-filter-menu-${field}` aria-haspopup="menu" aria-label=label appearance="none" display="flex" align-items="center" gap=5.25 border-radius=16 padding="5.25px 10.5px" min-height=28 box-sizing="border-box" white-space="nowrap" backgroundMaterial="glass" color=(active ? "white" : "muted") background-color=(active ? "AccentColor" : "transparent") font-size=14 line-height="19px" font-weight=500 testId=`pull-filter-${field}`
+        text pullFilterLabel(selected, involvement)
+        image "symbol:sf/chevron.down" width=11 height=11
+
+component PullFilterMenu
+  props
+    field: string
+    selected: string
+    options: string[]
+    label: string
+    choose: action
+  view
+    column id=`pull-filter-menu-${field}` popover="auto" role="menu" aria-label=label
+      for option in options key=option
+        button press=choose(option) role="menuitemradio" aria-checked=(option == selected) popovertarget=`pull-filter-menu-${field}` popovertargetaction="hide" testId=`pull-${field}-${option}`
+          text pullFilterLabel(option, field == "involvement")
 
 component SearchExcerpt
   props
