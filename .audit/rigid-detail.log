@@ -1,0 +1,64 @@
+Command line invocation:
+    /Applications/Xcode.app/Contents/Developer/usr/bin/xcodebuild test-without-building -xctestrun /tmp/exact-tab-qa.UYOo80/dd/Build/Products/TabQA_iphonesimulator27.2-arm64-x86_64.xctestrun -destination id=EC360ACD-BF32-46A1-96D5-F07C649D53E5 -parallel-testing-enabled NO "-only-testing:TabQA/NativeTabTests/testRestoredSettingsFormSurvivesRepeat" -resultBundlePath /tmp/exact-tab-qa.UYOo80/rigid-detail.xcresult
+
+Writing result bundle at path:
+	/tmp/exact-tab-qa.UYOo80/rigid-detail.xcresult
+
+2026-11-28 17:48:54.441562-0500 TabQA-Runner[28217:14550035] [Default] Running tests...
+    t =      nans Interface orientation changed to Portrait
+Test Suite 'Selected tests' started at 2026-11-28 17:48:54.631.
+Test Suite 'TabQA.xctest' started at 2026-11-28 17:48:54.631.
+Test Suite 'NativeTabTests' started at 2026-11-28 17:48:54.631.
+Test Case '-[TabQA.NativeTabTests testRestoredSettingsFormSurvivesRepeat]' started.
+    t =     0.01s Start Test at 2026-11-28 17:48:54.641
+    t =     0.03s Set Up
+    t =     0.03s Open com.exact.t3code.ios
+    t =     0.09s     Launch com.exact.t3code.ios
+    t =     0.09s         Terminate com.exact.t3code.ios:28018
+objc[28217]: Class UIAccessibilityLoaderWebShared is implemented in both /private/var/run/com.apple.security.cryptexd/mnt/com.apple.iPhoneOS.SimulatorRuntime-v24.2.8117.0.fYNLU9/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebCore.axbundle/WebCore (0x106558310) and /private/var/run/com.apple.security.cryptexd/mnt/com.apple.iPhoneOS.SimulatorRuntime-v24.2.8117.0.fYNLU9/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebKit.axbundle/WebKit (0x10658c398). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
+    t =     1.17s         Setting up automation session
+    t =     2.58s         Wait for com.exact.t3code.ios to idle
+    t =     4.28s Tap "workspace-tab-settings" Button
+    t =     4.28s     Wait for com.exact.t3code.ios to idle
+    t =     4.30s     Find the "workspace-tab-settings" Button
+    t =     4.34s     Check for interrupting elements affecting "workspace-tab-settings" Button
+    t =     4.35s     Synthesize event
+    t =     4.67s     Wait for com.exact.t3code.ios to idle
+    t =     6.21s Waiting 2.0s for "environment-add-environments" Button to exist
+    t =     7.27s     Checking `Expect predicate `existsNoRetry == 1` for object "environment-add-environments" Button`
+    t =     7.27s         Checking existence of `"environment-add-environments" Button`
+    t =     7.29s         Capturing element debug description
+    t =     8.22s     Checking `Expect predicate `existsNoRetry == 1` for object "environment-add-environments" Button`
+    t =     8.22s         Checking existence of `"environment-add-environments" Button`
+    t =     8.26s         Capturing element debug description
+    t =     8.26s     Checking existence of `"environment-add-environments" Button`
+    t =     8.27s Collecting debug information to assist test failure triage
+    t =     8.27s     Requesting snapshot of accessibility hierarchy for app with pid 28229
+    t =     8.32s Tap "environments-button" Button
+    t =     8.32s     Wait for com.exact.t3code.ios to idle
+    t =     8.37s     Find the "environments-button" Button
+    t =     9.39s         Find the "environments-button" Button (retry 1)
+    t =    10.41s         Find the "environments-button" Button (retry 2)
+    t =    10.45s Requesting snapshot of accessibility hierarchy for app with pid 28229
+/Volumes/ExternalSSD/T3Worktrees/exact-t3-mobile/a7229a65-665a34579d76838c/.audit/NativeTabTests.swift:11: error: -[TabQA.NativeTabTests testRestoredSettingsFormSurvivesRepeat] : Failed to tap "environments-button" Button: No matches found for first query match sequence: `Descendants matching type Button` -> `Elements matching predicate '"environments-button" IN identifiers'`, given input App element pid: 28229
+    t =    10.69s Tear Down
+Test Case '-[TabQA.NativeTabTests testRestoredSettingsFormSurvivesRepeat]' failed (10.891 seconds).
+Test Suite 'NativeTabTests' failed at 2026-11-28 17:49:05.533.
+	 Executed 1 test, with 1 failure (0 unexpected) in 10.891 (10.901) seconds
+Test Suite 'TabQA.xctest' failed at 2026-11-28 17:49:05.533.
+	 Executed 1 test, with 1 failure (0 unexpected) in 10.891 (10.902) seconds
+Test Suite 'Selected tests' failed at 2026-11-28 17:49:05.534.
+	 Executed 1 test, with 1 failure (0 unexpected) in 10.891 (10.903) seconds
+2026-11-28 17:49:21.043 xcodebuild[28214:14549753] [MT] IDETestOperationsObserverDebug: 29.270 elapsed -- Testing started completed.
+2026-11-28 17:49:21.043 xcodebuild[28214:14549753] [MT] IDETestOperationsObserverDebug: 0.000 sec, +0.000 sec -- start
+2026-11-28 17:49:21.043 xcodebuild[28214:14549753] [MT] IDETestOperationsObserverDebug: 29.271 sec, +29.271 sec -- end
+
+Test session results, code coverage, and logs:
+	/tmp/exact-tab-qa.UYOo80/rigid-detail.xcresult
+
+Failing tests:
+	NativeTabTests.testRestoredSettingsFormSurvivesRepeat()
+
+** TEST EXECUTE FAILED **
+
+Testing started

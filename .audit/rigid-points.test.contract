@@ -1,0 +1,6 @@
+test "rigid phone tab strip receives real UIKit touches" on ios
+  clock data
+  clock settle
+  tap "root" at 196 830
+  clock settle
+  expect state visibleTab == "usage"

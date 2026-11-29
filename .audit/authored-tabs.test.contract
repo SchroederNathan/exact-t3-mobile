@@ -1,0 +1,12 @@
+test "last native touch wins on authored tab controls" on ios
+  clock data
+  tap "tab-usage"
+  clock settle
+  expect state visibleTab == "usage"
+  tap "tab-settings"
+  tap "tab-pullRequests"
+  tap "tab-usage"
+  tap "tab-usage"
+  clock settle
+  expect state visibleTab == "usage"
+  expect state current.name == "usage"
