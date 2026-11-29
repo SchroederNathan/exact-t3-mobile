@@ -59,6 +59,7 @@ import {
   parsePairingAddress,
   object,
   pair,
+  parsePairingAddress,
   readJson,
   socketUrl,
   scopedThreadId,
