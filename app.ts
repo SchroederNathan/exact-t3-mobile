@@ -138,10 +138,13 @@ const connections = new Map<
     origin: string;
     token: string;
     generation: number;
+    attempt?: number;
     session: DirectSession;
     open: boolean;
   }
 >();
+let nativeOwner = "";
+let nativeCatalogSynced = false;
 
 async function removeOwnedAttachmentFile(storage: Storage, path: string) {
   if (!ownedAttachmentPath(path) && !ownedPreviewPath(path)) return;
@@ -258,9 +261,12 @@ async function awaitReply<T>(operation: Promise<T>, native?: NativeModule | null
   }
 }
 
-function syncNativeConnections(native: NativeModule) {
+function syncNativeConnections(native: NativeModule, reconcile = false) {
+  if (!reconcile && !nativeCatalogSynced) return;
   const result = native.call({
     op: "connections.sync",
+    reconcile,
+    ...(reconcile ? { owner: nativeOwner } : {}),
     connections: [...connections].map(([id, connection]) => ({
       id,
       generation: connection.generation,
@@ -268,6 +274,7 @@ function syncNativeConnections(native: NativeModule) {
       token: connection.token,
     })),
   });
+  if (reconcile && typeof result.owner === "string" && result.owner) nativeOwner = result.owner;
   const events = Array.isArray(result.events) ? result.events : [];
   for (const value of events) {
     const event = object(value);
@@ -275,9 +282,12 @@ function syncNativeConnections(native: NativeModule) {
     const connection = connections.get(id);
     if (!connection || event.generation !== connection.generation) continue;
     const { session, generation } = connection;
+    const eventAttempt = typeof event.attempt === "number" ? event.attempt : undefined;
     try {
       if (event.type === "open") {
+        connection.attempt = eventAttempt;
         connection.open = true;
+        const attempt = eventAttempt;
         session.open({
           get readyState() {
             return connection.open ? 1 : 3;
@@ -285,15 +295,38 @@ function syncNativeConnections(native: NativeModule) {
           bufferedAmount: 0,
           send(data) {
             if (typeof data !== "string") throw new Error("T3 sends JSON text frames.");
-            native.call({ op: "connections.send", id, generation, data });
+            native.call({
+              op: "connections.send",
+              id,
+              generation,
+              ...(attempt !== undefined ? { attempt } : {}),
+              data,
+            });
           },
           close() {
-            native.call({ op: "connections.close", id, generation });
+            native.call({
+              op: "connections.close",
+              id,
+              generation,
+              ...(attempt !== undefined ? { attempt } : {}),
+            });
           },
         });
       } else if (event.type === "message") {
+        if (
+          eventAttempt !== undefined &&
+          connection.attempt !== undefined &&
+          eventAttempt !== connection.attempt
+        )
+          continue;
         session.receive(string(event.data));
       } else if (event.type === "close" || event.type === "error") {
+        if (
+          eventAttempt !== undefined &&
+          connection.attempt !== undefined &&
+          eventAttempt < connection.attempt
+        )
+          continue;
         connection.open = false;
         const reason = string(event.reason) || "Disconnected";
         session.disconnected(reason, event.recoverable === true ? "Reconnecting" : reason);
@@ -303,7 +336,13 @@ function syncNativeConnections(native: NativeModule) {
       session.disconnected(
         error instanceof Error ? error.message : "The server sent an invalid response.",
       );
-      native.call({ op: "connections.close", id, generation });
+      const attempt = eventAttempt ?? connection.attempt;
+      native.call({
+        op: "connections.close",
+        id,
+        generation,
+        ...(attempt !== undefined ? { attempt } : {}),
+      });
     }
   }
 }
@@ -341,7 +380,8 @@ function nativeCatalog(
     session.environment.label = environment.label;
     session.select(activeThread?.environmentId === environment.id ? activeThread.threadId : "");
   }
-  syncNativeConnections(native);
+  nativeCatalogSynced = true;
+  syncNativeConnections(native, true);
   return {
     limitProviders: poolLimitReports([...connections.values()].flatMap(({ session }) => session.subscriptionLimits()), now),
     environments: environments.map((environment) => {
@@ -2461,6 +2501,7 @@ const sources: Sources = {
         const connection = connections.get(id);
         if (connection) {
           connection.open = false;
+          connection.attempt = undefined;
           connection.generation = ++nextGeneration;
           connection.session.disconnected("Reconnecting");
         }
