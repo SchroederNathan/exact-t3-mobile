@@ -22,6 +22,8 @@ final class WorkspaceConnections: NSObject, URLSessionWebSocketDelegate, @unchec
     var openedAt: Date?
     var retryWorkItem: DispatchWorkItem?
     var stabilityWorkItem: DispatchWorkItem?
+    var heartbeatWorkItem: DispatchWorkItem?
+    var heartbeatTimeout: DispatchWorkItem?
     var probe: UUID?
     var probeTimeout: DispatchWorkItem?
     var outgoing: [String] = []
@@ -42,6 +44,7 @@ final class WorkspaceConnections: NSObject, URLSessionWebSocketDelegate, @unchec
       retryWorkItem = nil
       stabilityWorkItem?.cancel()
       stabilityWorkItem = nil
+      cancelHeartbeat()
       ticket?.cancel()
       socket?.cancel(with: .goingAway, reason: nil)
       outgoing.removeAll()
@@ -52,6 +55,13 @@ final class WorkspaceConnections: NSObject, URLSessionWebSocketDelegate, @unchec
       probe = nil
       probeTimeout?.cancel()
       probeTimeout = nil
+    }
+
+    func cancelHeartbeat() {
+      heartbeatWorkItem?.cancel()
+      heartbeatWorkItem = nil
+      heartbeatTimeout?.cancel()
+      heartbeatTimeout = nil
     }
   }
 
@@ -222,6 +232,7 @@ final class WorkspaceConnections: NSObject, URLSessionWebSocketDelegate, @unchec
       connection.retryWorkItem?.cancel()
       connection.retryWorkItem = nil
       connection.cancelProbe()
+      connection.cancelHeartbeat()
     }
   }
 
@@ -260,6 +271,8 @@ final class WorkspaceConnections: NSObject, URLSessionWebSocketDelegate, @unchec
             connection.cancelProbe()
             if let error {
               self.finish(connection, reason: "Disconnected. Reconnect to continue.", recoverable: self.transient(error, socket: socket))
+            } else {
+              self.scheduleHeartbeat(connection)
             }
           }
         }
@@ -303,6 +316,45 @@ final class WorkspaceConnections: NSObject, URLSessionWebSocketDelegate, @unchec
     }
   }
 
+  private func scheduleHeartbeat(_ connection: Connection) {
+    guard current(connection), connection.opened, let socket = connection.socket else { return }
+    // The RPC server answers protocol Ping frames with Pong frames. WebSocket
+    // control pings alone do not update the RPC client's liveness timer.
+    connection.heartbeatWorkItem?.cancel()
+    let heartbeat = DispatchWorkItem { [weak self, weak connection] in
+      guard let self, let connection, self.current(connection), connection.opened,
+            let socket = connection.socket else { return }
+      connection.heartbeatWorkItem = nil
+      connection.heartbeatTimeout?.cancel()
+      let timeout = DispatchWorkItem { [weak self, weak connection] in
+        guard let self, let connection, self.current(connection), connection.opened else { return }
+        connection.heartbeatTimeout = nil
+        self.finish(connection, reason: "The environment stopped responding.", recoverable: true)
+      }
+      connection.heartbeatTimeout = timeout
+      DispatchQueue.main.asyncAfter(deadline: .now() + 15, execute: timeout)
+      socket.send(.string("{\"_tag\":\"Ping\"}")) { [weak self, weak connection] error in
+        DispatchQueue.main.async {
+          guard let self, let connection, self.current(connection), connection.opened else { return }
+          if let error {
+            connection.heartbeatTimeout?.cancel()
+            connection.heartbeatTimeout = nil
+            self.finish(connection, reason: "Disconnected. Reconnect to continue.", recoverable: true)
+          }
+        }
+      }
+    }
+    connection.heartbeatWorkItem = heartbeat
+    DispatchQueue.main.asyncAfter(deadline: .now() + 5, execute: heartbeat)
+  }
+
+  private func heartbeatFrameReceived(_ connection: Connection) {
+    guard connection.heartbeatTimeout != nil else { return }
+    connection.heartbeatTimeout?.cancel()
+    connection.heartbeatTimeout = nil
+    scheduleHeartbeat(connection)
+  }
+
   private func startTicket(_ connection: Connection) {
     if session == nil {
       // Keep custom URLProtocol handlers from intercepting the ticket request or
@@ -334,7 +386,9 @@ final class WorkspaceConnections: NSObject, URLSessionWebSocketDelegate, @unchec
         url.scheme = url.scheme == "https" ? "wss" : "ws"
         url.path = "/ws"
         url.queryItems = [URLQueryItem(name: "wsTicket", value: ticket), URLQueryItem(name: "orchestrationProtocol", value: "2")]
-        let socket = self.session!.webSocketTask(with: url.url!)
+        var request = URLRequest(url: url.url!)
+        request.setValue("2", forHTTPHeaderField: "x-t3-orchestration-protocol")
+        let socket = self.session!.webSocketTask(with: request)
         socket.maximumMessageSize = self.maximumBytes
         connection.socket = socket
         socket.resume()
@@ -423,8 +477,9 @@ final class WorkspaceConnections: NSObject, URLSessionWebSocketDelegate, @unchec
           self.finish(connection, reason: "The environment response exceeded this client's buffer.")
           return
         }
+        self.heartbeatFrameReceived(connection)
         self.enqueue(connection, type: "message", data: text)
-        // The next receive begins when sync drains this message, so no protocol frames are dropped.
+        self.receive(connection)
       }
     }
   }
@@ -464,6 +519,8 @@ final class WorkspaceConnections: NSObject, URLSessionWebSocketDelegate, @unchec
     connection.stabilityWorkItem = stable
     DispatchQueue.main.asyncAfter(deadline: .now() + 30, execute: stable)
     connection.recoveryAvailable = active
+    if active { scheduleHeartbeat(connection) }
+    receive(connection)
     enqueue(connection, type: "open")
   }
 
