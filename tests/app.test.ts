@@ -1691,3 +1691,150 @@ test("cleaning a preview file also removes its empty presentation directory", as
     "app:/cache/attachment-previews/gallery",
   ]);
 });
+
+test("native sync scopes reconcile, owner, and socket attempt across recovery", async () => {
+  const store = {
+    get(key: string) {
+      return key === "t3-environment-tokens" ? JSON.stringify({ env1: "tok-1" }) : "";
+    },
+    set() {},
+  } as unknown as Store;
+  const saved = JSON.stringify([
+    { id: "env1", label: "Work Mac", url: "https://work.example", enabled: true },
+  ]);
+  const storage = {
+    fs: {
+      async readFile() {
+        return new TextEncoder().encode(saved).buffer;
+      },
+    },
+  } as unknown as Storage;
+
+  const syncCalls: { reconcile: unknown; owner: unknown; count: number }[] = [];
+  const sends: { attempt: unknown; tag: string }[] = [];
+  const closes: { attempt: unknown }[] = [];
+  let activeGeneration = 0;
+  let activeAttempt = 0;
+  const events: Record<string, unknown>[] = [];
+  const native: NativeModule = {
+    available: true,
+    watch() {},
+    later() {
+      return Promise.resolve({});
+    },
+    call(request) {
+      if (request.op === "connections.sync") {
+        const list = (request.connections as { id: string; generation: number }[]) ?? [];
+        syncCalls.push({
+          reconcile: request.reconcile,
+          owner: request.owner,
+          count: list.length,
+        });
+        if (request.reconcile === true) {
+          const entry = list.find((item) => item.id === "env1");
+          if (entry) activeGeneration = entry.generation;
+        }
+        return { owner: "owner-native-1", events: events.splice(0) };
+      }
+      if (request.op === "connections.send") {
+        const frame = JSON.parse(String(request.data)) as { _tag: string };
+        sends.push({ attempt: request.attempt, tag: frame._tag });
+        if (typeof request.attempt === "number" && request.attempt !== activeAttempt) return {};
+        return {};
+      }
+      if (request.op === "connections.close") {
+        closes.push({ attempt: request.attempt });
+        return {};
+      }
+      throw new Error(`Unexpected op ${String(request.op)}`);
+    },
+  };
+
+  const environments = [
+    {
+      id: "env1",
+      label: "Work Mac",
+      url: "https://work.example",
+      enabled: true,
+      status: "Disconnected",
+      machineSymbol: "server.rack",
+    },
+  ];
+  await sourceAnswer("loadCatalog", ["", "", environments, 0], store, storage, native);
+  expect(syncCalls.at(-1)).toMatchObject({ reconcile: true, count: 1 });
+  expect(activeGeneration).toBeGreaterThan(0);
+
+  // Non-catalog watchers drain without reconciling desired connections.
+  await sourceAnswer("loadAttachmentAccess", ["env1:t1"], store, storage, native);
+  expect(syncCalls.at(-1)).toMatchObject({ reconcile: false, owner: undefined });
+
+  // Next catalog reconcile sends back the host-minted owner token.
+  activeAttempt = 1;
+  events.push({ id: "env1", generation: activeGeneration, attempt: 1, type: "open" });
+  await sourceAnswer("loadCatalog", ["", "", environments, 0], store, storage, native);
+  expect(syncCalls.at(-1)).toMatchObject({ reconcile: true, owner: "owner-native-1" });
+  expect(sends.some((item) => item.attempt === 1)).toBe(true);
+
+  // A buffered chunk from attempt 1 followed by its recoverable close while native already moved to
+  // attempt 2 must not close attempt 2 or drop recovery.
+  activeAttempt = 2;
+  events.push(
+    {
+      id: "env1",
+      generation: activeGeneration,
+      attempt: 1,
+      type: "message",
+      data: JSON.stringify({ _tag: "Chunk", requestId: "1", values: [] }),
+    },
+    {
+      id: "env1",
+      generation: activeGeneration,
+      attempt: 1,
+      type: "close",
+      reason: "Disconnected. Reconnect to continue.",
+      recoverable: true,
+    },
+  );
+  const reconnecting = await sourceAnswer(
+    "loadCatalog",
+    ["", "", environments, 0],
+    store,
+    storage,
+    native,
+  );
+  expect(reconnecting.environments.find((env) => env.id === "env1")?.status).toBe("Reconnecting");
+  expect(closes).toEqual([]);
+
+  // Opening attempt 2 then receiving a stale close from attempt 1 keeps attempt 2 connected.
+  events.push(
+    { id: "env1", generation: activeGeneration, attempt: 2, type: "open" },
+    {
+      id: "env1",
+      generation: activeGeneration,
+      attempt: 1,
+      type: "close",
+      reason: "Stale close",
+      recoverable: false,
+    },
+  );
+  await sourceAnswer("loadCatalog", ["", "", environments, 0], store, storage, native);
+  events.push({
+    id: "env1",
+    generation: activeGeneration,
+    attempt: 2,
+    type: "message",
+    data: JSON.stringify({
+      _tag: "Chunk",
+      requestId: String(sends.filter((item) => item.attempt === 2 && item.tag === "Request").length ? "4" : "1"),
+      values: [{ kind: "snapshot", snapshot: { projects: [], threads: [] } }],
+    }),
+  });
+  const recovered = await sourceAnswer(
+    "loadCatalog",
+    ["", "", environments, 0],
+    store,
+    storage,
+    native,
+  );
+  expect(recovered.environments.find((env) => env.id === "env1")?.status).not.toBe("Stale close");
+});

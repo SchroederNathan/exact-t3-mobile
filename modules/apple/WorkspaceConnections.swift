@@ -6,6 +6,7 @@ final class WorkspaceConnections: NSObject, URLSessionWebSocketDelegate, @unchec
   private final class Connection: @unchecked Sendable {
     let id: String
     let generation: Int
+    let attempt: Int
     let origin: URL
     var token: String
     var ticket: URLSessionDataTask?
@@ -14,6 +15,7 @@ final class WorkspaceConnections: NSObject, URLSessionWebSocketDelegate, @unchec
     var ended = false
     var receiving = false
     var sending = false
+    var backpressured = false
     var recoverable = false
     var recoveryAvailable = false
     var recoveryRequested = false
@@ -26,12 +28,14 @@ final class WorkspaceConnections: NSObject, URLSessionWebSocketDelegate, @unchec
     var heartbeatTimeout: DispatchWorkItem?
     var probe: UUID?
     var probeTimeout: DispatchWorkItem?
+    var pendingFrame = ""
     var outgoing: [String] = []
     var outgoingBytes = 0
 
-    init(id: String, generation: Int, origin: URL, token: String) {
+    init(id: String, generation: Int, attempt: Int, origin: URL, token: String) {
       self.id = id
       self.generation = generation
+      self.attempt = attempt
       self.origin = origin
       self.token = token
     }
@@ -39,6 +43,7 @@ final class WorkspaceConnections: NSObject, URLSessionWebSocketDelegate, @unchec
     func stop() {
       ended = true
       opened = false
+      backpressured = false
       cancelProbe()
       retryWorkItem?.cancel()
       retryWorkItem = nil
@@ -47,6 +52,7 @@ final class WorkspaceConnections: NSObject, URLSessionWebSocketDelegate, @unchec
       cancelHeartbeat()
       ticket?.cancel()
       socket?.cancel(with: .goingAway, reason: nil)
+      pendingFrame.removeAll(keepingCapacity: false)
       outgoing.removeAll()
       outgoingBytes = 0
     }
@@ -74,10 +80,16 @@ final class WorkspaceConnections: NSObject, URLSessionWebSocketDelegate, @unchec
   private var connections: [String: Connection] = [:]
   private var events: [[String: Any]] = []
   private var bufferedBytes = 0
+  private var nextAttempt = 0
+  private var owner: String?
   private var session: URLSession?
   private var lifecycleObservers: [NSObjectProtocol] = []
   private var active = true
-  private let maximumBytes = 8 * 1024 * 1024
+  private let maximumMessageBytes = 128 * 1024 * 1024
+  private let backpressureBytes = 16 * 1024 * 1024
+  private let maximumOutgoingBytes = 8 * 1024 * 1024
+  private let maximumOutgoingFrames = 1024
+  private let framePartPrefix: Character = "\u{001E}"
 
   init(changed: @escaping () -> Void) {
     self.changed = changed
@@ -95,47 +107,63 @@ final class WorkspaceConnections: NSObject, URLSessionWebSocketDelegate, @unchec
   func call(_ request: [String: Any]) throws -> [String: Any] {
     switch request["op"] as? String {
     case "connections.sync":
-      guard let desired = request["connections"] as? [[String: Any]] else {
-        throw ExactNativeRefusal("Connections are required.")
-      }
-      let inputs = try desired.map { entry -> (String, Int, URL, String) in
-        guard let id = entry["id"] as? String, !id.isEmpty,
-              let generation = entry["generation"] as? Int, generation > 0,
-              let text = entry["origin"] as? String,
-              let parts = URLComponents(string: text),
-              ["http", "https"].contains(parts.scheme ?? ""),
-              parts.host?.isEmpty == false, parts.user == nil, parts.password == nil,
-              parts.query == nil, parts.fragment == nil,
-              parts.path.isEmpty || parts.path == "/", let origin = parts.url,
-              let token = entry["token"] as? String, !token.isEmpty else {
-          throw ExactNativeRefusal("A connection requires an HTTP origin and a pairing credential.")
+      let reconcile = (request["reconcile"] as? Bool) ?? true
+      if reconcile {
+        if let requestedOwner = request["owner"] as? String {
+          if owner == nil || requestedOwner != owner {
+            if owner != nil {
+              NSLog("WorkspaceConnections: JS runtime owner reset; recreating %d connections", connections.count)
+              for connection in connections.values { connection.stop() }
+              connections.removeAll()
+              events.removeAll(keepingCapacity: true)
+              bufferedBytes = 0
+            }
+            owner = UUID().uuidString
+          }
         }
-        return (id, generation, origin, token)
-      }
-      guard Set(inputs.map { $0.0 }).count == inputs.count else {
-        throw ExactNativeRefusal("Each environment must have one connection.")
-      }
-      let ids = Set(inputs.map { $0.0 })
-      for id in Array(connections.keys) where !ids.contains(id) {
-        connections.removeValue(forKey: id)?.stop()
-      }
-      for (id, generation, origin, token) in inputs {
-        if let existing = connections[id], existing.generation == generation, existing.origin == origin,
-           !existing.recoveryRequested { continue }
-        let previous = connections[id]
-        let preservingRetry = previous?.recoveryRequested == true
-        let delay = preservingRetry ? previous.map(retryDelay(for:)) ?? 0 : 0
-        previous?.stop()
-        let connection = Connection(id: id, generation: generation, origin: origin, token: token)
-        if preservingRetry, let previous {
-          // Preserve the backoff across the replacement triggered by a transient
-          // failure. Without this, every failed retry starts from zero and can
-          // spin the server and battery while the environment is unavailable.
-          connection.retryAttempt = previous.retryAttempt
+        guard let desired = request["connections"] as? [[String: Any]] else {
+          throw ExactNativeRefusal("Connections are required.")
         }
-        connection.recoveryAvailable = active
-        connections[id] = connection
-        connect(connection, delay: delay)
+        let inputs = try desired.map { entry -> (String, Int, URL, String) in
+          guard let id = entry["id"] as? String, !id.isEmpty,
+                let generation = entry["generation"] as? Int, generation > 0,
+                let text = entry["origin"] as? String,
+                let parts = URLComponents(string: text),
+                ["http", "https"].contains(parts.scheme ?? ""),
+                parts.host?.isEmpty == false, parts.user == nil, parts.password == nil,
+                parts.query == nil, parts.fragment == nil,
+                parts.path.isEmpty || parts.path == "/", let origin = parts.url,
+                let token = entry["token"] as? String, !token.isEmpty else {
+            throw ExactNativeRefusal("A connection requires an HTTP origin and a pairing credential.")
+          }
+          return (id, generation, origin, token)
+        }
+        guard Set(inputs.map { $0.0 }).count == inputs.count else {
+          throw ExactNativeRefusal("Each environment must have one connection.")
+        }
+        let ids = Set(inputs.map { $0.0 })
+        for id in Array(connections.keys) where !ids.contains(id) {
+          connections.removeValue(forKey: id)?.stop()
+        }
+        for (id, generation, origin, token) in inputs {
+          if let existing = connections[id], existing.generation == generation, existing.origin == origin,
+             !existing.recoveryRequested { continue }
+          let previous = connections[id]
+          let preservingRetry = previous?.recoveryRequested == true
+          let delay = preservingRetry ? previous.map(retryDelay(for:)) ?? 0 : 0
+          previous?.stop()
+          nextAttempt += 1
+          let connection = Connection(id: id, generation: generation, attempt: nextAttempt, origin: origin, token: token)
+          if preservingRetry, let previous {
+            // Preserve the backoff across the replacement triggered by a transient
+            // failure. Without this, every failed retry starts from zero and can
+            // spin the server and battery while the environment is unavailable.
+            connection.retryAttempt = previous.retryAttempt
+          }
+          connection.recoveryAvailable = active
+          connections[id] = connection
+          connect(connection, delay: delay)
+        }
       }
       let drained = events.filter { event in
         guard let id = event["id"] as? String, let generation = event["generation"] as? Int else { return false }
@@ -143,15 +171,29 @@ final class WorkspaceConnections: NSObject, URLSessionWebSocketDelegate, @unchec
       }
       events.removeAll(keepingCapacity: true)
       bufferedBytes = 0
-      for connection in connections.values { receive(connection) }
-      return ["events": drained]
+      for connection in connections.values {
+        let wasBackpressured = connection.backpressured
+        connection.backpressured = false
+        if wasBackpressured, active, connection.opened {
+          scheduleHeartbeat(connection)
+        }
+        receive(connection)
+      }
+      var reply: [String: Any] = ["events": drained]
+      if let owner { reply["owner"] = owner }
+      return reply
     case "connections.send":
       let connection = try connection(request)
+      if let attempt = request["attempt"] as? Int, attempt != connection.attempt {
+        // Ignore trailing frames (such as stream Acks) sent for an older socket
+        // attempt whose close event is already being processed in the same sync.
+        return [:]
+      }
       guard connection.opened, !connection.ended, let data = request["data"] as? String else {
         throw ExactNativeRefusal("This environment is disconnected.")
       }
       let bytes = data.utf8.count
-      guard bytes <= maximumBytes - connection.outgoingBytes, connection.outgoing.count < 256 else {
+      guard bytes <= maximumOutgoingBytes - connection.outgoingBytes, connection.outgoing.count < maximumOutgoingFrames else {
         throw ExactNativeRefusal("The connection is busy. Try sending again.")
       }
       connection.outgoing.append(data)
@@ -160,10 +202,13 @@ final class WorkspaceConnections: NSObject, URLSessionWebSocketDelegate, @unchec
       return [:]
     case "connections.close":
       if let connection = try? connection(request) {
+        if let attempt = request["attempt"] as? Int, attempt != connection.attempt {
+          return [:]
+        }
         connection.recoveryAvailable = false
         connection.recoveryRequested = false
         connection.recoverable = false
-        finish(connection, reason: "Disconnected")
+        finish(connection, reason: "Disconnected", detail: "client requested close")
       }
       return [:]
     case "connections.finish":
@@ -220,6 +265,7 @@ final class WorkspaceConnections: NSObject, URLSessionWebSocketDelegate, @unchec
     connections.removeAll()
     events.removeAll()
     bufferedBytes = 0
+    owner = nil
     session?.invalidateAndCancel()
     session = nil
   }
@@ -256,12 +302,13 @@ final class WorkspaceConnections: NSObject, URLSessionWebSocketDelegate, @unchec
         connection.retryAttempt = 0
         connect(connection)
       } else if connection.opened, let socket = connection.socket {
+        if !connection.backpressured { receive(connection) }
         connection.cancelProbe()
         let probe = UUID()
         connection.probe = probe
         let timeout = DispatchWorkItem { [weak self, weak connection] in
           guard let self, let connection, self.current(connection), connection.probe == probe else { return }
-          self.finish(connection, reason: "The connection did not answer after resuming.", recoverable: true)
+          self.finish(connection, reason: "The connection did not answer after resuming.", recoverable: true, detail: "resume ping timeout")
         }
         connection.probeTimeout = timeout
         DispatchQueue.main.asyncAfter(deadline: .now() + 10, execute: timeout)
@@ -270,8 +317,8 @@ final class WorkspaceConnections: NSObject, URLSessionWebSocketDelegate, @unchec
             guard let self, let connection, self.current(connection), connection.probe == probe else { return }
             connection.cancelProbe()
             if let error {
-              self.finish(connection, reason: "Disconnected. Reconnect to continue.", recoverable: self.transient(error, socket: socket))
-            } else {
+              self.finish(connection, reason: "Disconnected. Reconnect to continue.", recoverable: self.transient(error, socket: socket), detail: "resume ping error: \(self.describe(error, socket: socket))")
+            } else if !connection.backpressured {
               self.scheduleHeartbeat(connection)
             }
           }
@@ -317,19 +364,20 @@ final class WorkspaceConnections: NSObject, URLSessionWebSocketDelegate, @unchec
   }
 
   private func scheduleHeartbeat(_ connection: Connection) {
-    guard current(connection), connection.opened, let socket = connection.socket else { return }
+    guard active, current(connection), connection.opened, !connection.backpressured,
+          connection.socket != nil else { return }
     // The RPC server answers protocol Ping frames with Pong frames. WebSocket
     // control pings alone do not update the RPC client's liveness timer.
     connection.heartbeatWorkItem?.cancel()
     let heartbeat = DispatchWorkItem { [weak self, weak connection] in
-      guard let self, let connection, self.current(connection), connection.opened,
-            let socket = connection.socket else { return }
+      guard let self, let connection, self.active, self.current(connection), connection.opened,
+            !connection.backpressured, let socket = connection.socket else { return }
       connection.heartbeatWorkItem = nil
       connection.heartbeatTimeout?.cancel()
       let timeout = DispatchWorkItem { [weak self, weak connection] in
         guard let self, let connection, self.current(connection), connection.opened else { return }
         connection.heartbeatTimeout = nil
-        self.finish(connection, reason: "The environment stopped responding.", recoverable: true)
+        self.finish(connection, reason: "The environment stopped responding.", recoverable: true, detail: "protocol ping timeout after 15s")
       }
       connection.heartbeatTimeout = timeout
       DispatchQueue.main.asyncAfter(deadline: .now() + 15, execute: timeout)
@@ -339,7 +387,7 @@ final class WorkspaceConnections: NSObject, URLSessionWebSocketDelegate, @unchec
           if let error {
             connection.heartbeatTimeout?.cancel()
             connection.heartbeatTimeout = nil
-            self.finish(connection, reason: "Disconnected. Reconnect to continue.", recoverable: true)
+            self.finish(connection, reason: "Disconnected. Reconnect to continue.", recoverable: self.transient(error, socket: socket), detail: "protocol ping send error: \(self.describe(error, socket: socket))")
           }
         }
       }
@@ -349,7 +397,6 @@ final class WorkspaceConnections: NSObject, URLSessionWebSocketDelegate, @unchec
   }
 
   private func heartbeatFrameReceived(_ connection: Connection) {
-    guard connection.heartbeatTimeout != nil else { return }
     connection.heartbeatTimeout?.cancel()
     connection.heartbeatTimeout = nil
     scheduleHeartbeat(connection)
@@ -360,7 +407,7 @@ final class WorkspaceConnections: NSObject, URLSessionWebSocketDelegate, @unchec
       // Keep custom URLProtocol handlers from intercepting the ticket request or
       // WebSocket upgrade. The upstream Expo client uses the same isolation for
       // its native URLSession transport.
-      let configuration = URLSessionConfiguration.ephemeral
+      let configuration = URLSessionConfiguration.default
       configuration.protocolClasses = []
       session = URLSession(configuration: configuration, delegate: self, delegateQueue: .main)
     }
@@ -379,17 +426,22 @@ final class WorkspaceConnections: NSObject, URLSessionWebSocketDelegate, @unchec
           let reason = (response as? HTTPURLResponse)?.statusCode == 401
             ? "Pairing required" : "Could not connect to the environment."
           let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-          self.finish(connection, reason: reason, recoverable: error.map { self.transient($0) } ?? (status == 408 || status == 429 || (500...599).contains(status)))
+          let detail = error.map { "ticket error: \(self.describe($0))" } ?? "ticket HTTP \(status)"
+          self.finish(connection, reason: reason, recoverable: error.map { self.transient($0) } ?? (status == 408 || status == 429 || (500...599).contains(status)), detail: detail)
           return
         }
         var url = URLComponents(url: connection.origin, resolvingAgainstBaseURL: false)!
         url.scheme = url.scheme == "https" ? "wss" : "ws"
         url.path = "/ws"
-        url.queryItems = [URLQueryItem(name: "wsTicket", value: ticket), URLQueryItem(name: "orchestrationProtocol", value: "2")]
+        url.queryItems = [
+          URLQueryItem(name: "wsTicket", value: ticket),
+          URLQueryItem(name: "orchestrationProtocol", value: "2"),
+          URLQueryItem(name: "frameParts", value: "1"),
+        ]
         var request = URLRequest(url: url.url!)
         request.setValue("2", forHTTPHeaderField: "x-t3-orchestration-protocol")
         let socket = self.session!.webSocketTask(with: request)
-        socket.maximumMessageSize = self.maximumBytes
+        socket.maximumMessageSize = self.maximumMessageBytes
         connection.socket = socket
         socket.resume()
       }
@@ -413,6 +465,7 @@ final class WorkspaceConnections: NSObject, URLSessionWebSocketDelegate, @unchec
     var event: [String: Any] = [
       "id": connection.id,
       "generation": connection.generation,
+      "attempt": connection.attempt,
       "type": type,
       "data": data,
       "reason": reason,
@@ -434,15 +487,40 @@ final class WorkspaceConnections: NSObject, URLSessionWebSocketDelegate, @unchec
       if transientClose(socket.closeCode) { return true }
       if socket.closeCode != .invalid { return false }
     }
-    guard let error = error as? URLError else { return false }
-    return [.timedOut, .cannotFindHost, .cannotConnectToHost, .networkConnectionLost,
-            .dnsLookupFailed, .notConnectedToInternet, .internationalRoamingOff,
-            .dataNotAllowed, .backgroundSessionWasDisconnected].contains(error.code)
+    if let urlError = error as? URLError {
+      return [.timedOut, .cannotFindHost, .cannotConnectToHost, .networkConnectionLost,
+              .dnsLookupFailed, .notConnectedToInternet, .internationalRoamingOff,
+              .dataNotAllowed, .backgroundSessionWasDisconnected].contains(urlError.code)
+    }
+    let nsError = error as NSError
+    if nsError.domain == NSPOSIXErrorDomain {
+      let code = Int32(nsError.code)
+      return [ECONNRESET, ENOTCONN, EPIPE, ETIMEDOUT, ENETDOWN, ENETUNREACH,
+              EHOSTUNREACH, ECONNABORTED, ECONNREFUSED].contains(code)
+    }
+    return false
   }
 
-  private func finish(_ connection: Connection, reason: String, recoverable: Bool = false) {
+  private func describe(_ error: Error, socket: URLSessionWebSocketTask? = nil) -> String {
+    let nsError = error as NSError
+    let close = socket.map { $0.closeCode == .invalid ? "none" : "\($0.closeCode.rawValue)" } ?? "none"
+    let status = (socket?.response as? HTTPURLResponse).map { "\($0.statusCode)" } ?? "none"
+    return "\(nsError.domain)(\(nsError.code)) close=\(close) http=\(status): \(nsError.localizedDescription)"
+  }
+
+  private func finish(_ connection: Connection, reason: String, recoverable: Bool = false, detail: String = "") {
     guard current(connection) else { return }
     let liveLoss = connection.opened
+    NSLog(
+      "WorkspaceConnections: close id=%@ gen=%d attempt=%d opened=%@ recoverable=%@ retry=%d detail=%@",
+      connection.id,
+      connection.generation,
+      connection.attempt,
+      liveLoss ? "true" : "false",
+      recoverable ? "true" : "false",
+      connection.retryAttempt,
+      detail.isEmpty ? reason : detail
+    )
     connection.stop()
     connection.recoverable = recoverable
     connection.retryAfterLiveLoss = recoverable && liveLoss
@@ -455,7 +533,7 @@ final class WorkspaceConnections: NSObject, URLSessionWebSocketDelegate, @unchec
   }
 
   private func receive(_ connection: Connection) {
-    guard current(connection), connection.opened, !connection.receiving,
+    guard current(connection), connection.opened, !connection.receiving, !connection.backpressured,
           let socket = connection.socket else { return }
     connection.receiving = true
     socket.receive { [weak self, weak connection] result in
@@ -463,7 +541,7 @@ final class WorkspaceConnections: NSObject, URLSessionWebSocketDelegate, @unchec
         guard let self, let connection, self.current(connection) else { return }
         connection.receiving = false
         if case let .failure(error) = result {
-          self.finish(connection, reason: "Disconnected. Reconnect to continue.", recoverable: self.transient(error, socket: socket))
+          self.finish(connection, reason: "Disconnected. Reconnect to continue.", recoverable: self.transient(error, socket: socket), detail: "receive error: \(self.describe(error, socket: socket))")
           return
         }
         guard case let .success(message) = result else { return }
@@ -473,13 +551,47 @@ final class WorkspaceConnections: NSObject, URLSessionWebSocketDelegate, @unchec
         case .data(let value): text = String(data: value, encoding: .utf8)
         @unknown default: text = nil
         }
-        guard let text, text.utf8.count <= self.maximumBytes - self.bufferedBytes else {
-          self.finish(connection, reason: "The environment response exceeded this client's buffer.")
+        guard let text else {
+          self.finish(connection, reason: "The environment sent an unreadable message.", detail: "non-utf8 frame")
           return
         }
         self.heartbeatFrameReceived(connection)
-        self.enqueue(connection, type: "message", data: text)
-        self.receive(connection)
+        if text.first == self.framePartPrefix {
+          let part = text.dropFirst()
+          guard connection.pendingFrame.utf8.count + part.utf8.count <= self.maximumMessageBytes else {
+            self.finish(connection, reason: "The environment response exceeded this client's buffer.", detail: "split frame exceeded \(self.maximumMessageBytes) bytes")
+            return
+          }
+          connection.pendingFrame.append(contentsOf: part)
+          self.receive(connection)
+          return
+        }
+        let whole: String
+        if connection.pendingFrame.isEmpty {
+          whole = text
+        } else {
+          guard connection.pendingFrame.utf8.count + text.utf8.count <= self.maximumMessageBytes else {
+            self.finish(connection, reason: "The environment response exceeded this client's buffer.", detail: "reassembled frame exceeded \(self.maximumMessageBytes) bytes")
+            return
+          }
+          whole = connection.pendingFrame + text
+          connection.pendingFrame.removeAll(keepingCapacity: false)
+        }
+        guard whole.utf8.count <= self.maximumMessageBytes else {
+          self.finish(connection, reason: "The environment response exceeded this client's buffer.", detail: "frame exceeded \(self.maximumMessageBytes) bytes")
+          return
+        }
+        if whole == "{\"_tag\":\"Pong\"}" {
+          self.receive(connection)
+          return
+        }
+        self.enqueue(connection, type: "message", data: whole)
+        if self.bufferedBytes >= self.backpressureBytes {
+          connection.backpressured = true
+          connection.cancelHeartbeat()
+        } else {
+          self.receive(connection)
+        }
       }
     }
   }
@@ -493,7 +605,7 @@ final class WorkspaceConnections: NSObject, URLSessionWebSocketDelegate, @unchec
         guard let self, let connection, self.current(connection) else { return }
         connection.sending = false
         if let error {
-          self.finish(connection, reason: "The connection closed before the message could be sent.", recoverable: self.transient(error, socket: socket))
+          self.finish(connection, reason: "The connection closed before the message could be sent.", recoverable: self.transient(error, socket: socket), detail: "send error: \(self.describe(error, socket: socket))")
           return
         }
         connection.outgoing.removeFirst()
@@ -505,6 +617,7 @@ final class WorkspaceConnections: NSObject, URLSessionWebSocketDelegate, @unchec
 
   func urlSession(_ session: URLSession, webSocketTask: URLSessionWebSocketTask, didOpenWithProtocol protocol: String?) {
     guard let connection = connections.values.first(where: { $0.socket === webSocketTask }), current(connection) else { return }
+    NSLog("WorkspaceConnections: open id=%@ gen=%d attempt=%d", connection.id, connection.generation, connection.attempt)
     connection.opened = true
     connection.retryAfterLiveLoss = false
     let openedAt = Date()
@@ -526,12 +639,13 @@ final class WorkspaceConnections: NSObject, URLSessionWebSocketDelegate, @unchec
 
   func urlSession(_ session: URLSession, webSocketTask: URLSessionWebSocketTask, didCloseWith closeCode: URLSessionWebSocketTask.CloseCode, reason: Data?) {
     guard let connection = connections.values.first(where: { $0.socket === webSocketTask }) else { return }
-    finish(connection, reason: "Disconnected. Reconnect to continue.", recoverable: transientClose(closeCode))
+    let closeText = reason.flatMap { String(data: $0, encoding: .utf8) } ?? ""
+    finish(connection, reason: "Disconnected. Reconnect to continue.", recoverable: transientClose(closeCode), detail: "didClose code=\(closeCode.rawValue) reason=\(closeText)")
   }
 
   func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
     guard let error, let connection = connections.values.first(where: { $0.socket === task }) else { return }
-    finish(connection, reason: "Could not connect to the environment.", recoverable: transient(error, socket: connection.socket))
+    finish(connection, reason: "Could not connect to the environment.", recoverable: transient(error, socket: connection.socket), detail: "didComplete error: \(describe(error, socket: connection.socket))")
   }
 
   func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
