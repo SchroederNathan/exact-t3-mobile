@@ -14,7 +14,8 @@ import { pullListPredicate } from "./pull-search";
 import { PullPages } from "./pull-pages";
 import { readPullPreferences, writePullPreference } from "./pull-preferences";
 import { customSnoozeDeadline, localSnoozeField } from "./snooze";
-import { excerptRuns } from "./search-excerpt";
+import { excerptRuns, needsServerMessageSearch } from "./search-excerpt";
+import { betweenOrderKey, projectHomeList } from "./home-list";
 import { CodeHighlights, codeRuns, type CodeRun } from "./code-highlight";
 import { parseFileLink, parseThreadLink, resolveThreadLink } from "./markdown-links";
 import { markdownBlocks } from "./markdown";
@@ -360,13 +361,25 @@ function sessionScope(value: unknown, scope: string): boolean {
   return scope === "terminal:read" && scopes?.includes("terminal:operate") === true;
 }
 
+const rowAuthCache = new Map<string, Record<string, unknown>>();
+let retainedHomeSearchHits: Array<{ id: string; snippet: string; source: string; messageId: string }> = [];
+
 async function authorizeRow(id: string, key: string, store: Store) {
   const identity = threadIdentity(id);
   const session = sessionFor(identity.environmentId);
   const token = credentials(store)[identity.environmentId];
   if (!key || !token || key !== session.controlAccessKey()) throw new Error("Reconnect before updating the thread.");
+  const cached = rowAuthCache.get(key);
+  if (cached) {
+    return { session, threadId: identity.threadId, auth: cached };
+  }
   const auth = await readJson(`${session.environment.url}/api/auth/session`, { headers: { Authorization: `Bearer ${token}` } });
   if (session !== sessionFor(identity.environmentId)) throw new Error("The connection changed. Try again.");
+  rowAuthCache.set(key, auth);
+  if (rowAuthCache.size > 32) {
+    const oldest = rowAuthCache.keys().next().value;
+    if (oldest) rowAuthCache.delete(oldest);
+  }
   return { session, threadId: identity.threadId, auth };
 }
 
@@ -1008,8 +1021,9 @@ const sources: Sources = {
   },
   searchMessages: async ([environmentId, query, project], _store, _storage, native) => {
     const reply = { query, hits: [], unavailable: false };
+    if (!needsServerMessageSearch(query)) return reply;
     try {
-      const scope = project ? threadIdentity(project) : null;
+      const scope = project && !project.startsWith("repo:") ? threadIdentity(project) : null;
       if (scope && scope.environmentId !== environmentId) return reply;
       const session = sessionFor(environmentId);
       const key = session.controlAccessKey();
@@ -1019,6 +1033,47 @@ const sources: Sources = {
     } catch {
       return { ...reply, unavailable: true };
     }
+  },
+  loadHomeList: ([
+    environments,
+    projects,
+    threads,
+    drafts,
+    hits,
+    selectedEnvironment,
+    selectedProject,
+    query,
+    showWorking,
+    showSettled,
+    showSnoozed,
+    workingShelfEnabled,
+    settledLimit,
+    selectedId,
+    now,
+  ]) => {
+    const trimmed = query.trim();
+    if (!trimmed) {
+      retainedHomeSearchHits = [];
+    } else if (hits.length > 0) {
+      retainedHomeSearchHits = hits;
+    }
+    return projectHomeList({
+      environments,
+      projects,
+      threads,
+      drafts,
+      hits: trimmed ? (hits.length > 0 ? hits : retainedHomeSearchHits) : [],
+      selectedEnvironment,
+      selectedProject,
+      query,
+      showWorking,
+      showSettled,
+      showSnoozed,
+      workingShelfEnabled,
+      settledLimit,
+      selectedId,
+      now,
+    });
   },
   ...composerSources({sessionFor, sessions: allSessions, composerSettings, awaitReply}),
   ...composerImportSources({ sessionFor, awaitReply, readableEnvironmentIds: (environmentId) => sessionFor(environmentId).readableComposerEnvironmentIds() }),
@@ -1735,6 +1790,62 @@ const sources: Sources = {
       return { ok: false, error: error instanceof Error ? error.message : "Could not change the thread pin.", undo: "" };
     }
   },
+  archiveRowThread: async ([id, key], store, _storage, native) => {
+    try {
+      const { session, threadId, auth } = await authorizeRow(id, key, store);
+      await awaitReply(session.archiveThread(threadId, key, auth), native);
+      return { ok: true, error: "" };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : "Could not archive thread." };
+    }
+  },
+  deleteRowThread: async ([id, key], store, _storage, native) => {
+    try {
+      const { session, threadId, auth } = await authorizeRow(id, key, store);
+      await awaitReply(session.deleteThread(threadId, key, auth), native);
+      return { ok: true, error: "" };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : "Could not delete thread." };
+    }
+  },
+  markRowThreadUnread: async ([id, key], store, _storage, native) => {
+    try {
+      const { session, threadId, auth } = await authorizeRow(id, key, store);
+      await awaitReply(session.markThreadUnread(threadId, key, auth), native);
+      return { ok: true, error: "" };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : "Could not mark thread unread." };
+    }
+  },
+  reorderRowThread: async ([id, key, direction, orderedIds, threads], store, _storage, native) => {
+    try {
+      const { session, threadId, auth } = await authorizeRow(id, key, store);
+      const index = orderedIds.indexOf(id);
+      if (index < 0) return { ok: true, error: "" };
+      const targetIndex = direction === "up" ? index - 1 : index + 1;
+      if (targetIndex < 0 || targetIndex >= orderedIds.length) return { ok: true, error: "" };
+      const byId = new Map(threads.map((row) => [row.id, row]));
+      const currentRow = byId.get(id);
+      if (!currentRow) return { ok: false, error: "This thread is no longer available." };
+      const isPinned = currentRow.pinRank >= 0;
+      const beforeId = direction === "up" ? orderedIds[targetIndex - 1] : orderedIds[targetIndex];
+      const afterId = direction === "up" ? orderedIds[targetIndex] : orderedIds[targetIndex + 1];
+      const keyOf = (tid: string | undefined) => {
+        if (!tid) return null;
+        const row = byId.get(tid);
+        if (!row) return null;
+        return row.activeOrderKey || null;
+      };
+      const orderKey = betweenOrderKey(keyOf(beforeId), keyOf(afterId));
+      await awaitReply(
+        session.reorderThread(threadId, key, isPinned ? "pinned" : "active", orderKey, auth),
+        native,
+      );
+      return { ok: true, error: "" };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : "Could not reorder thread." };
+    }
+  },
   loadControlAccess: async ([environmentId, key, _retry, forDraft], store) => {
     if (!environmentId || (!key && !forDraft)) return { key, allowed: false, error: "" };
     try {
@@ -1747,6 +1858,7 @@ const sources: Sources = {
       const response = await readJson(`${session.environment.url}/api/auth/session`, {
         headers: { Authorization: `Bearer ${token}` },
       });
+      rowAuthCache.set(accessKey, response);
       const allowed = session.installControlAccess(accessKey, response);
       return {
         key,

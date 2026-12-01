@@ -92,6 +92,8 @@ shape HomeDraftRow
   kind: string
   title: string
   threadId: string
+  environmentId: string
+  projectId: string
   branch: string
   environmentLabel: string
   machineSymbol: string
@@ -398,31 +400,34 @@ component HomeDraftRowContent
   props
     draft: HomeDraftRow
     sidebar: bool
+    selected: bool
     showEnvironment: bool
     last: bool
+    hasFollowingThread: bool
   view
     column width="100%"
-      column padding=(sidebar ? "8.75px 10.5px" : "8.75px 17.5px")
+      column padding=(sidebar ? "10px 12px" : "8.75px 17.5px")
         row align-items="flex-start" gap=7
           row height=23 align-items="center" flex-shrink=0
             ProjectMark(faviconUrl=draft.faviconUrl, monogram=draft.monogram, color=draft.monogramColor, size=20)
-          text draft.title flex=1 min-width=0 font-size=16 line-height="23px" font-weight=500 color="foreground" line-clamp=2 testId=`home-draft-title-${draft.key}`
+          text draft.title flex=1 min-width=0 font-size=16 line-height="23px" font-weight=500 color=(sidebar and not selected ? "sidebar-foreground" : "foreground") line-clamp=2 testId=`home-draft-title-${draft.key}`
           if draft.kind == "draft"
             row align-items="center" gap=3.5 min-height=23 flex-shrink=0
               image "symbol:compose" width=13 height=13 font-size=13 font-weight=600 color="draft-amber"
               text "Draft" font-size=13 line-height="17px" font-weight=700 color="draft-amber"
         if draft.kind == "unsent"
-          text "Sends on reconnect" margin-top=3.5 padding-left=27 font-size=13 line-height="17px" color="muted"
+          text "Sends on reconnect" margin-top=3.5 padding-left=28 font-size=13 line-height="17px" color=(sidebar and not selected ? "sidebar-muted" : "foreground-tertiary")
         if draft.branch != "" or showEnvironment
-          row align-items="center" gap=3.5 margin-top=4.5 padding-left=27 min-width=0
+          row align-items="center" gap=3.5 margin-top=3.5 padding-left=28 min-width=0
             if showEnvironment
-              image `symbol:sf/${draft.machineSymbol}` width=13 height=13 font-size=13 color="muted"
-            if draft.branch != ""
-              text draft.branch font-family="Menlo" font-size=13 line-height="17px" color="muted" line-clamp=1 flex-shrink=1 min-width=0
-            if showEnvironment
-              text `${draft.branch != "" ? "  ·  " : ""}${draft.environmentLabel}` font-size=13 line-height="17px" color="muted" line-clamp=1 flex-shrink=1 min-width=0 white-space="pre"
-      if not last and not sidebar
-        view height=1 margin-left=20 background-color="border-subtle"
+              image `symbol:sf/${draft.machineSymbol}` width=13 height=13 font-size=13 color=(sidebar and not selected ? "sidebar-muted" : "muted")
+            text flex=1 min-width=0 line-clamp=1 font-size=13 line-height="17px" color=(sidebar and not selected ? "sidebar-muted" : "muted")
+              if draft.branch != ""
+                text draft.branch font-family="Menlo"
+              if showEnvironment
+                text `${draft.branch != "" ? "  ·  " : ""}${draft.environmentLabel}`
+      if (not last or hasFollowingThread) and not sidebar
+        view height=1 margin-left=17.5 background-color="border-subtle"
 
 component GitBranchIcon
   props

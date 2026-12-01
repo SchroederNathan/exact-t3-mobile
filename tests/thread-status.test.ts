@@ -85,8 +85,9 @@ test("lifecycle labels follow snooze expiration, seen wakes, and explicit settle
   });
   for (const [until, label] of [
     ["2026-11-11T10:00:01.000Z", "Snoozed, wakes in 1m"],
-    ["2026-11-11T10:59:59.000Z", "Snoozed, wakes in 60m"],
+    ["2026-11-11T10:59:59.000Z", "Snoozed, wakes in 59m"],
     ["2026-11-12T10:00:00.000Z", "Snoozed, wakes in 1d"],
+    ["9999-12-31T23:59:59.000Z", "Snoozed indefinitely"],
   ]) {
     expect(
       projectThreadStatus(input({ lifecycle: { state: "snoozed", until }, nowMs }))?.label,
@@ -115,8 +116,11 @@ test("lifecycle labels follow snooze expiration, seen wakes, and explicit settle
   }
   expect(threadLifecycleStatus({ snoozedUntil: "invalid" }, nowMs)).toBeNull();
   expect(
-    threadLifecycleStatus({ ...shell, pendingBackgroundTasks: [{ taskId: "task" }] }, nowMs),
+    threadLifecycleStatus({ ...shell, pendingBackgroundTasks: [{ taskId: "task", kind: "background_task" }] }, nowMs),
   ).toBeNull();
+  expect(
+    threadLifecycleStatus({ ...shell, pendingBackgroundTasks: [{ taskId: "task", kind: "command", awaited: false }] }, nowMs),
+  ).toEqual({ state: "snoozed", until: snoozedUntil });
   const question = { kind: "user_input", createdAt: snoozedAt };
   expect(
     threadLifecycleStatus({ ...woke, snoozedUntil, pendingRuntimeRequest: question }, nowMs),
