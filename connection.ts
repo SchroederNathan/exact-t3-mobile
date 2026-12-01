@@ -1909,6 +1909,62 @@ export class DirectSession {
     return this.query("pullRequests.list", { state, involvement, ...page, ...pullSearch(search,labels,author), ...(projectId ? {projectId} : {}) });
   }
 
+  async listPullRequestStats(refs: Array<{ projectId: string; host?: string; repository: string; number: number }>): Promise<ObjectValue> {
+    if (refs.length === 0) return { stats: [] };
+    return this.query("pullRequests.listStats", { refs: refs.slice(0, 100) });
+  }
+
+  async commentPullRequest(projectId: string, repository: string, number: number, body: string, host?: string): Promise<ObjectValue> {
+    return this.query("pullRequests.comment", {
+      ...(host ? { host } : {}),
+      projectId,
+      repository,
+      number,
+      body,
+    });
+  }
+
+  async submitPullRequestReview(
+    projectId: string,
+    repository: string,
+    number: number,
+    verdict: "comment" | "approve" | "request-changes",
+    body: string,
+    host?: string,
+    expectedHeadSha?: string,
+  ): Promise<ObjectValue> {
+    return this.query("pullRequests.submitReview", {
+      ...(host ? { host } : {}),
+      ...(expectedHeadSha ? { expectedHeadSha } : {}),
+      projectId,
+      repository,
+      number,
+      verdict,
+      body,
+      comments: [],
+    });
+  }
+
+  async runPullRequestAction(
+    projectId: string,
+    repository: string,
+    number: number,
+    action: "merge" | "ready" | "draft" | "close" | "reopen" | "delete-branch" | "update-branch",
+    host?: string,
+    mergeMethod?: "merge" | "squash" | "rebase",
+    expectedHeadSha?: string,
+  ): Promise<ObjectValue> {
+    return this.query("pullRequests.runAction", {
+      ...(host ? { host } : {}),
+      ...(mergeMethod ? { mergeMethod } : {}),
+      ...(expectedHeadSha ? { expectedHeadSha } : {}),
+      projectId,
+      repository,
+      number,
+      action,
+    });
+  }
+
   async pullRequestDetail(projectId: string, repository: string, number: number, host?: string, allowStale = true): Promise<ObjectValue> {
     return this.query("pullRequests.detail", {
       ...(host ? { host } : {}),
@@ -2257,6 +2313,18 @@ export class DirectSession {
       return { ok: true, error: "" };
     } catch (error) {
       return { ok: false, error: error instanceof Error ? error.message : "Could not clear terminal." };
+    }
+  }
+
+  async closeTerminal(threadId: string, terminalId: string): Promise<Reply> {
+    try {
+      await this.query("terminal.close", { threadId, terminalId, deleteHistory: true });
+      const key = this.terminalKey(threadId, terminalId);
+      this.terminals.delete(key);
+      this.terminalOutputStates.delete(key);
+      return { ok: true, error: "" };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : "Could not close terminal." };
     }
   }
 
