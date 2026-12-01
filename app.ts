@@ -56,7 +56,6 @@ import {
   rankThreadPins,
   newPinKey,
   normalizeEnvironmentUrl,
-  parsePairingAddress,
   object,
   pair,
   parsePairingAddress,

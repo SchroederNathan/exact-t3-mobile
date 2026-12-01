@@ -1,6 +1,4 @@
 use ProviderIcon from "./provider-icon.contract"
-use cameraStatus, getUserMedia, stopTrack, CameraStatus, MediaStream, MediaStreamTrack, MediaTrackConstraints from "@exact/media-capture"
-use detectedBarcodes, BarcodeScan from "@exact/barcode-detection"
 use ToolRow, ToolChild, ToolExpansion, ToolImage, ToolPanel, ToolBatch, toolAttempt, matchingToolPanels, toolCopyText from "./tool-row.contract"
 use MediaBatch, MediaImage from "./media-image.contract"
 use TurnReview, TurnReviewContent, ReviewRow from "./turn-review.contract"
@@ -787,30 +785,6 @@ component T3Code
   state draftEdits: ThreadDraft[] = []
   state address = ""
   state code = ""
-  state cameraOwner = ""
-  state parkedScan = ""
-  state scanTrack = ""
-  state parsingTrack = ""
-  state lastScan = ""
-  state scanMessage = ""
-  resource scannerPage = exactPage() as shape ScannerPage
-  resource pairingCamera = cameraStatus() when current.name == "addEnvironment" as shape CameraStatus else empty()
-  derive scanRoute = current.name == "addEnvironment" ? `${current.id}` : ""
-  derive scanVisible = scanRoute != "" and scannerPage.visibilityState == "visible"
-  derive rearCamera = MediaTrackConstraints(deviceId=none, groupId=none, facingMode=some("environment"), width=none, height=none, aspectRatio=none, frameRate=none, resizeMode=none, zoom=none, torch=none, sampleRate=none, sampleSize=none, channelCount=none, echoCancellation=none, autoGainControl=none, noiseSuppression=none, latency=none)
-  mutation cameraOpened as shape MediaStream then cameraReady
-  mutation cameraStopped as shape MediaStreamTrack queue
-  mutation parsedScan as shape PairingScanResult then finishScan
-  resource pairingFrames = detectedBarcodes(track=scanTrack, formats=["qr_code"]) when scanVisible and cameraOwner == scanRoute and scanTrack != "" as shape BarcodeScan else empty()
-  derive framePayload = match first(pairingFrames.barcodes) { case some(barcode) => barcode.rawValue, case none => "" }
-  task resumeCamera when scanVisible and pairingCamera.state == "granted" and parkedScan != scanRoute and cameraOwner == "" and not pending(cameraOpened) key=scanRoute
-    after(1, openCamera)
-  task leaveCamera when cameraOwner != "" and (not scanVisible or cameraOwner != scanRoute) key=cameraOwner
-    after(1, releaseCamera)
-  task readScan when scanVisible and scanTrack != "" and cameraOwner == scanRoute and framePayload != "" and framePayload != lastScan and not pending(parsedScan) key=`${scanTrack}:${framePayload}`
-    after(1, parseScan)
-  task cameraFailure when cameraOwner != "" and (failed(cameraOpened) or (scanTrack != "" and (failed(pairingFrames) or pairingFrames.state == "ended" or pairingFrames.error != none))) key=cameraOwner
-    after(1, cameraUnavailable)
   state expandedEnvironment = ""
   state environmentName = ""
   state environmentUrl = ""
@@ -2027,76 +2001,15 @@ component T3Code
     nav = split ? push(select(settingsNav, "settingsDetail"), "/environments/new") : push(nav, "/environments/new")
 
   action editAddress(value: string)
-    parkCamera()
+    clearPairingScan()
     address = value
 
   action editCode(value: string)
-    parkCamera()
+    clearPairingScan()
     code = value
 
-  action releaseCamera
-    if scanTrack != ""
-      send cameraStopped = stopTrack(track=scanTrack)
-    cameraOwner = ""
-    scanTrack = ""
-    lastScan = ""
-    scanMessage = ""
-
-  action parkCamera
-    parkedScan = scanRoute
-    releaseCamera()
-
-  action openCamera
-    if scanVisible and not pending(cameraOpened) and cameraOwner == ""
-      cameraOwner = scanRoute
-      parkedScan = ""
-      scanMessage = ""
-      send cameraOpened = getUserMedia(video=true, videoConstraints=rearCamera)
-
-  action openCameraSettings
-    parkedScan = ""
-    scanMessage = ""
-    openURL("app-settings:")
-
-  action cameraReady
-    match cameraOpened
-      case some(stream)
-        let track = match first(stream.tracks) { case some(video) => video.id, case none => "" }
-        if track == ""
-          cameraUnavailable()
-        else if scanVisible and cameraOwner == scanRoute
-          scanTrack = track
-        else
-          send cameraStopped = stopTrack(track=track)
-      case none
-        cameraUnavailable()
-
-  action cameraUnavailable
-    if cameraOwner != "" and cameraOwner == scanRoute
-      parkCamera()
-      scanMessage = "Camera unavailable. Check camera access in Settings or enter the details below."
-
-  action parseScan
-    if scanVisible and cameraOwner == scanRoute and scanTrack != "" and framePayload != "" and framePayload != lastScan and not pending(parsedScan)
-      parsingTrack = scanTrack
-      lastScan = framePayload
-      send parsedScan = scannedPairing(framePayload)
-
-  action finishScan
-    if scanVisible and cameraOwner == scanRoute and scanTrack != "" and parsingTrack == scanTrack
-      match parsedScan
-        case some(result)
-          if result.error == "" and result.address != "" and result.code != ""
-            parkCamera()
-            address = result.address
-            code = result.code
-          else
-            scanMessage = result.error != "" ? result.error : "Scanned QR code was not recognized."
-        case none
-          scanMessage = "Scanned QR code was not recognized."
-
   action pair
-    parkCamera()
+    clearPairingScan()
     send paired = command("pair", address.trim(), code.trim())
 
   action afterPair
@@ -2421,7 +2334,7 @@ component T3Code
                   else
                     ThreadList(now=time.epochAtZero + threadListClock, catalog=catalog, drafts=homeDrafts, openDraft=openHomeDraft, discardDraft=confirmDiscardDraft, aimDraft=aimHomeDraft, aimPin=aimPin, visibleThreads=visibleThreads, searchHits=searchHits, searchPending=(searchText.length >= 2 and searchText != messageQuery or pending(messageResults)), searchIncomplete=messageResults.filter(reply => reply.query == searchText and reply.unavailable).length > 0, selectedEnvironment=selectedEnvironment, selectedProject=selectedProject, selectedProjectLabel=selectedProjectLabel, nativeMenus=(device.kind != "web" and device.kind != ""), query=query, showSnoozed=showSnoozed, showSettled=showSettled, showWorking=showWorking, sidebar=split, selectedId=(split ? activeThreadId : ""), toggleShelf=toggleShelf, toggleWorking=toggleWorking, openThread=openThread, filterEnvironment=filterEnvironment, filterProject=filterProject, resetFilters=resetFilters)
                   if undoReceipt != "" and visibleTab == "threads"
-                    row role="status" aria-live="polite" swipeleft=dismissPinUndo swiperight=dismissPinUndo testId="unpin-notice" position="absolute" bottom=(device.kind == "web" or device.rail ? 8 : "calc(64px + env(safe-area-inset-bottom))") left=(split ? 20 : 29) right=(split ? 20 : 23) z-index=100 align-items="center" gap=10.5 padding="7px 7px 7px 24.5px" backgroundMaterial="glass" background-color="card" border-radius=28 box-shadow="0 0 8px var(--composer-shadow)"
+                    row role="status" aria-live="polite" swipe=dismissPinUndo swipe-follow="left" testId="unpin-notice" position="absolute" bottom=(device.kind == "web" or device.rail ? 8 : "calc(64px + env(safe-area-inset-bottom))") left=(split ? 20 : 29) right=(split ? 20 : 23) z-index=100 align-items="center" gap=10.5 padding="7px 7px 7px 24.5px" backgroundMaterial="glass" background-color="card" border-radius=28 box-shadow="0 0 8px var(--composer-shadow)"
                       animation=(undoViewport.prefersReducedMotion ? "none" : "undoArrival 200ms cubic-bezier(0.33,1,0.68,1) both")
                       -exact-exit-animation=(undoViewport.prefersReducedMotion ? "none" : "undoDeparture 150ms ease-out both")
                       image "symbol:sf/checkmark.circle" width=20 height=20 color="icon"
@@ -2464,9 +2377,9 @@ component T3Code
                           column flex=1 min-width=0 gap=3
                             text (choice == "send" ? "Send message" : "Insert new line") font="-exact-body"
                             text (choice == "send" ? "Return sends the message. Shift-Return inserts a new line." : "Return inserts a new line. Command-Return sends the message.") font="-exact-footnote" color="muted"
-                          view width=24 height=24 align-items="center" justify-content="center" aria-hidden="true"
+                          row width=24 height=24 align-items="center" justify-content="center" aria-hidden="true"
                             if composerReturnBehavior == choice
-                              image "symbol:checkmark" width=18 height=18 color="AccentColor"
+                              image "symbol:checkmark" width=18 height=18 color="primary-text"
                       footer
                         text "Applies to the composer when a hardware keyboard is connected."
               if e.name == "environments"
@@ -2920,12 +2833,12 @@ component T3Code
                           button press=sendTerminalControl("-") aria-label="Dash" testId="terminal-key-dash" flex-shrink=0 min-width=42
                             text "-"
                     if terminalKeyboardVisible
-                      row gap=8 padding="8px 12px calc(env(safe-area-inset-bottom) + 8px)" background-color="terminal-surface"
+                      row gap=8 padding="8px 12px calc(var(--exact-safe-area-inset-bottom) + 8px)" background-color="terminal-surface"
                         input value=terminalInput input=editTerminalInput key=terminalKey submit=sendTerminalInput focusin=terminalFocused focusout=terminalBlurred autofocus=terminalKeyboardVisible placeholder="Send input to terminal" aria-label="Terminal input" testId="terminal-input" flex=1 min-width=0 min-height=42 padding="0 12px" border-radius=12 background-color="input-fill" font-family="Menlo" font-size=14
                         button press=sendTerminalInput disabled=(terminalInput == "") appearance="none" display="flex" align-items="center" justify-content="center" padding=0 width=42 height=42 border-radius=12 background-color=(terminalInput == "" ? "send-disabled" : "AccentColor") color="white" aria-label="Send terminal input" testId="terminal-send"
                           image "symbol:sf/arrow.up"
                     else
-                      button press=focusTerminal aria-label="Show keyboard" testId="terminal-show-keyboard" position="absolute" right=16 bottom="calc(env(safe-area-inset-bottom) + 16px)" width=48 height=48 border-radius=24 background-color="terminal-surface" color="terminal-foreground"
+                      button press=focusTerminal aria-label="Show keyboard" testId="terminal-show-keyboard" position="absolute" right=16 bottom="calc(var(--exact-safe-area-inset-bottom) + 16px)" width=48 height=48 border-radius=24 background-color="terminal-surface" color="terminal-foreground"
                         image "symbol:sf/keyboard" font-size=20
               if e.name == "threadSettings"
                 column navigationKey=`${e.id}` data-workspace-header="settings-sheet" navigationPresentation="modal" navigationDetent="large" navigationGrabber="visible" navigationScroll="models-list" background-color="screen" position="absolute" inset=0 display="flex" flex-direction="column"
@@ -2938,10 +2851,10 @@ component T3Code
                       image "symbol:filter"
                     button press=saveModelSettings buttonStyle="bordered-prominent" accent-color="foreground" aria-label=settings.saveLabel disabled=(settings.error != "" or pending(settingsUpdated) or pending(settingsClosed)) testId="save-settings"
                       image "symbol:checkmark"
-                  scroll id="models-list" flex=1 min-height=0 padding-top=4 padding-bottom="calc(env(safe-area-inset-bottom) + 64px)" background-color="screen"
+                  scroll id="models-list" flex=1 min-height=0 padding-top=4 padding-bottom="calc(var(--exact-safe-area-inset-bottom) + 64px)" background-color="screen"
                     for group in shownModelGroups key=group.id
                       column
-                        button press=toggleModelGroup(group.id) disabled=(modelProviderFilter != "" or modelQuery.trim() != "") appearance="none" aria-label=`${group.label}, ${matchingModels(group, modelQuery, showLegacyModels, settings.selectedModelId, modelProviderFilter == "@favorites").length} models` display="flex" align-items="center" gap=7 margin="3.5px 14px 0" padding="7px 3.5px 0" min-height=38.5 box-sizing="border-box" text-align="left" color="muted"
+                        button press=toggleModelGroup(group.id) disabled=(modelProviderFilter != "" or modelQuery.trim() != "") appearance="none" aria-label=`${group.label}, ${matchingModels(group, modelQuery, showLegacyModels, settings.selectedModelId, modelProviderFilter == "@favorites").length} ${matchingModels(group, modelQuery, showLegacyModels, settings.selectedModelId, modelProviderFilter == "@favorites").length == 1 ? "model" : "models"}` display="flex" align-items="center" gap=7 margin="3.5px 14px 0" padding="7px 3.5px 0" min-height=38.5 box-sizing="border-box" text-align="left" color="muted"
                           ProviderIcon(provider=group.provider, size=15)
                           text group.label font-size=14 line-height="19px" font-weight=500
                           view flex=1
@@ -3003,7 +2916,7 @@ component T3Code
                 column navigationKey=`${e.id}` data-workspace-header="settings-sheet" navigationScroll="choices-list" background-color="screen" position="absolute" inset=0 display="flex" flex-direction="column"
                   header
                     text (e.params.kind == "runtime" ? "Runtime" : optionTitle(settings.options, e.params.option)) role="heading" aria-level=2
-                  scroll id="choices-list" flex=1 min-height=0 padding="16px 16px calc(env(safe-area-inset-bottom) + 12px)" background-color="screen"
+                  scroll id="choices-list" flex=1 min-height=0 padding="16px 16px calc(var(--exact-safe-area-inset-bottom) + 12px)" background-color="screen"
                     column border-radius=14 overflow="hidden" background-color="card"
                       for choice, index in (e.params.kind == "runtime" ? settings.runtimeChoices : optionChoices(settings.options, e.params.option)) key=choice.id
                         if index > 0
@@ -3530,7 +3443,7 @@ component T3Code
                   if replyVisit == discussionVisit and writeMessage != ""
                     text writeMessage role=(writeFailed ? "alert" : "status") color=(writeFailed ? "danger" : "muted") padding="7px 14px" testId="discussion-write-message"
                   if replyAllowed or shownDraft != ""
-                    row align-items="flex-end" gap=4 padding=4 margin="0 14px max(12px, env(safe-area-inset-bottom))" border-radius=24 backgroundMaterial="glass" background-color="card"
+                    row align-items="flex-end" gap=4 padding=4 margin="0 14px max(12px, var(--exact-safe-area-inset-bottom))" border-radius=24 backgroundMaterial="glass" background-color="card"
                       textarea value=shownDraft input=editDiscussionReply readonly=(not replyAllowed or discussionBusy) placeholder="Reply…" aria-label="Discussion reply" rows=1 field-sizing="content" min-width=0 flex=1 min-height=48 max-height=144 box-sizing="border-box" padding="12px 14px" font-size="1rem" border="0" appearance="none" background-color="transparent" testId="discussion-reply"
                       if replyAllowed
                         button press=postDiscussionReply disabled=(discussionBusy or shownDraft.trim() == "") min-height=44 min-width=44 testId="discussion-post"
@@ -3558,7 +3471,7 @@ component T3Code
                             image "symbol:icon.directory" width=16 height=16 color="muted"
                             text item.label flex=1 min-width=0 font="-exact-subheadline" color="muted" line-clamp=2
                         else
-                          button press=jumpFromFilePicker(item.path) aria-label=`View diff for ${item.path}, ${item.added} additions, ${item.deleted} deletions${viewedScope and viewedFiles.paths.includes(item.path) ? ", viewed" : ""}` appearance="none" display="flex" align-items="center" text-align="left" gap=10.5 min-height=49 padding="10.5px 14px" border-bottom="1px solid border-subtle" testId=`pull-picker-${item.key}`
+                          button press=jumpFromFilePicker(item.path) aria-label=`View diff for ${item.path}, ${item.added} ${item.added == 1 ? "addition" : "additions"}, ${item.deleted} ${item.deleted == 1 ? "deletion" : "deletions"}${viewedScope and viewedFiles.paths.includes(item.path) ? ", viewed" : ""}` appearance="none" display="flex" align-items="center" text-align="left" gap=10.5 min-height=49 padding="10.5px 14px" border-bottom="1px solid border-subtle" testId=`pull-picker-${item.key}`
                             column flex=1 min-width=0 gap=1.75
                               text item.label font-size="0.875rem" font-weight=500 line-clamp=2
                               if item.origin != ""
@@ -3616,7 +3529,7 @@ component T3Code
                       column min-width=0
                         if line.kind == "file"
                           row align-items="center" background-color="card"
-                            button press=foldDiffFile(line.path) aria-expanded=line.expanded aria-label=`${line.text}, ${line.added} additions, ${line.deleted} deletions` display="flex" flex=1 min-width=0 align-items="center" gap=7 padding="7px 14px" min-height=44 text-align="left" testId=`pull-diff-file-${line.path}`
+                            button press=foldDiffFile(line.path) aria-expanded=line.expanded aria-label=`${line.text}, ${line.added} ${line.added == 1 ? "addition" : "additions"}, ${line.deleted} ${line.deleted == 1 ? "deletion" : "deletions"}` display="flex" flex=1 min-width=0 align-items="center" gap=7 padding="7px 14px" min-height=44 text-align="left" testId=`pull-diff-file-${line.path}`
                               image (line.expanded ? "symbol:icon.disclose-down" : "symbol:icon.disclose-forward") width=11 height=11
                               text line.text flex=1 min-width=0 line-clamp=2 font="-exact-footnote" font-weight=600
                               text `+${line.added}` color="status-done" font="-exact-caption1"
@@ -4106,7 +4019,7 @@ component ThreadList
             text "Unsent" font-size=13 line-height="17px" font-weight=500 color="muted"
             view flex=1 height=1 background-color="edge"
           for draft, index in drafts key=draft.key
-            row press=openDraft(draft.key, draft.kind, draft.threadId) swipeleft=discardDraft(draft.key, draft.kind) contextmenu=aimDraft(draft.key, draft.kind) contextPopover="draft-menu" role="button" width=(sidebar ? "calc(100% - 16px)" : "100%") box-sizing="border-box" margin=(sidebar ? "0 8px" : "0") border-radius=(sidebar ? 12 : 0) aria-label=draft.title testId=`home-draft-${draft.key}`
+            row press=openDraft(draft.key, draft.kind, draft.threadId) swipe=discardDraft(draft.key, draft.kind) swipe-follow="left" contextmenu=aimDraft(draft.key, draft.kind) contextPopover="draft-menu" role="button" width=(sidebar ? "calc(100% - 16px)" : "100%") box-sizing="border-box" margin=(sidebar ? "0 8px" : "0") border-radius=(sidebar ? 12 : 0) aria-label=draft.title testId=`home-draft-${draft.key}`
               HomeDraftRowContent(draft=draft, sidebar=sidebar, showEnvironment=(catalog.environments.length > 1), last=(index == drafts.length - 1))
       section
         if searching and searchIncomplete
@@ -4118,7 +4031,7 @@ component ThreadList
             text (searching ? (sidebar ? "No matching threads" : "No results") : selectedProject != "" ? `No threads in ${selectedProjectLabel}` : selectedEnvironment != "" ? `No threads in ${environmentLabel(catalog, selectedEnvironment)}` : "No threads yet") font="-exact-title3" font-weight=700 text-align="center" testId="empty-title"
             if not sidebar
               text (searching ? `No threads matching "${query}".` : selectedProject != "" ? "Choose another project or create a new task." : selectedEnvironment != "" ? "Choose another environment or create a new task." : "Create a task to start a new coding session.") font="-exact-body" color="muted" text-align="center" testId="empty-thread-detail"
-      for threads, groupIndex in [activeThreads, displayedWorking] key=groupIndex
+      for threads, groupIndex in [activeThreads, displayedWorking] key=(groupIndex == 0 ? "active" : "working")
         section
           if groupIndex == 1 and workingThreads.length > 0
             button press=toggleWorking appearance="none" padding="14px 17.5px 5.25px" width="100%" box-sizing="border-box" aria-label="Working threads" testId="working-threads"

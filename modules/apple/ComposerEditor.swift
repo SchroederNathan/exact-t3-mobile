@@ -120,7 +120,7 @@ private final class ComposerEditorView: UIView, UITextViewDelegate, UIGestureRec
   private var textFont: UIFont { UIFont(name: "DMSans-Regular", size: 16) ?? .systemFont(ofSize: 16) }
   private var chipFont: UIFont { UIFont(name: "DMSans-Medium", size: 16) ?? .systemFont(ofSize: 16, weight: .medium) }
   private var ink: UIColor { UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 245 / 255, alpha: 1) : UIColor(red: 39 / 255, green: 39 / 255, blue: 42 / 255, alpha: 1) } }
-  private var accent: UIColor { UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 0.43, green: 0.62, blue: 1, alpha: 1) : UIColor(red: 0.10, green: 0.30, blue: 0.82, alpha: 1) } }
+  private var accent: UIColor { UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 52 / 255, green: 107 / 255, blue: 241 / 255, alpha: 1) : UIColor(red: 27 / 255, green: 78 / 255, blue: 216 / 255, alpha: 1) } }
 
   override init(frame: CGRect) {
     super.init(frame: frame)

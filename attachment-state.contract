@@ -484,12 +484,12 @@ members T3Code
         send viewerDismissed = dismissAttachment(viewer.presentationId)
         attachmentCleanup = attachmentCleanup.concat(viewer.items.filter(item => item.localPath == "" and attachmentCleanup.filter(entry => entry.path == item.path).length == 0).map(item => CleanupAttachment(threadId=viewer.threadId, draftId="", accessKey="", attachmentId="", path=item.path, revision=-1)))
       case none
-        attachmentError = attachmentError
+        attachmentViewer = none
     match galleryWork
       case some(work)
         send galleryCancelled = cancelGalleryWork(work)
       case none
-        attachmentError = attachmentError
+        galleryWork = none
     attachmentViewer = none
     galleryWork = none
     viewerDownloaded = none

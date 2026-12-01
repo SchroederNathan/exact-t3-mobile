@@ -35,7 +35,7 @@ private final class ComposerMetricsView: UIView {
       self?.dockedKeyboard = false
       self?.reportBottomOffset()
     })
-    #if canImport(UIKit, _version: 9127.0.85)
+    #if canImport(UIKit)
     if #available(iOS 27.1, *) {
       addInteraction(UIHingeInteraction { [weak self] _, update in
         guard let self, update.hinge != nil, !self.hasHinge else { return }
@@ -71,7 +71,7 @@ private final class ComposerMetricsView: UIView {
   private func reportBottomOffset() {
     guard let window else { return }
     var offset: CGFloat = 0
-    #if canImport(UIKit, _version: 9127.0.85)
+    #if canImport(UIKit)
     if #available(iOS 27.1, *) {
       let hasVerticalBar = traitCollection.verticalBarEdge != .unspecified
         || window.traitCollection.verticalBarEdge != .unspecified

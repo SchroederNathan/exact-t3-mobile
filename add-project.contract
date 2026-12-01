@@ -317,7 +317,7 @@ component AddProjectShell
   slot
   view
     scroll id=scrollId flex=1 min-height=0 background-color="screen"
-      column gap=10 padding="16px 20px calc(max(env(safe-area-inset-bottom), 18px) + 18px)"
+      column gap=10 padding="16px 20px calc(max(var(--exact-safe-area-inset-bottom), 18px) + 18px)"
         children
 
 component AddProjectSectionTitle

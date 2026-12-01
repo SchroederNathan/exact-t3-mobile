@@ -119,7 +119,7 @@ component ToolRow
               if tool.category != "reasoning"
                 for block in panel.blocks.filter(block => block.kind == "image") key=block.id
                   MediaImage(batch=media, threadId=threadId, viewKey=viewKey, messageId=rowId, blockId=block.id, alt=block.imageAlt, tableImage=false, inlineImage=false, seen=seenMedia, retry=retryMedia, open=openMedia)
-              for rendered, index in panel.images key=`${index}:${panel.retry}`
+              for rendered, index in panel.images key=`${rendered.url}:${rendered.alt}:${panel.retry}`
                 ToolOutputImage(source=rendered, threadId=threadId, rowId=rowId, retryRowId=(bodyOnly ? parentRowId : rowId), index=index, open=openImage, retry=retry)
               if tool.category == "reasoning"
                 scroll max-height=(bodyOnly ? "none" : 210) min-height=0 min-width=0 overflow-x="hidden" margin-left=(bodyOnly ? 0 : 24.5) padding-top=(bodyOnly ? 0 : 3.5) padding-bottom=(bodyOnly ? 0 : 3.5)
@@ -219,6 +219,7 @@ component ToolCommandOutput
     let moving = toolOutputField(fields, 5) == "true"
     let settled = toolOutputField(fields, 6) == "true"
     if fields.length == 8 and toolOutputField(fields, 0) == observationKey and height >= 0 and viewportHeight > 0 and offset >= 0
+      let prevHeight = contentHeight
       let atEnd = height - viewportHeight - offset <= 8
       contentHeight = height
       if moving
@@ -226,15 +227,15 @@ component ToolCommandOutput
         following = atEnd
         pendingEnd = false
         rearmTarget = none
-      else if not initialized or (height != contentHeight and following) or pendingEnd
-        pendingEnd = true
+      else if not initialized or (height != prevHeight and following) or pendingEnd
         if settled
           let target = max(0, height - viewportHeight)
           initialized = true
-          if pendingEnd and rearmTarget == none and offset >= target - 1 and offset <= target + 1
+          if rearmTarget == none and offset >= target - 1 and offset <= target + 1
             pendingEnd = false
             following = true
           else
+            pendingEnd = true
             commandEpoch = commandEpoch + 1
             if target == scrollTarget and (offset < target - 1 or offset > target + 1)
               scrollTarget = offset
@@ -242,6 +243,8 @@ component ToolCommandOutput
             else
               scrollTarget = target
               rearmTarget = none
+        else
+          pendingEnd = true
       else if settled
         following = atEnd
 

@@ -114,9 +114,10 @@ component ToolGroup
     let fields = message.split("\n")
     let geometry = toolGroupGeometry(fields)
     if fields.length == 8 and geometry.key == observationKey and geometry.contentHeight >= 0 and geometry.viewportHeight > 0 and geometry.scrollOffset >= 0
-      let following = toolGroupFollow(previousIds, ids, previousHeight, geometry.contentHeight, min(previousHeight, 256), geometry.scrollOffset, previousDetails != detailsKey, pointerHeld or geometry.userScrolling)
+      let detailsChanged = previousDetails != detailsKey
+      let following = toolGroupFollow(previousIds, ids, previousHeight, geometry.contentHeight, min(previousHeight, 256), geometry.scrollOffset, detailsChanged, pointerHeld or geometry.userScrolling)
       measuredHeight = geometry.contentHeight
-      if not initialized or geometry.contentHeight != previousHeight or previousDetails != detailsKey or pointerHeld or geometry.userScrolling or not toolGroupAppend(previousIds, ids)
+      if not initialized or geometry.contentHeight != previousHeight or detailsChanged or pointerHeld or geometry.userScrolling or not toolGroupAppend(previousIds, ids)
         measuredCount = rows.length
         previousHeight = geometry.contentHeight
         previousIds = ids
@@ -140,7 +141,7 @@ component ToolGroup
               initialized = true
               restoring = false
               rememberGeometry(geometry)
-      else if rearmTarget != none and (previousDetails != detailsKey or pendingKey != contentKey)
+      else if rearmTarget != none and (detailsChanged or pendingKey != contentKey)
         rearmTarget = none
       else if rearmTarget != none
         match rearmTarget

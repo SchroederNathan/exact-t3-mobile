@@ -274,7 +274,7 @@ final class T3NativeModule: ExactModule {
       item.backButtonDisplayMode = .minimal
       item.hidesBackButton = route.data[.hidesBack] == "true"
       if let sidebar = route.data[.sidebar] { container?.setSidebarHidden(sidebar == "hidden") }
-      #if canImport(UIKit, _version: 9127.0.85)
+      #if canImport(UIKit)
       if #available(iOS 27.1, *), style != "settings-sheet" {
         // Leading items belong to their own column; only trailing items move to the Duo rail.
         item.leftBarButtonItems?.forEach { $0.axisBehavior = .horizontalOnly }
@@ -445,7 +445,7 @@ private final class DeviceProbe: UIView {
     registerForTraitChanges([UITraitHorizontalSizeClass.self]) { (view: DeviceProbe, _: UITraitCollection) in
       view.publish()
     }
-    #if canImport(UIKit, _version: 9127.0.85)
+    #if canImport(UIKit)
     if #available(iOS 27.1, *) {
       addInteraction(UIHingeInteraction { [weak self] _, update in
         guard let self, update.hinge != nil, !self.hasHinge else { return }
@@ -469,7 +469,7 @@ private final class DeviceProbe: UIView {
   func publish() {
     guard window != nil else { return }
     var rail = false
-    #if canImport(UIKit, _version: 9127.0.85)
+    #if canImport(UIKit)
     if #available(iOS 27.1, *) { rail = traitCollection.verticalBarEdge != .unspecified }
     #endif
     let unfolded = traitCollection.horizontalSizeClass == .regular

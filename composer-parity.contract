@@ -319,12 +319,18 @@ members T3Code
 
   action queuedComposerStarted
     let normal = threadDraft(savedDrafts, draftEdits, activeComposerId)
+    let clearedEdit = ThreadDraft(activeDraft, text="", context="", attachments=[], freshContext=false, revision=activeDraft.revision + 1)
     if normal.text == "" and normal.attachments.length == 0
-      persistDraft(ThreadDraft(normal, text=composer, context=activeDraft.context, attachments=composerAttachments, revision=normal.revision + 1))
+      let recovered = ThreadDraft(normal, text=composer, context=activeDraft.context, attachments=composerAttachments, revision=normal.revision + 1)
+      draftEdits = draftEdits.filter(entry => entry.id != recovered.id and entry.id != clearedEdit.id).concat([recovered, clearedEdit])
+      send savedDraft = saveDraft(recovered)
+      send savedDraft = saveDraft(clearedEdit)
       composerQueueNotice = "That message already started. Your edit is back in the composer."
     else
+      draftEdits = draftEdits.filter(entry => entry.id != clearedEdit.id).concat([clearedEdit])
+      send savedDraft = saveDraft(clearedEdit)
       composerQueueNotice = "That message already started, so the edit was discarded."
-    restoreComposerDraft()
+    storeComposerSession(ComposerSession(composerSession, editingQueueId="", existingAttachments=[], backup=none, cursor=-1, selectionEnd=-1))
 
   action cancelQueuedComposer
     if not pending(composerQueueChanged)
