@@ -1646,12 +1646,19 @@ const sources: Sources = {
   },
   regroupNavigation: ([nav, split]) => regroupNavigation(nav, split),
   deviceTraits: (_args, _store, _storage, native) => {
-    if (!native?.available) return { kind: "web", rail: false, split: false };
+    if (!native?.available) return { kind: "web", rail: false, split: false, overlay: false, railEdge: "none" };
     native.watch("device");
     try {
-      return native.call({ op: "device" }) as Result<"deviceTraits">;
+      const raw = object(native.call({ op: "device" }));
+      return {
+        kind: string(raw.kind) || "phone",
+        rail: raw.rail === true,
+        split: raw.split === true,
+        overlay: raw.overlay === true,
+        railEdge: string(raw.railEdge) || "none",
+      };
     } catch {
-      return { kind: "phone", rail: false, split: false };
+      return { kind: "phone", rail: false, split: false, overlay: false, railEdge: "none" };
     }
   },
   loadEnvironmentState: async (_args, _store, storage) => {

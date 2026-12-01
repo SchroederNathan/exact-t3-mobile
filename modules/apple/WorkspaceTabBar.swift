@@ -10,7 +10,10 @@ private final class WorkspaceTabBar: UITabBar {
     let candidates = identified.isEmpty ? tabButtons(in: self) { _ in true } : identified
     // Pressing a tab adds a magnified copy of the row for the glass lens, without identifiers.
     // Sizing compose from it leaves compose enlarged until the bar lays out again.
-    let buttons = candidates.filter { convert($0.bounds, from: $0).size == $0.bounds.size }
+    let buttons = candidates.filter {
+      let converted = convert($0.bounds, from: $0).size
+      return abs(converted.width - $0.bounds.width) < 1 && abs(converted.height - $0.bounds.height) < 1
+    }
     let row = buttons.reduce(CGRect.null) { $0.union(convert($1.bounds, from: $1)) }
     if !row.isNull { onContentLayout?(row) }
   }
@@ -28,13 +31,20 @@ private final class WorkspaceTabBar: UITabBar {
   }
 }
 
-private final class T3SidebarTabBarView: UIView, UITabBarDelegate {
+final class T3SidebarTabBarView: UIView, UITabBarDelegate {
   var onSelectionChange: ((String) -> Void)?
   var onCompose: (() -> Void)?
   private let tabBar = WorkspaceTabBar()
   private let composeButton = UIButton(type: .system)
   private lazy var tabBarTrailing = tabBar.trailingAnchor.constraint(equalTo: trailingAnchor)
   private var itemsByTab: [String: UITabBarItem] = [:]
+  var tracksTransitions = false
+  var rootVisible = true {
+    didSet {
+      guard !tracksTransitions || window == nil else { return }
+      applyVisibility(rootVisible)
+    }
+  }
   var tabs = ["threads", "pullRequests", "usage", "settings"] {
     didSet { if tabs != oldValue { updateItems() } }
   }
@@ -50,6 +60,7 @@ private final class T3SidebarTabBarView: UIView, UITabBarDelegate {
     didSet {
       composeButton.isHidden = !showsCompose
       tabBarTrailing.constant = showsCompose ? (compact ? -64 : -76) : 0
+      tabBar.setNeedsLayout()
       setNeedsLayout()
     }
   }
@@ -66,8 +77,6 @@ private final class T3SidebarTabBarView: UIView, UITabBarDelegate {
   override init(frame: CGRect) {
     super.init(frame: frame)
     tabBar.itemPositioning = .fill
-    // iPad's regular bar uses a compressed inline row even with fill positioning.
-    // This floating sidebar control needs the same full-size items as a phone bar.
     if #available(iOS 17.0, *) {
       tabBar.traitOverrides.horizontalSizeClass = .compact
     }
@@ -79,8 +88,6 @@ private final class T3SidebarTabBarView: UIView, UITabBarDelegate {
       tabBarTrailing,
       tabBar.bottomAnchor.constraint(equalTo: bottomAnchor),
     ])
-    // UIKit's floating row changes with window geometry. Follow its laid-out items
-    // instead of estimating their position from a second set of safe-area updates.
     tabBar.onContentLayout = { [weak self] frame in self?.layoutCompose(alongside: frame) }
     composeButton.accessibilityLabel = "New chat"
     composeButton.addAction(UIAction { [weak self] _ in self?.onCompose?() }, for: .touchUpInside)
@@ -92,6 +99,28 @@ private final class T3SidebarTabBarView: UIView, UITabBarDelegate {
   }
 
   required init?(coder: NSCoder) { fatalError("init(coder:) is unavailable") }
+
+  func applyVisibility(_ visible: Bool) {
+    alpha = visible ? 1 : 0
+    transform = visible ? .identity : CGAffineTransform(translationX: 0, y: 24)
+    isUserInteractionEnabled = visible
+  }
+
+  func followTransition(toRoot: Bool, coordinator: UIViewControllerTransitionCoordinator?) {
+    guard tracksTransitions else { return }
+    guard let coordinator else {
+      applyVisibility(toRoot)
+      return
+    }
+    if toRoot { isUserInteractionEnabled = true }
+    coordinator.animate(alongsideTransition: { _ in
+      self.alpha = toRoot ? 1 : 0
+      self.transform = toRoot ? .identity : CGAffineTransform(translationX: 0, y: 24)
+    }, completion: { context in
+      let finalVisible = context.isCancelled ? !toRoot : toRoot
+      self.applyVisibility(finalVisible)
+    })
+  }
 
   private func configureCompose() {
     var configuration: UIButton.Configuration
@@ -138,6 +167,7 @@ private final class T3SidebarTabBarView: UIView, UITabBarDelegate {
   }
 
   override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+    guard alpha > 0.05, isUserInteractionEnabled else { return nil }
     if showsCompose, let target = composeButton.hitTest(convert(point, to: composeButton), with: event) {
       return target
     }
@@ -147,9 +177,9 @@ private final class T3SidebarTabBarView: UIView, UITabBarDelegate {
   override func didMoveToWindow() {
     super.didMoveToWindow()
     updateSelection()
+    if !tracksTransitions { applyVisibility(rootVisible) }
   }
 
-  // UIKit scales symbols independently unless bitmap assets and symbols share an image box.
   private func tabIcon(_ image: UIImage?) -> UIImage? {
     guard let image else { return nil }
     let canvas = CGSize(width: 28, height: 28)
@@ -174,8 +204,10 @@ private final class T3SidebarTabBarView: UIView, UITabBarDelegate {
 
 final class T3NativeModule: ExactModule {
   private var probe: DeviceProbe?
-  private var device = DeviceTraits(kind: "phone", rail: false, split: false)
+  private var device = DeviceTraits(kind: "phone", rail: false, split: false, overlay: false, railEdge: "none")
   private weak var container: WorkspaceContainer?
+  private var tabBars = NSHashTable<WorkspaceTabBarInstance>.weakObjects()
+  private var backGuards: [ObjectIdentifier: NSKeyValueObservation] = [:]
   private lazy var attachmentPreview = MainActor.assumeIsolated { AttachmentPreview(context: context) }
   private lazy var voice = MainActor.assumeIsolated { ComposerVoice(context: context, changed: { [weak self] in self?.context.changed("voice") }) }
   private lazy var connections = WorkspaceConnections { [weak self] in
@@ -200,11 +232,23 @@ final class T3NativeModule: ExactModule {
       return try MainActor.assumeIsolated { try connections.call(request) }
     }
     guard request["op"] as? String == "device" else { throw ExactNativeRefusal("t3 answers device") }
-    return ["kind": device.kind, "rail": device.rail, "split": device.split]
+    return [
+      "kind": device.kind,
+      "rail": device.rail,
+      "split": device.split,
+      "overlay": device.overlay,
+      "railEdge": device.railEdge,
+    ]
   }
 
   override func destroy() {
-    MainActor.assumeIsolated { attachmentPreview.end(); voice.cancel(); connections.destroy() }
+    MainActor.assumeIsolated {
+      attachmentPreview.end()
+      voice.cancel()
+      connections.destroy()
+      backGuards.values.forEach { $0.invalidate() }
+      backGuards.removeAll()
+    }
   }
 
   override func later(_ request: [String: Any], reply: ExactReply) {
@@ -219,7 +263,7 @@ final class T3NativeModule: ExactModule {
     }
   }
 
-  private let toolbarFollower = ToolbarFollower()
+  private lazy var toolbarFollower = ToolbarFollower(module: self)
 
   override func navigation(_ navigation: ExactNavigation) {
     MainActor.assumeIsolated { navigation.delegate = toolbarFollower }
@@ -229,10 +273,32 @@ final class T3NativeModule: ExactModule {
     MainActor.assumeIsolated {
       let container = WorkspaceContainer.make(contents)
       container?.apply(device)
+      container?.onOverlaySidebarChanged = { [weak self] hidden in
+        self?.notifyOverlaySidebar(hidden: hidden)
+      }
       self.container = container
       return container
     }
   }
+
+  fileprivate func registerTabBar(_ instance: WorkspaceTabBarInstance) {
+    tabBars.add(instance)
+  }
+
+  fileprivate func notifyOverlaySidebar(hidden: Bool) {
+    for bar in tabBars.allObjects {
+      bar.emitSidebar(hidden: hidden)
+    }
+  }
+
+  fileprivate func followNavigationTransition(toRoot: Bool, coordinator: UIViewControllerTransitionCoordinator?) {
+    guard !device.split && !device.rail else { return }
+    for bar in tabBars.allObjects {
+      bar.followTransition(toRoot: toRoot, coordinator: coordinator)
+    }
+  }
+
+  fileprivate var currentDevice: DeviceTraits { device }
 
   override func window(_ window: ExactWindow) {
     MainActor.assumeIsolated {
@@ -243,8 +309,11 @@ final class T3NativeModule: ExactModule {
           guard let self, self.device != traits else { return }
           self.device = traits
           self.container?.apply(traits)
+          self.toolbarFollower.updateKeyboardDismissItems()
           self.context.changed("device")
         }
+        probe.frame = host.bounds
+        probe.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         host.addSubview(probe)
         self.probe = probe
         window.owns(view: probe, "device probe: hinge and vertical bar edge")
@@ -262,16 +331,39 @@ final class T3NativeModule: ExactModule {
     }
   }
 
+  private func installBackGuard(on controller: UIViewController, hidesBack: Bool) {
+    let key = ObjectIdentifier(controller)
+    backGuards.removeValue(forKey: key)?.invalidate()
+    let item = controller.navigationItem
+    item.hidesBackButton = hidesBack
+    if hidesBack {
+      item.leftItemsSupplementBackButton = false
+      // Exact's NavigationBarIOS re-writes hidesBackButton on every sync without re-running routeHatch.
+      // Guard it on split detail roots so a rogue Back button never appears on the Duo rail.
+      let observation = item.observe(\.hidesBackButton, options: [.new]) { item, change in
+        if change.newValue == false {
+          item.hidesBackButton = true
+          item.leftItemsSupplementBackButton = false
+        }
+      }
+      backGuards[key] = observation
+    } else {
+      item.leftItemsSupplementBackButton = true
+    }
+  }
+
   override func route(_ route: ExactRoute) {
     MainActor.assumeIsolated {
       let item = route.controller.navigationItem
       let style = route.data[.workspaceHeader]
-      configureWorkspacePageTitle(item, bar: route.controller.navigationController?.navigationBar)
+      let isPage = style == "page"
+      configureWorkspacePageTitle(item, bar: route.controller.navigationController?.navigationBar, isPage: isPage)
       if #available(iOS 26.0, *), let subtitle = route.data[.reviewSubtitle] {
         item.subtitle = subtitle.isEmpty ? nil : subtitle
       }
       item.backButtonDisplayMode = .minimal
-      item.hidesBackButton = route.data[.hidesBack] == "true"
+      let hidesBack = route.data[.hidesBack] == "true"
+      installBackGuard(on: route.controller, hidesBack: hidesBack)
       if let sidebar = route.data[.sidebar] { container?.setSidebarHidden(sidebar == "hidden") }
       #if canImport(UIKit)
       if #available(iOS 27.1, *), style != "settings-sheet" {
@@ -279,7 +371,7 @@ final class T3NativeModule: ExactModule {
         item.leftBarButtonItems?.forEach { $0.axisBehavior = .horizontalOnly }
       }
       #endif
-      guard style == "brand" || style == "editor" || style == "settings-sheet" else { return }
+      guard style == "brand" || style == "editor" || style == "page" || style == "settings-sheet" else { return }
       if style == "settings-sheet" {
         item.rightBarButtonItems?.first { $0.accessibilityIdentifier == "save-settings" }?.tintColor = UIColor {
           $0.userInterfaceStyle == .dark
@@ -292,14 +384,16 @@ final class T3NativeModule: ExactModule {
         if #available(iOS 27.2, *) { item.titleAlignment = .leading }
       }
       let toolbarSearch = route.data[.searchPlacement] == "toolbar"
-      guard style != "editor" || toolbarSearch else { return }
+      let buttonSearch = route.data[.searchPlacement] == "button"
       if style == "brand" {
         let title = item.titleView as? WorkspaceBrandTitleView ?? WorkspaceBrandTitleView(frame: .zero)
         let searchButtonCount = item.searchController != nil && route.data[.searchPlacement] != "integrated" ? 1 : 0
         let itemCount = (item.leftBarButtonItems?.count ?? 0) + (item.rightBarButtonItems?.count ?? 0) + searchButtonCount
-        title.preferredWidth = max(120, route.controller.view.bounds.width - 32 - CGFloat(itemCount) * 44)
+        let availableWidth = max(140, route.controller.view.bounds.width - 36 - CGFloat(itemCount) * 48)
+        title.preferredWidth = availableWidth
         title.frame = CGRect(origin: .zero, size: title.intrinsicContentSize)
         title.stageName = route.data[.brandStage] ?? "DEV"
+        title.sectionTitle = item.title?.isEmpty == false ? item.title! : "Chats"
         item.titleView = title
         route.owns(view: title, "T3 wordmark and build-stage title")
       }
@@ -309,12 +403,14 @@ final class T3NativeModule: ExactModule {
         search.searchBar.autocapitalizationType = .none
         item.hidesSearchBarWhenScrolling = false
         if #available(iOS 26.0, *) {
+          // Keep the Search button in this screen's own navigation bar rather than delegating it to the hidden UITabBarController tabBar.
+          item.searchBarPlacementAllowsExternalIntegration = false
           let integrated = route.data[.searchPlacement] == "integrated" || toolbarSearch || style == "settings-sheet"
           item.preferredSearchBarPlacement = integrated ? .integrated : .integratedButton
           item.searchBarPlacementAllowsToolbarIntegration = integrated
           let placement = item.searchBarPlacementBarButtonItem
           let sheet = style == "settings-sheet"
-          let compactSheet = sheet && route.controller.traitCollection.horizontalSizeClass == .compact
+          let compactSheet = sheet && (route.controller.traitCollection.horizontalSizeClass == .compact || !self.device.rail)
           let filterId = "model-filters-button"
           let existing = route.controller.toolbarItems ?? []
           let filter = item.rightBarButtonItems?.first { $0.accessibilityIdentifier == filterId }
@@ -341,6 +437,31 @@ final class T3NativeModule: ExactModule {
           } else if integrated {
             toolbar.append(placement)
           }
+          // On folded Duo, place a dedicated glass magnifyingglass button on the vertical rail to activate search.
+          if buttonSearch && self.device.kind == "duo-folded" {
+            search.searchBar.showsCancelButton = false
+            var right = (item.rightBarButtonItems ?? []).filter { $0.accessibilityIdentifier != "workspace-folded-search" }
+            let trigger = UIBarButtonItem(
+              image: UIImage(systemName: "magnifyingglass"),
+              primaryAction: UIAction { [weak search] _ in
+                guard let search else { return }
+                if search.isActive {
+                  search.isActive = false
+                } else {
+                  search.isActive = true
+                  DispatchQueue.main.async {
+                    search.searchBar.searchTextField.becomeFirstResponder()
+                  }
+                }
+              }
+            )
+            trigger.accessibilityIdentifier = "workspace-folded-search"
+            trigger.accessibilityLabel = search.searchBar.placeholder ?? "Search"
+            right.append(trigger)
+            item.rightBarButtonItems = right
+          } else if let right = item.rightBarButtonItems, right.contains(where: { $0.accessibilityIdentifier == "workspace-folded-search" }) {
+            item.rightBarButtonItems = right.filter { $0.accessibilityIdentifier != "workspace-folded-search" }
+          }
           route.controller.toolbarItems = toolbar.isEmpty ? nil : toolbar
           if let navigation = route.navigation?.controller ?? route.controller.navigationController,
              navigation.topViewController == nil || navigation.topViewController === route.controller {
@@ -351,12 +472,16 @@ final class T3NativeModule: ExactModule {
         route.controller.toolbarItems = nil
         route.navigation?.controller.setToolbarHidden(true, animated: false)
       }
+      toolbarFollower.track(route.controller)
     }
   }
+
   override class var views: [String: ExactNativeFactory] {
     [
-      "workspace-tab-bar": ExactNativeFactory { props, events in
-        WorkspaceTabBarInstance(props: props, events: events)
+      "workspace-tab-bar": ExactNativeFactory(for: T3NativeModule.self) { module, props, events in
+        let instance = WorkspaceTabBarInstance(props: props, events: events)
+        module.registerTabBar(instance)
+        return instance
       },
       "workspace-composer-metrics": ExactNativeFactory { props, events in
         ComposerMetricsInstance(props: props, events: events)
@@ -388,7 +513,7 @@ final class T3NativeModule: ExactModule {
 
 let exactModule: ExactModule.Type = T3NativeModule.self
 
-private final class WorkspaceTabBarInstance: ExactNativeInstance {
+final class WorkspaceTabBarInstance: ExactNativeInstance {
   private let bar = T3SidebarTabBarView(frame: .zero)
 
   init(props: [String: String], events: ExactNativeEvents) {
@@ -405,10 +530,20 @@ private final class WorkspaceTabBarInstance: ExactNativeInstance {
     apply(props)
   }
 
+  func emitSidebar(hidden: Bool) {
+    events.message(hidden ? "sidebar:hidden" : "sidebar:shown")
+  }
+
+  func followTransition(toRoot: Bool, coordinator: UIViewControllerTransitionCoordinator?) {
+    bar.followTransition(toRoot: toRoot, coordinator: coordinator)
+  }
+
   private func apply(_ props: [String: String]) {
     bar.selectedTab = props["selected-tab"] ?? "threads"
     bar.compact = props["compact"] == "true"
     bar.showsCompose = props["shows-compose"] == "true"
+    bar.tracksTransitions = props["tracks-transitions"] == "true"
+    bar.rootVisible = props["root-visible"] != "false"
     bar.appearance = props["appearance"] ?? "system"
     if let hex = props["selected-color"]?.replacingOccurrences(of: "#", with: ""),
        let rgb = UInt32(hex, radix: 16) {
@@ -426,11 +561,15 @@ private final class WorkspaceTabBarInstance: ExactNativeInstance {
 struct DeviceTraits: Equatable {
   var kind: String
   var rail: Bool
-  /// A list and its detail sit side by side: the Expo app's `usesSplitView` on a Duo.
+  /// A list and its detail share a split view (tile on landscape Duo, overlay drawer on portrait Duo).
   var split: Bool
+  /// Portrait unfolded Duo uses an overlay sidebar drawer with floating tab bar inside the sidebar.
+  var overlay: Bool
+  /// Edge hosting the Duo vertical bar ("none", "left", or "right").
+  var railEdge: String
 }
 
-// Mirrors the Expo app's layout metrics: a hinge marks a Duo, its width class the pose.
+// Mirrors the Expo app's layout metrics: a hinge marks a Duo, usable width & vertical bar determine split vs overlay.
 private final class DeviceProbe: UIView {
   private let onChange: (DeviceTraits) -> Void
   private var hasHinge = false
@@ -441,7 +580,7 @@ private final class DeviceProbe: UIView {
     isUserInteractionEnabled = false
     isHidden = true
     isAccessibilityElement = false
-    registerForTraitChanges([UITraitHorizontalSizeClass.self]) { (view: DeviceProbe, _: UITraitCollection) in
+    registerForTraitChanges([UITraitHorizontalSizeClass.self, UITraitVerticalSizeClass.self]) { (view: DeviceProbe, _: UITraitCollection) in
       view.publish()
     }
     #if canImport(UIKit)
@@ -465,27 +604,109 @@ private final class DeviceProbe: UIView {
     publish()
   }
 
+  override func layoutSubviews() {
+    super.layoutSubviews()
+    publish()
+  }
+
   func publish() {
-    guard window != nil else { return }
+    guard let host = superview, window != nil else { return }
     var rail = false
+    var railEdge = "none"
     #if canImport(UIKit)
-    if #available(iOS 27.1, *) { rail = traitCollection.verticalBarEdge != .unspecified }
+    if #available(iOS 27.1, *) {
+      let edge = traitCollection.verticalBarEdge
+      rail = edge != .unspecified
+      if edge == .leading { railEdge = "left" }
+      else if edge == .trailing { railEdge = "right" }
+    }
     #endif
     let unfolded = traitCollection.horizontalSizeClass == .regular
-    let width = superview?.bounds.width ?? 0
+    let usableWidth = host.bounds.width - host.safeAreaInsets.left - host.safeAreaInsets.right
+    let height = host.bounds.height
+    let split = hasHinge && unfolded && usableWidth >= 600 && height >= 400
+    let overlay = split && !rail
     onChange(DeviceTraits(
       kind: hasHinge ? (unfolded ? "duo-unfolded" : "duo-folded") : "phone",
       rail: rail,
-      split: hasHinge && unfolded && width >= 600))
+      split: split,
+      overlay: overlay,
+      railEdge: railEdge))
   }
 }
 
-/// A stack's bottom toolbar follows the route it shows: the list's search field, nothing elsewhere.
+/// Manages toolbar visibility, smooth phone floating tab bar transitions, and Duo vertical-bar keyboard dismiss.
 private final class ToolbarFollower: NSObject, UINavigationControllerDelegate {
+  private weak var module: T3NativeModule?
+  private weak var activeController: UIViewController?
+  private var keyboardVisible = false
+  private var observers: [NSObjectProtocol] = []
+
+  init(module: T3NativeModule) {
+    self.module = module
+    super.init()
+    observers = [
+      NotificationCenter.default.addObserver(forName: UIResponder.keyboardWillShowNotification, object: nil, queue: .main) { [weak self] _ in
+        self?.keyboardVisible = true
+        self?.updateKeyboardDismissItems()
+      },
+      NotificationCenter.default.addObserver(forName: UIResponder.keyboardWillHideNotification, object: nil, queue: .main) { [weak self] _ in
+        self?.keyboardVisible = false
+        self?.updateKeyboardDismissItems()
+      },
+    ]
+  }
+
+  deinit {
+    observers.forEach(NotificationCenter.default.removeObserver)
+  }
+
+  func track(_ controller: UIViewController) {
+    if controller.navigationController?.topViewController === controller {
+      activeController = controller
+      applyKeyboardDismiss(on: controller)
+    }
+  }
+
+  func updateKeyboardDismissItems() {
+    if let controller = activeController {
+      applyKeyboardDismiss(on: controller)
+    }
+  }
+
+  private func applyKeyboardDismiss(on controller: UIViewController) {
+    let item = controller.navigationItem
+    let existing = item.rightBarButtonItems ?? []
+    let cleaned = existing.filter {
+      $0.accessibilityIdentifier != "workspace-dismiss-keyboard"
+        && $0.accessibilityIdentifier != "workspace-dismiss-keyboard-space"
+    }
+    let needsDismiss = keyboardVisible && module?.currentDevice.rail == true
+    guard needsDismiss else {
+      if cleaned.count != existing.count { item.rightBarButtonItems = cleaned }
+      return
+    }
+    let dismiss = UIBarButtonItem(
+      image: UIImage(systemName: "keyboard.chevron.compact.down"),
+      primaryAction: UIAction { _ in
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+      }
+    )
+    dismiss.accessibilityIdentifier = "workspace-dismiss-keyboard"
+    dismiss.accessibilityLabel = "Dismiss keyboard"
+    let space = UIBarButtonItem(barButtonSystemItem: .flexibleSpace, target: nil, action: nil)
+    space.accessibilityIdentifier = "workspace-dismiss-keyboard-space"
+    item.rightBarButtonItems = [dismiss, space] + cleaned
+  }
+
   func navigationController(_ navigationController: UINavigationController, willShow viewController: UIViewController, animated: Bool) {
+    activeController = viewController
     let hidden = viewController.toolbarItems?.isEmpty ?? true
     if navigationController.isToolbarHidden != hidden {
       navigationController.setToolbarHidden(hidden, animated: animated)
     }
+    let isRoot = navigationController.viewControllers.first === viewController
+    module?.followNavigationTransition(toRoot: isRoot, coordinator: navigationController.transitionCoordinator)
+    applyKeyboardDismiss(on: viewController)
   }
 }

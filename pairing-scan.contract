@@ -11,7 +11,7 @@ members T3Code
   state scanRoute = ""
   state scanTrack = ""
   state scanNotice = ""
-  derive pairingRoute = current.name == "addEnvironment" ? `${current.id}` : ""
+  derive pairingRoute = current.name == "addEnvironment" or current.name == "addEnvironmentSheet" ? `${current.id}` : ""
   derive scanConstraints = MediaTrackConstraints(deviceId=none, groupId=none, facingMode=some("environment"), width=none, height=none, aspectRatio=none, frameRate=none, resizeMode=none, zoom=none, torch=none, sampleRate=none, sampleSize=none, channelCount=none, echoCancellation=none, autoGainControl=none, noiseSuppression=none, latency=none)
   resource scanFormats = getSupportedFormats() as shape BarcodeFormats else empty()
   resource scanResult = detectedBarcodes(track=scanTrack, formats=["qr_code"]) as shape BarcodeScan else empty()

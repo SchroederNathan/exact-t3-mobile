@@ -68,6 +68,23 @@ private final class ComposerMetricsView: UIView {
     reportBottomOffset()
   }
 
+  private func isExternalSearchFieldFocused(in view: UIView) -> Bool {
+    if view.isFirstResponder {
+      var cursor: UIView? = view
+      while let current = cursor {
+        if current is UISearchBar || current is UISearchTextField {
+          return true
+        }
+        cursor = current.superview
+      }
+      return false
+    }
+    for subview in view.subviews {
+      if isExternalSearchFieldFocused(in: subview) { return true }
+    }
+    return false
+  }
+
   private func reportBottomOffset() {
     guard let window else { return }
     var offset: CGFloat = 0
@@ -80,15 +97,14 @@ private final class ComposerMetricsView: UIView {
       if hasHinge || hasVerticalBar, let root = (responder as? UIViewController)?.viewIfLoaded {
         let barInset = root.edgeInsets(for: .bar(onEdge: UIRectEdge.bottom, extent: 48)).bottom
         if barInset > 0 {
-          // Expo aligns the pill to the native bar edge, replacing its ordinary safe area and 6pt gutter.
           offset = max(0, barInset - 6) - root.safeAreaInsets.bottom
         }
       }
     }
     #endif
-    // The reference sticky host cancels its bottom inset and adds an 8pt
-    // opened-keyboard offset; its 6pt pill gutter therefore overlaps by 2pt.
-    let softwareKeyboard = dockedKeyboard ?? (window.keyboardLayoutGuide.layoutFrame.height > max(100, window.safeAreaInsets.bottom + 80))
+    // Sidebar search focusing on split Duo must not lift the detail thread's composer.
+    let externalSearch = isExternalSearchFieldFocused(in: window)
+    let softwareKeyboard = !externalSearch && (dockedKeyboard ?? (window.keyboardLayoutGuide.layoutFrame.height > max(100, window.safeAreaInsets.bottom + 80)))
     if softwareKeyboard { offset = -8 }
     guard bottomOffset != offset else { return }
     bottomOffset = offset

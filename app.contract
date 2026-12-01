@@ -32,6 +32,7 @@ shape UndoViewport
 routes nav
   tab threads "/"
   tab threadDetail "/detail"
+    addEnvironmentSheet "/add-environment"
     thread "/threads/:id"
       inspector "/threads/:id/inspect/:kind"
       gitOverview "/threads/:id/git"
@@ -54,6 +55,7 @@ routes nav
       draftBranch "/threads/:id/branch"
   tab pullRequests "/pulls"
     pullFilterSearch "/pulls/filter/:kind/search"
+  tab pullRequestDetail "/pulls/detail"
     pullRequest "/pulls/:project/:number"
       pullDiscussion "/pulls/:project/:number/discussion/:thread"
       pullCommit "/pulls/:project/:number/commit/:oid"
@@ -130,6 +132,8 @@ shape Device
   kind: string
   rail: bool
   split: bool
+  overlay: bool
+  railEdge: string
 
 shape ShareSupport
   canShare: bool
@@ -896,14 +900,16 @@ component T3Code
   resource shareSupport = exactPage() as shape ShareSupport
   resource environmentState = loadEnvironmentState() as shape EnvironmentState else empty()
   state pullEnvironment = "" persist
-  derive commitRoute = current.name == "pullCommit" or current.name == "pullCommitFile" or current.name == "pullCommitPicker"
-  derive commitOid = commitRoute ? current.params.oid : ""
-  derive diffScreen = current.name == "pullFile" or current.name == "pullCommit" or current.name == "pullCommitFile"
-  derive pickerScreen = current.name == "pullFilesSheet" or current.name == "pullCommitPicker"
-  derive pullDetailRoute = current.name == "pullRequest" or diffScreen or pickerScreen or current.name == "pullDiscussion"
-  derive pullWorkspace = current.name == "pullRequests" or pullDetailRoute or current.name == "pullFilterSearch"
+  derive pullActive = visibleTab == "pullRequests"
+  derive activePullRoute = split ? pullRoute : current
+  derive commitRoute = pullActive and (activePullRoute.name == "pullCommit" or activePullRoute.name == "pullCommitFile" or activePullRoute.name == "pullCommitPicker")
+  derive commitOid = commitRoute ? activePullRoute.params.oid : ""
+  derive diffScreen = pullActive and (activePullRoute.name == "pullFile" or activePullRoute.name == "pullCommit" or activePullRoute.name == "pullCommitFile")
+  derive pickerScreen = pullActive and (activePullRoute.name == "pullFilesSheet" or activePullRoute.name == "pullCommitPicker")
+  derive pullDetailRoute = pullActive and (activePullRoute.name == "pullRequest" or diffScreen or pickerScreen or activePullRoute.name == "pullDiscussion")
+  derive pullWorkspace = pullActive or pullDetailRoute or current.name == "pullFilterSearch"
   derive selectedPullEnvironment = environmentState.items.filter(env => env.id == pullEnvironment).length > 0 ? pullEnvironment : ""
-  resource pullLink = parsePullLink(pullDetailRoute ? current.params.project : "", pullDetailRoute ? current.params.number : "") as shape PullRef[] else empty()
+  resource pullLink = parsePullLink(pullDetailRoute ? activePullRoute.params.project : "", pullDetailRoute ? activePullRoute.params.number : "") as shape PullRef[] else empty()
   derive pullLinkEnvironment = match first(pullLink) { case some(ref) => ref.environmentId, case none => "" }
   derive wantedPullEnvironment = pullLinkEnvironment != "" ? pullLinkEnvironment : selectedPullEnvironment
   derive defaultEnvironmentId = match first(environmentState.items.filter(env => env.enabled)) { case some(env) => env.id, case none => "" }
@@ -1048,7 +1054,7 @@ component T3Code
       pullPageIndex = 0
   task resetHiddenPullPages when not pullWorkspace key=current.name
     change(resetPullPages)
-  derive matchingPulls = pullRequests.items.filter(item => pullDetailRoute and (item.routeKey == current.params.project or item.projectId == current.params.project) and `${item.number}` == current.params.number)
+  derive matchingPulls = pullRequests.items.filter(item => pullDetailRoute and (item.routeKey == activePullRoute.params.project or item.projectId == activePullRoute.params.project) and `${item.number}` == activePullRoute.params.number)
   derive listedRefs = matchingPulls.map(item => PullRef(environmentId=item.environmentId, projectId=item.projectId, host=item.host, repository=item.repository, number=item.number, routeKey=item.routeKey))
   derive pullRefs = pullLink.length > 0 ? pullLink.filter(ref => catalog.environments.filter(env => env.id == ref.environmentId and env.enabled and env.status == "Connected").length > 0) : listedRefs
   resource pullRequestDetail = loadPullRequestDetail(pullRefs) as shape PullRequestDetail else empty()
@@ -1065,8 +1071,8 @@ component T3Code
     if descriptionExpanded
       scrollIntoView("pull-description-heading", block="start", behavior="instant")
     descriptionExpanded = not descriptionExpanded
-  derive activityLocation = `${current.id}:${current.params.project}:${current.params.number}`
-  task startActivity when current.name == "pullRequest" key=activityLocation
+  derive activityLocation = `${activePullRoute.id}:${activePullRoute.params.project}:${activePullRoute.params.number}`
+  task startActivity when pullActive and activePullRoute.name == "pullRequest" key=activityLocation
     change(resetActivityOptions)
   action resetActivityOptions
     if activityVisit != activityLocation
@@ -1087,9 +1093,9 @@ component T3Code
     activityResolved = not activityResolved
   action orderActivity
     activityNewest = not activityNewest
-  derive discussionKey = current.name == "pullDiscussion" and correctActivity ? `${pullRequestActivity.key}:${current.params.thread}` : ""
-  derive discussionSeed = pullRequestActivity.discussions.filter(item => discussionKey != "" and item.id == current.params.thread)
-  derive discussionVisit = current.name == "pullDiscussion" ? `${current.id}:${current.params.project}:${current.params.number}:${current.params.thread}` : ""
+  derive discussionKey = pullActive and activePullRoute.name == "pullDiscussion" and correctActivity ? `${pullRequestActivity.key}:${activePullRoute.params.thread}` : ""
+  derive discussionSeed = pullRequestActivity.discussions.filter(item => discussionKey != "" and item.id == activePullRoute.params.thread)
+  derive discussionVisit = pullActive and activePullRoute.name == "pullDiscussion" ? `${activePullRoute.id}:${activePullRoute.params.project}:${activePullRoute.params.number}:${activePullRoute.params.thread}` : ""
   derive canDiscuss = currentPullDetail and discussionSeed.length == 1 and pullRequestDetail.discussionAccess != ""
   derive replyAllowed = canDiscuss and pullRequestDetail.canReply
   derive resolveAllowed = canDiscuss and pullRequestDetail.canResolve and discussionSeed.filter(thread => thread.resolutionAllowed).length == 1
@@ -1108,7 +1114,7 @@ component T3Code
   action postDiscussionReply
     if replyAllowed and not discussionBusy and shownDraft.trim() != ""
       writeMessage = ""
-      send discussionWrite = writePullDiscussion(pullRefs, discussionKey, discussionVisit, current.params.thread, pullRequestDetail.discussionAccess, "reply", shownDraft, false)
+      send discussionWrite = writePullDiscussion(pullRefs, discussionKey, discussionVisit, activePullRoute.params.thread, pullRequestDetail.discussionAccess, "reply", shownDraft, false)
   action toggleDiscussionResolution
     if resolveAllowed and not discussionBusy
       match first(discussionSeed)
@@ -1117,7 +1123,7 @@ component T3Code
             replyDraft = ""
           replyVisit = discussionVisit
           writeMessage = ""
-          send discussionWrite = writePullDiscussion(pullRefs, discussionKey, discussionVisit, current.params.thread, pullRequestDetail.discussionAccess, "resolve", "", not thread.resolved)
+          send discussionWrite = writePullDiscussion(pullRefs, discussionKey, discussionVisit, activePullRoute.params.thread, pullRequestDetail.discussionAccess, "resolve", "", not thread.resolved)
         case none
           writeMessage = ""
   action afterDiscussionWrite
@@ -1141,9 +1147,9 @@ component T3Code
   resource discussionRows = mergeDiscussionPosts(discussionSeed, discussionCacheKey == discussionKey ? discussionExtra : []) as shape DiscussionPost[] else empty()
   mutation moreDiscussion as shape DiscussionPage then afterDiscussionPage
   action openDiscussion(id: string)
-    if current.name == "pullRequest" and correctActivity and pullRequestActivity.discussions.filter(thread => thread.id == id).length == 1
+    if pullActive and activePullRoute.name == "pullRequest" and correctActivity and pullRequestActivity.discussions.filter(thread => thread.id == id).length == 1
       discussionCacheKey = ""
-      nav = push(nav,path("pullDiscussion",current.params.project,current.params.number,id))
+      nav = push(split ? pullNav : nav, path("pullDiscussion", activePullRoute.params.project, activePullRoute.params.number, id))
   action loadDiscussionPage
     if discussionSeed.length == 1 and discussionKey != "" and discussionCursor != "" and not discussionBusy
       let cursor = discussionCursor
@@ -1154,7 +1160,7 @@ component T3Code
         discussionNext = cursor
         discussionCacheKey = discussionKey
       discussionError = ""
-      send moreDiscussion = nextDiscussionPosts(pullRefs, discussionKey, current.params.thread, cursor)
+      send moreDiscussion = nextDiscussionPosts(pullRefs, discussionKey, activePullRoute.params.thread, cursor)
   action afterDiscussionPage
     match moreDiscussion
       case some(reply)
@@ -1206,15 +1212,15 @@ component T3Code
   action openFilePicker
     if diffScreen
       foldedPullDirectories = []
-      nav = push(nav, commitRoute ? path("pullCommitPicker", current.params.project,current.params.number,commitOid) : path("pullFilesSheet", current.params.project, current.params.number, current.params.file))
+      nav = push(split ? pullNav : nav, commitRoute ? path("pullCommitPicker", activePullRoute.params.project, activePullRoute.params.number, commitOid) : path("pullFilesSheet", activePullRoute.params.project, activePullRoute.params.number, activePullRoute.params.file))
   action foldFileDirectory(directory: string)
     foldedPullDirectories = foldedPullDirectories.includes(directory) ? foldedPullDirectories.filter(item => item != directory) : foldedPullDirectories.concat([directory])
   action jumpFromFilePicker(file: string)
     if pickerScreen and visiblePullFiles.filter(item => item.path == file).length == 1
-      let next = commitRoute ? path("pullCommitFile",current.params.project,current.params.number,commitOid,file) : path("pullFile", current.params.project, current.params.number, file)
+      let next = commitRoute ? path("pullCommitFile", activePullRoute.params.project, activePullRoute.params.number, commitOid, file) : path("pullFile", activePullRoute.params.project, activePullRoute.params.number, file)
       collapsedDiffFiles = collapsedDiffFiles.filter(item => item != file)
       diffJumped = ""
-      nav = replace(back(nav), next)
+      nav = replace(back(split ? pullNav : nav), next)
   derive visibleViewedCount = visiblePullFiles.filter(file => viewedFiles.paths.includes(file.path)).length
   action togglePullTests
     selectedDiffLine = ""
@@ -1223,8 +1229,8 @@ component T3Code
     hidePullTests = not hidePullTests
   action retryPullFiles
     pullFileRevision = pullFileRevision + 1
-  derive diffPath = current.name == "pullFile" or current.name == "pullFilesSheet" or current.name == "pullCommitFile" ? current.params.file : ""
-  derive diffVisit = diffScreen ? `${current.id}:${commitOid}:${diffPath}` : ""
+  derive diffPath = activePullRoute.name == "pullFile" or activePullRoute.name == "pullFilesSheet" or activePullRoute.name == "pullCommitFile" ? activePullRoute.params.file : ""
+  derive diffVisit = diffScreen ? `${activePullRoute.id}:${commitOid}:${diffPath}` : ""
   derive diffFileFound = (commitRoute and diffPath == "" and rawPullFiles.key == diffScope and diffScope != "") or pullFiles.files.filter(file => file.path == diffPath).length > 0
   derive diffVisibleFiles = pullFiles.files.filter(file => not hidePullTests or not file.testFile or (file.path == diffPath and filteredDiffVisit != diffVisit))
   resource diffRows = pullDiffRows(diffScreen or pickerScreen ? diffVisibleFiles : [], collapsedDiffFiles) as shape PullDiffRow[] else empty()
@@ -1237,11 +1243,11 @@ component T3Code
     diffJumped = diffVisit
   action openPullFile(project: string, number: number, file: string)
     collapsedDiffFiles = []
-    nav = push(nav, path("pullFile", project, `${number}`, file))
+    nav = push(split ? pullNav : nav, path("pullFile", project, `${number}`, file))
   action openPullCommit(oid: string)
-    if correctActivity and current.name == "pullRequest" and pullRequestActivity.events.filter(event => event.kind == "commit" and event.id == oid).length == 1
+    if correctActivity and pullActive and activePullRoute.name == "pullRequest" and pullRequestActivity.events.filter(event => event.kind == "commit" and event.id == oid).length == 1
       collapsedDiffFiles = []
-      nav = push(nav, path("pullCommit",current.params.project,current.params.number,oid))
+      nav = push(split ? pullNav : nav, path("pullCommit", activePullRoute.params.project, activePullRoute.params.number, oid))
   action foldDiffFile(file: string)
     if selectedDiffRows.filter(line => line.path == file).length > 0
       selectedDiffLine = ""
@@ -1251,14 +1257,14 @@ component T3Code
   state viewedPendingPath = ""
   derive viewedError = match changedViewedFile { case some(reply) => viewedScope and reply.key == viewedFiles.key ? reply.error : "", case none => "" }
   action toggleViewedFile(file: string)
-    if current.name == "pullFile" and viewedScope and viewedFiles.writable and not pending(changedViewedFile) and not pending(viewedFiles) and diffVisibleFiles.filter(item => item.path == file).length == 1
+    if pullActive and activePullRoute.name == "pullFile" and viewedScope and viewedFiles.writable and not pending(changedViewedFile) and not pending(viewedFiles) and diffVisibleFiles.filter(item => item.path == file).length == 1
       viewedPendingKey = viewedFiles.key
       viewedPendingPath = file
       send changedViewedFile = changeViewedFile(pullRefs, viewedFiles.key, viewedFiles.access, file, not viewedFiles.paths.includes(file))
   action afterViewedFile
     match changedViewedFile
       case some(reply)
-        if reply.error == "" and current.name == "pullFile" and pullRefs.filter(ref => `${ref.routeKey}:${ref.number}` == reply.key).length == 1 and diffVisibleFiles.filter(item => item.path == reply.path).length == 1
+        if reply.error == "" and pullActive and activePullRoute.name == "pullFile" and pullRefs.filter(ref => `${ref.routeKey}:${ref.number}` == reply.key).length == 1 and diffVisibleFiles.filter(item => item.path == reply.path).length == 1
           if reply.viewed and selectedDiffRows.filter(line => line.path == reply.path).length > 0
             selectedDiffLine = ""
           collapsedDiffFiles = reply.viewed ? collapsedDiffFiles.filter(path => path != reply.path).concat([reply.path]) : collapsedDiffFiles.filter(path => path != reply.path)
@@ -1571,24 +1577,27 @@ component T3Code
   derive currentPullDetail = pullRefs.filter(ref => `${ref.routeKey}:${ref.number}` == pullRequestDetail.key).length == 1
   state pullSectionVisit = ""
   state chosenPullSection = "Overview"
-  derive visiblePullSection = current.name == "pullRequest" and pullSectionVisit == `${current.id}:${current.params.project}:${current.params.number}` ? chosenPullSection : "Overview"
+  derive visiblePullSection = pullActive and activePullRoute.name == "pullRequest" and pullSectionVisit == `${activePullRoute.id}:${activePullRoute.params.project}:${activePullRoute.params.number}` ? chosenPullSection : "Overview"
   action choosePullSection(section: string)
-    if current.name == "pullRequest" and ["Overview", "Activity"].includes(section)
-      pullSectionVisit = `${current.id}:${current.params.project}:${current.params.number}`
+    if pullActive and activePullRoute.name == "pullRequest" and ["Overview", "Activity"].includes(section)
+      pullSectionVisit = `${activePullRoute.id}:${activePullRoute.params.project}:${activePullRoute.params.number}`
       chosenPullSection = section
   derive selectedPullRequest = first(currentPullDetail and pullRequestDetail.items.length == 1 ? pullRequestDetail.items : matchingPulls.length == 1 ? matchingPulls : [])
   derive reviewRepository = match first(pullRefs) { case some(ref) => ref.repository, case none => "" }
-  derive reviewDiffSubtitle = `${commitRoute ? commitOid.slice(0, 7) : `#${current.params.number}`} · ${diffVisibleFiles.length} ${diffVisibleFiles.length == 1 ? "file" : "files"}`
+  derive reviewDiffSubtitle = `${commitRoute ? commitOid.slice(0, 7) : `#${activePullRoute.params.number}`} · ${diffVisibleFiles.length} ${diffVisibleFiles.length == 1 ? "file" : "files"}`
   action sharePullLink(title: string, url: string)
-    if current.name == "pullRequest" and shareSupport.canShare and url != ""
+    if pullActive and activePullRoute.name == "pullRequest" and shareSupport.canShare and url != ""
       share(title=title, url=url)
   derive duoFolded = device.kind == "duo-folded"
   derive duoDevice = duoFolded or device.kind == "duo-unfolded"
   derive split = device.split
+  state builtSidebarTabs: string[] = ["threads"]
   derive threadNav = nav.tab == "threadDetail" ? nav : select(nav, "threadDetail")
+  derive pullNav = nav.tab == "pullRequestDetail" ? nav : select(nav, "pullRequestDetail")
   derive settingsNav = nav.tab == "settingsDetail" ? nav : select(nav, "settingsDetail")
-  derive visibleTab = nav.tab == "threadDetail" ? "threads" : nav.tab == "settingsDetail" ? "settings" : nav.tab
+  derive visibleTab = nav.tab == "threadDetail" ? "threads" : nav.tab == "pullRequestDetail" ? "pullRequests" : nav.tab == "settingsDetail" ? "settings" : nav.tab
   derive threadRoute = split ? top(threadNav) : current
+  derive pullRoute = split ? top(pullNav) : current
   derive activeComposerId = visibleTab == "threads" and threadRoute.url.startsWith("/threads/") ? threadRoute.params.id : ""
   derive activeDraftKey = isDraftKey(activeComposerId) ? activeComposerId : ""
   derive activeThreadId = activeDraftKey != "" or launching(allDrafts, activeComposerId) ? "" : activeComposerId
@@ -1604,14 +1613,14 @@ component T3Code
   resource toolPanels = loadToolPanels(activeToolThreadId, toolViewKey, toolRequests, toolImageClock) with time.epochAtZero + toolImageNow as shape ToolBatch else empty()
   derive visitShell = match first(selectedThread(catalog, activeThreadId)) { case some(thread) => thread.visit, case none => VisitMetadata(ready=false, supported=false, at="", watermark=-1, seen=-1, urgent=false) }
   derive atRoot = current.name == "threads" or current.name == "pullRequests" or current.name == "usage" or current.name == "settings"
-  derive needsRegroup = split ? nav.tab == "threads" or nav.tab == "settings" or depth(select(nav, "threads")) > 1 or depth(select(nav, "settings")) > 1 : nav.tab == "threadDetail" or nav.tab == "settingsDetail" or depth(threadNav) > 1 or depth(settingsNav) > 1
+  derive needsRegroup = split ? nav.tab == "threads" or nav.tab == "pullRequests" or nav.tab == "settings" or depth(select(nav, "threads")) > 1 or depth(select(nav, "pullRequests")) > 1 or depth(select(nav, "settings")) > 1 : nav.tab == "threadDetail" or nav.tab == "pullRequestDetail" or nav.tab == "settingsDetail" or depth(threadNav) > 1 or depth(pullNav) > 1 or depth(settingsNav) > 1
   derive searchText = query.trim().slice(0, 200).trim()
   derive searchHosts = (current.name == "threads" or (split and visibleTab == "threads" and not sidebarHidden)) and searchText.length >= 2 and searchText == messageQuery ? catalog.environments.filter(host => host.enabled and host.status == "Connected" and (selectedEnvironment == "" or host.id == selectedEnvironment) and (selectedProject == "" or catalog.projects.filter(project => project.id == selectedProject and project.environmentId == host.id).length > 0)).map(host => host.id) : []
   resource messageResults = searchMessages(host, messageQuery, selectedProject) for host in searchHosts key=host as shape SearchReply transient
   derive searchHits = messageResults.filter(reply => reply.query == searchText).map(reply => reply.hits).flat()
   derive visibleThreads = filteredThreads(catalog.threads, selectedEnvironment, searchText.toLowerCase(), searchHits).filter(thread => selectedProject == "" or thread.projectId == selectedProject)
   derive agesVisible = (current.name == "threads" or (split and visibleTab == "threads" and not sidebarHidden)) and visibleThreads.filter(thread => thread.wakeAt > time.epochAtZero or (thread.settled ? showSettled or searchText != "" or (split and thread.id == activeThreadId) : thread.status == "" and (thread.pinRank >= 0 or not thread.working or showWorking or searchText != "" or (split and thread.id == activeThreadId)))).length > 0
-  derive listClockVisible = agesVisible or (current.name == "pullRequests" and pullRequests.items.length > 0) or (current.name == "pullRequest" and pullRefs.length == 1)
+  derive listClockVisible = agesVisible or (visibleTab == "pullRequests" and pullRequests.items.length > 0) or (pullDetailRoute and pullRefs.length == 1)
   task startThreadListClock when listClockVisible key=listClockVisible
     change(sampleThreadListClock)
   task tickThreadListClock when listClockVisible
@@ -1789,7 +1798,7 @@ component T3Code
   action openTurnReview(threadId: string, turnCount: number)
     cancelForkNavigation()
     clearForceStopDialogs()
-    nav = push(nav, path("turnReview", threadId, `${turnCount}`))
+    nav = push(split ? threadNav : nav, path("turnReview", threadId, `${turnCount}`))
 
   action retryTurnReview
     reviewRetry = reviewRetry + 1
@@ -1882,7 +1891,12 @@ component T3Code
   action afterSettingsClose
     if match settingsClosed { case some(reply) => reply.ok, case none => false }
       send persistedModelSettings = persistModelSettings()
-      nav = go(nav, path("thread", settingsThreadId))
+      nav = go(split ? threadNav : nav, path("thread", settingsThreadId))
+      settingsThreadId = ""
+  task clearAbandonedSettings when settingsThreadId != "" and threadRoute.name != "threadSettings" and threadRoute.name != "settingChoice" and not pending(settingsOpened) and not pending(settingsClosed) key=`${settingsThreadId}:${threadRoute.id}`
+    after(1, resetAbandonedSettings)
+  action resetAbandonedSettings
+    if settingsThreadId != "" and threadRoute.name != "threadSettings" and threadRoute.name != "settingChoice"
       settingsThreadId = ""
   action searchModels(value: string)
     modelQuery = value
@@ -2031,7 +2045,14 @@ component T3Code
       usageWindowTime = performanceNow()
     cancelForkNavigation()
     clearForceStopDialogs()
-    nav = select(nav, split and name == "threads" ? "threadDetail" : split and name == "settings" ? "settingsDetail" : name)
+    if split and (name == "settings" or name == "pullRequests") and not builtSidebarTabs.includes(name)
+      builtSidebarTabs = builtSidebarTabs.concat([name])
+      nav = select(nav, name)
+    else if split and name == "settings"
+      let target = select(settingsNav, "settingsDetail")
+      nav = depth(target) == 1 ? push(target, "/environments") : target
+    else
+      nav = select(nav, split and name == "threads" ? "threadDetail" : split and name == "pullRequests" ? "pullRequestDetail" : split and name == "settings" ? "settingsDetail" : name)
 
   action search(value: string)
     query = value
@@ -2056,7 +2077,13 @@ component T3Code
   action openEnvironments
     changeErrorDismissed = true
     removeErrorDismissed = true
-    nav = go(split ? select(settingsNav, "settingsDetail") : nav, "/environments")
+    if device.overlay
+      sidebarHidden = true
+    if split
+      let root = go(select(settingsNav, "settingsDetail"), "/settings/detail")
+      nav = push(root, "/environments")
+    else
+      nav = go(nav, "/environments")
 
   action refreshUsage
     usageWindowTime = performanceNow()
@@ -2074,7 +2101,13 @@ component T3Code
     usageRefresh = 0
 
   action openKeyboardSettings
-    nav = push(split ? settingsNav : nav, "/settings/keyboard")
+    if device.overlay
+      sidebarHidden = true
+    if split
+      let root = go(select(settingsNav, "settingsDetail"), "/settings/detail")
+      nav = push(root, "/settings/keyboard")
+    else
+      nav = push(nav, "/settings/keyboard")
 
   action selectReturnBehavior(value: string)
     composerReturnBehavior = value
@@ -2144,6 +2177,10 @@ component T3Code
     pairErrorDismissed = true
     nav = split ? push(select(settingsNav, "settingsDetail"), "/environments/new") : push(nav, "/environments/new")
 
+  action addEnvironmentFromHome
+    pairErrorDismissed = true
+    nav = push(split ? threadNav : nav, "/add-environment")
+
   action editAddress(value: string)
     clearPairingScan()
     pairErrorDismissed = true
@@ -2166,7 +2203,7 @@ component T3Code
     send paired = command("pair", address.trim(), code.trim())
 
   action afterPair
-    if pairError == "" and current.name == "addEnvironment"
+    if pairError == "" and (current.name == "addEnvironment" or current.name == "addEnvironmentSheet")
       haptic("success")
       nav = back(nav)
       address = ""
@@ -2177,7 +2214,7 @@ component T3Code
   action follow(url: string)
     cancelForkNavigation()
     clearForceStopDialogs()
-    let base = split and nav.tab == "threads" ? threadNav : split and nav.tab == "settings" ? settingsNav : nav
+    let base = split and nav.tab == "threads" ? threadNav : split and nav.tab == "pullRequests" ? pullNav : split and nav.tab == "settings" ? settingsNav : nav
     let followed = go(base, url)
     nav = followed.next == base.next ? followed : open(base, url)
 
@@ -2206,7 +2243,14 @@ component T3Code
       pullPageIndex = 0
 
   action openPullRequest(projectId: string, number: number)
-    nav = push(nav, path("pullRequest", projectId, `${number}`))
+    if device.overlay
+      sidebarHidden = true
+    let url = path("pullRequest", projectId, `${number}`)
+    if split
+      let base = select(pullNav, "pullRequestDetail")
+      nav = depth(base) == 2 and top(base).name == "pullRequest" ? replace(base, url) : push(go(base, "/pulls/detail"), url)
+    else
+      nav = push(nav, url)
 
   action backPullRequest
     nav = back(nav)
@@ -2218,9 +2262,13 @@ component T3Code
   action openThread(url: string)
     cancelForkNavigation()
     clearForceStopDialogs()
-    let base = split ? threadNav : nav
-    let detail = activeThreadId != "" ? go(base, path("thread", activeThreadId)) : base
-    nav = split and depth(detail) > 1 ? replace(detail, url) : go(detail, url)
+    if device.overlay
+      sidebarHidden = true
+    if split
+      let base = select(threadNav, "threadDetail")
+      nav = depth(base) == 2 and top(base).name == "thread" ? replace(base, url) : push(go(base, "/detail"), url)
+    else
+      nav = go(nav, url)
 
   action compose
     cancelForkNavigation()
@@ -2233,6 +2281,10 @@ component T3Code
       selectTab(value.replaceAll("tab:", ""))
     else if value == "compose"
       compose()
+    else if value == "sidebar:hidden"
+      sidebarHidden = true
+    else if value == "sidebar:shown"
+      sidebarHidden = false
 
   action toggleShelf(key: string)
     if key == "snoozed"
@@ -2468,10 +2520,10 @@ component T3Code
           column role="tabpanel" id=`panel-${t.name}` position="absolute" inset=0
             for e in t.stack key=e.id
               if e.name == "threads"
-                column navigationKey=`${e.id}` navigationScroll="home" data-workspace-header="brand" data-search-placement=(split ? "integrated" : "button") data-brand-stage="DEV" position="absolute" inset=0 display="flex" flex-direction="column" background-color=(split ? "drawer" : "screen")
+                column navigationKey=`${e.id}` navigationScroll="home" data-workspace-header="brand" data-search-placement=(split and not device.overlay ? "integrated" : "button") data-brand-stage="DEV" position="absolute" inset=0 display="flex" flex-direction="column" background-color=(split ? "drawer" : "screen")
                   header
                     text "Chats" role="heading" aria-level=2
-                    input type="search" value=query input=search placeholder="Search threads" aria-label="Search threads" testId="search"
+                    input type="search" value=query input=search searchStyle=(split and not device.overlay ? "auto" : "minimized") placeholder="Search threads" aria-label="Search threads" testId="search"
                     if duoFolded
                       button press=compose buttonStyle="glass" aria-label="New chat" testId="workspace-compose"
                         image "symbol:compose"
@@ -2494,7 +2546,7 @@ component T3Code
                     column flex=1 align-items="center" justify-content="center" padding="122px 60px 128px" gap=7
                       text "No environments connected" font-size=21 line-height="28px" font-weight=700 text-align="center" testId="empty-title"
                       text "Add an environment to load projects and start coding sessions." font-size=16 line-height="24px" color="muted" text-align="center"
-                      button press=addEnvironment appearance="none" aria-label="Add environment" testId="empty-add-environment" background-color="AccentColor" color="white" border-radius=999 padding="10px 21px" min-height=42 margin-top=10.5 font-size=16 font-weight=500
+                      button press=addEnvironmentFromHome appearance="none" aria-label="Add environment" testId="empty-add-environment" background-color="AccentColor" color="white" border-radius=999 padding="10px 21px" min-height=42 margin-top=10.5 font-size=16 font-weight=500
                         text "Add environment"
                   else if homeUnavailable
                     column flex=1 align-items="center" justify-content="center" padding="122px 48px 128px" gap=7
@@ -2526,11 +2578,14 @@ component T3Code
                       else
                         button press=restoreThreadAction buttonStyle="bordered" aria-label=`Undo ${undoKind}` testId=`undo-${undoKind}` min-height=36 padding="0 14px"
                           text "Undo"
+                  if device.overlay and device.kind != "web"
+                    workspace-tab-bar selected-tab=visibleTab shows-compose="false" compact="true" message=workspaceAction height=128 position="absolute" bottom="calc(0px - var(--exact-safe-area-inset-bottom))" left=8 right=8
               if e.name == "threadDetail"
                 column navigationKey=`${e.id}` navigationScroll="thread-empty" data-workspace-header="editor" data-sidebar=(sidebarHidden ? "hidden" : "shown") position="absolute" inset=0 display="flex" flex-direction="column" background-color="screen"
+                  head title="Chats"
                   header
-                    button press=toggleSidebar buttonStyle="glass" aria-label=(sidebarHidden ? "Show sidebar" : "Maximize content") testId="sidebar-toggle"
-                      image (sidebarHidden ? "symbol:sf/sidebar.left" : "symbol:sf/arrow.up.left.and.arrow.down.right")
+                    button press=toggleSidebar buttonStyle="glass" aria-label=(device.overlay or sidebarHidden ? "Show sidebar" : "Maximize content") testId="sidebar-toggle"
+                      image (device.overlay or sidebarHidden ? "symbol:sf/sidebar.left" : "symbol:sf/arrow.up.left.and.arrow.down.right")
                     text "" role="heading" aria-level=2
                     button press=compose buttonStyle="glass" aria-label="New chat" testId="detail-compose"
                       image "symbol:compose"
@@ -2540,14 +2595,20 @@ component T3Code
                       text "Select a thread" font-size=21 line-height="28px" font-weight=700 text-align="center"
                       text "Choose a thread from the sidebar or start a new task." font-size=16 line-height="24px" color="muted" max-width=360 text-align="center"
               if e.name == "settingsDetail"
-                column navigationKey=`${e.id}` data-workspace-header="editor" position="absolute" inset=0 background-color="screen"
+                column navigationKey=`${e.id}` data-workspace-header="editor" data-sidebar=(sidebarHidden ? "hidden" : "shown") position="absolute" inset=0 background-color="screen"
                   header
+                    if split
+                      button press=toggleSidebar buttonStyle="glass" aria-label=(device.overlay or sidebarHidden ? "Show sidebar" : "Maximize content") testId="settings-sidebar-toggle"
+                        image (device.overlay or sidebarHidden ? "symbol:sf/sidebar.left" : "symbol:sf/arrow.up.left.and.arrow.down.right")
                     text "Settings" role="heading" aria-level=2
                   button press=openEnvironments testId="detail-environments" aria-label="Environments"
                     text "Environments"
               if e.name == "keyboardSettings"
-                column navigationKey=`${e.id}` navigationScroll=`keyboard-${e.id}` data-workspace-header=(split ? "editor" : "page") position="absolute" inset=0 display="flex" flex-direction="column" background-color="screen"
+                column navigationKey=`${e.id}` navigationScroll=`keyboard-${e.id}` data-workspace-header=(split ? "editor" : "page") data-hides-back=(split ? "true" : "false") data-sidebar=(sidebarHidden ? "hidden" : "shown") position="absolute" inset=0 display="flex" flex-direction="column" background-color="screen"
                   header
+                    if split
+                      button press=toggleSidebar buttonStyle="glass" aria-label=(device.overlay or sidebarHidden ? "Show sidebar" : "Maximize content") testId="keyboard-sidebar-toggle"
+                        image (device.overlay or sidebarHidden ? "symbol:sf/sidebar.left" : "symbol:sf/arrow.up.left.and.arrow.down.right")
                     text "Keyboard" role="heading" aria-level=2
                   list id=`keyboard-${e.id}` appearance="auto" listStyle="inset-grouped" flex=1 min-height=0
                     section role="radiogroup" aria-label="Return key"
@@ -2564,8 +2625,11 @@ component T3Code
                       footer
                         text "Applies to the composer when a hardware keyboard is connected."
               if e.name == "environments"
-                column navigationKey=`${e.id}` navigationScroll=`environments-${e.id}` data-workspace-header=(split ? "editor" : "page") data-hides-back=(split ? "true" : "false") position="absolute" inset=0 display="flex" flex-direction="column" background-color="screen"
+                column navigationKey=`${e.id}` navigationScroll=`environments-${e.id}` data-workspace-header=(split ? "editor" : "page") data-hides-back=(split ? "true" : "false") data-sidebar=(sidebarHidden ? "hidden" : "shown") position="absolute" inset=0 display="flex" flex-direction="column" background-color="screen"
                   header
+                    if split
+                      button press=toggleSidebar buttonStyle="glass" aria-label=(device.overlay or sidebarHidden ? "Show sidebar" : "Maximize content") testId="environments-sidebar-toggle"
+                        image (device.overlay or sidebarHidden ? "symbol:sf/sidebar.left" : "symbol:sf/arrow.up.left.and.arrow.down.right")
                     text "Environments" role="heading" aria-level=2
                     button press=addEnvironment buttonStyle="glass" aria-label="Add environment" testId=`environment-add-${e.name}`
                       image "symbol:add"
@@ -2633,9 +2697,12 @@ component T3Code
                                   text perm.label font-size=14 color=(perm.granted ? "foreground" : "muted") flex=1 min-width=0
                         else if not environment.enabled or environment.phase != "connected"
                           text "Connect this environment to manage it." font-size=14 color="muted" padding="0 7px"
-              if e.name == "addEnvironment"
-                column navigationKey=`${e.id}` navigationScroll="add-environment" data-workspace-header=(split ? "editor" : "page") data-hides-back=(split ? "true" : "false") position="absolute" inset=0 display="flex" flex-direction="column" background-color="screen"
+              if e.name == "addEnvironment" or e.name == "addEnvironmentSheet"
+                column navigationKey=`${e.id}` navigationScroll="add-environment" navigationPresentation=(e.name == "addEnvironmentSheet" ? "modal" : "push") navigationDetent="65% large" navigationInitialDetent="65%" navigationGrabber="visible" data-workspace-header=(split ? "editor" : "page") position="absolute" inset=0 display="flex" flex-direction="column" background-color="screen"
                   header
+                    if e.name == "addEnvironmentSheet"
+                      button id="back" press=backPullRequest aria-label="Close" testId="add-environment-close"
+                        image "symbol:close"
                     text "Add environment" role="heading" aria-level=2
                     button press=pair buttonStyle="glass" disabled=(address.trim() == "" or pending(paired)) aria-label="Connect" testId="connect"
                       image "symbol:sf/checkmark"
@@ -2677,7 +2744,7 @@ component T3Code
                                 color="muted"
                         text (pairError != "" ? pairError : "For machines on your local network or tailnet. The machine keeps its own provider credentials.") font-size=14 line-height="21px" color=(pairError != "" ? "danger" : "muted") padding="0 14px" testId="pair-message"
               if e.name == "chooseProject"
-                column navigationKey=`${e.id}` navigationScroll=`projects-${e.id}` data-workspace-header="editor" data-search-placement="toolbar" data-hides-back=(split ? "true" : "false") position="absolute" inset=0 display="flex" flex-direction="column" background-color="screen"
+                column navigationKey=`${e.id}` navigationScroll=`projects-${e.id}` data-workspace-header="editor" data-search-placement="toolbar" position="absolute" inset=0 display="flex" flex-direction="column" background-color="screen"
                   header
                     button id="back" press=leaveProjectPicker(e.params.id) aria-label="Back" testId="project-back"
                       text ""
@@ -2688,7 +2755,7 @@ component T3Code
                     input type="search" value=projectQuery input=searchProjects placeholder="Search projects" aria-label="Search projects" testId="project-search"
                   ProjectPicker(scrollId=`projects-${e.id}`, choices=projectChoices, busy=pending(retargetedTask), pick=chooseTaskProject(e.params.id), startScratch=startWithoutProject(e.params.id, projectChoices.scratchEnvironmentId), addProject=openAddProject(e.params.id), addEnvironment=addEnvironment)
               if e.name == "addProject" or e.name == "addProjectNew" or e.name == "addProjectLocal" or e.name == "addProjectRepository" or e.name == "addProjectDestination"
-                column navigationKey=`${e.id}` navigationScroll=`add-project-${e.id}` data-workspace-header="editor" data-hides-back=(split ? "true" : "false") position="absolute" inset=0 display="flex" flex-direction="column" background-color="screen"
+                column navigationKey=`${e.id}` navigationScroll=`add-project-${e.id}` data-workspace-header="editor" position="absolute" inset=0 display="flex" flex-direction="column" background-color="screen"
                   header
                     text (e.name == "addProject" ? "Add project" : e.name == "addProjectNew" ? "New project" : e.name == "addProjectLocal" ? "Local folder" : e.name == "addProjectDestination" ? "Clone destination" : addView.repository.title) role="heading" aria-level=2
                   if e.name == "addProject"
@@ -2702,14 +2769,14 @@ component T3Code
                   else
                     AddProjectNewScreen(scrollId=`add-project-${e.id}`, model=addView.newProject, name=addFlow.name, error=(addFlow.errorRoute == e.name ? addFlow.error : ""), submitting=addSubmitting, editName=editAddName, submit=submitAddProject, choose=chooseAddRow, togglePublish=toggleAddPublish, addEnvironment=addEnvironment)
               if e.name == "draftEnvironment"
-                column navigationKey=`${e.id}` navigationScroll=`environment-choices-${e.id}` data-workspace-header="editor" data-hides-back=(split ? "true" : "false") position="absolute" inset=0 display="flex" flex-direction="column" background-color="screen"
+                column navigationKey=`${e.id}` navigationScroll=`environment-choices-${e.id}` data-workspace-header="editor" position="absolute" inset=0 display="flex" flex-direction="column" background-color="screen"
                   header
                     text "Environment" role="heading" aria-level=2
                   EnvironmentPicker(scrollId=`environment-choices-${e.id}`, choices=environmentChoices, expanded=expandedTaskEnvironment, busy=pending(retargetedTask), choose=chooseTaskEnvironment(e.params.id), toggle=toggleTaskEnvironment, reconnect=reconnectEnvironment)
                   if changeError != ""
                     text changeError color="danger" font-size=14 padding="8px 17.5px 16px" testId="draft-environment-error"
               if e.name == "draftBranch"
-                column navigationKey=`${e.id}` navigationScroll=`branch-choices-${e.id}` data-workspace-header="editor" data-search-placement="toolbar" data-hides-back=(split ? "true" : "false") position="absolute" inset=0 display="flex" flex-direction="column" background-color="screen"
+                column navigationKey=`${e.id}` navigationScroll=`branch-choices-${e.id}` data-workspace-header="editor" data-search-placement="toolbar" position="absolute" inset=0 display="flex" flex-direction="column" background-color="screen"
                   header
                     button id="back" press=leaveBranchPicker disabled=pending(branchChecked) aria-label="Back" testId="branch-back"
                       text ""
@@ -2719,9 +2786,9 @@ component T3Code
               if e.name == "thread"
                 column navigationKey=`${e.id}` navigationScroll=(routeMode(allDrafts, threadLive(catalog, e.params.id), e.params.id) == "live" ? "thread-messages" : "draft-viewport") data-workspace-header="editor" data-hides-back=(split ? "true" : "false") data-sidebar=(sidebarHidden ? "hidden" : "shown") position="absolute" inset=0 display="flex" flex-direction="column" background-color="screen"
                   header
-                    if split and sidebarHidden
-                      button press=toggleSidebar buttonStyle="glass" aria-label="Show sidebar" testId="thread-sidebar-toggle"
-                        image "symbol:sf/sidebar.left"
+                    if split
+                      button press=toggleSidebar buttonStyle="glass" aria-label=(device.overlay or sidebarHidden ? "Show sidebar" : "Maximize content") testId="thread-sidebar-toggle"
+                        image (device.overlay or sidebarHidden ? "symbol:sf/sidebar.left" : "symbol:sf/arrow.up.left.and.arrow.down.right")
                     if isDraftKey(e.params.id)
                       text "New thread" role="heading" aria-level=2
                     else
@@ -2730,14 +2797,19 @@ component T3Code
                     if split and not isDraftKey(e.params.id)
                       button press=compose buttonStyle="glass" aria-label="New chat" testId="thread-compose"
                         image "symbol:compose"
-                    if not isDraftKey(e.params.id) and e.params.id == activeThreadId and (terminalMenu.canRead or terminalMenu.canOperate)
-                      button aria-label="Terminal" popovertarget="terminal-menu" testId="thread-terminal"
-                        image "symbol:sf/terminal"
-                    button aria-label="Git controls" popovertarget="git-menu" testId="thread-git"
-                      image "symbol:sf/point.topleft.down.curvedto.point.bottomright.up"
-                    if not isDraftKey(e.params.id) or (e.params.id == newTask.key and newTask.cwd != "")
-                      button press=inspect("files") disabled=(isDraftKey(e.params.id) and not newTask.canReadFiles) aria-label="Open files" testId="thread-files"
-                        image "symbol:icon.directory"
+                    if duoDevice
+                      if not isDraftKey(e.params.id) or (e.params.id == newTask.key and newTask.cwd != "")
+                        button aria-label="Thread tools" popovertarget="thread-header-more-menu" testId="thread-header-more"
+                          image "symbol:sf/ellipsis"
+                    else
+                      if not isDraftKey(e.params.id) and e.params.id == activeThreadId and (terminalMenu.canRead or terminalMenu.canOperate)
+                        button aria-label="Terminal" popovertarget="terminal-menu" testId="thread-terminal"
+                          image "symbol:sf/terminal"
+                      if not isDraftKey(e.params.id) or (e.params.id == newTask.key and newTask.cwd != "")
+                        button aria-label="Git controls" popovertarget="git-menu" testId="thread-git"
+                          image "symbol:sf/point.topleft.down.curvedto.point.bottomright.up"
+                        button press=inspect("files") disabled=(isDraftKey(e.params.id) and not newTask.canReadFiles) aria-label="Open files" testId="thread-files"
+                          image "symbol:icon.directory"
                   column flex=1 min-height=0 min-width=0
                     column flex=1 min-height=0 min-width=0 position="relative"
                       if routeMode(allDrafts, threadLive(catalog, e.params.id), e.params.id) == "draft"
@@ -2843,9 +2915,9 @@ component T3Code
                         workspace-composer-metrics message=composerMetrics position="absolute" left=0 top=0 height=0 width=0 pointer-events="none"
                         text composerDocument.displayText id="composer-mirror" aria-hidden=true position="absolute" left=0 top=0 opacity=0 pointer-events="none" white-space="pre" font-family="DM Sans" font-size=16 line-height="23px"
                       if e.params.id == activeComposerId and routeMode(allDrafts, threadLive(catalog, e.params.id), e.params.id) == "preparing"
-                        workspace-working-island status-label=(launchStrategy(allDrafts, e.params.id) == "worktree" ? "Setting up worktree…" : "Starting…") status-kind="preparing" status-symbol="" indicator="spinner" status-action="none" action-label="" action-pending="false" action-disabled="true" action-accessibility-label="" reconnect="false" show-arrow="false" message=workingIslandAction position="absolute" left=18 right=(split ? "calc(env(safe-area-inset-right) + 18px)" : 18) bottom=2 min-height=38.5 z-index=3 testId="preparing-status"
+                        workspace-working-island status-label=(launchStrategy(allDrafts, e.params.id) == "worktree" ? "Setting up worktree…" : "Starting…") status-kind="preparing" status-symbol="" indicator="spinner" status-action="none" action-label="" action-pending="false" action-disabled="true" action-accessibility-label="" reconnect="false" show-arrow="false" message=workingIslandAction position="absolute" left=(device.railEdge == "left" ? "calc(env(safe-area-inset-left) + 18px)" : 18) right=(device.railEdge == "right" ? "calc(env(safe-area-inset-right) + 18px)" : 18) bottom=2 min-height=38.5 z-index=3 testId="preparing-status"
                       if e.params.id == activeThreadId and selectedThread(catalog, e.params.id).length > 0 and (threadAway or (workingStatus.length > 0 and floatingStatus.kind != "syncing" and not (floatingStatus.kind == "connection" and floatingStatus.indicator == "spinner")))
-                        workspace-working-island status-label=(floatingStatus.kind == "syncing" or (floatingStatus.kind == "connection" and floatingStatus.indicator == "spinner") ? "" : floatingStatus.label) status-kind=(floatingStatus.kind == "syncing" or (floatingStatus.kind == "connection" and floatingStatus.indicator == "spinner") ? "" : floatingStatus.kind) status-symbol=floatingStatus.symbol indicator=floatingStatus.indicator status-action=islandAction action-label=islandActionLabel action-pending=(islandActionBusy ? "true" : "false") action-disabled=(islandActionDisabled ? "true" : "false") action-accessibility-label=(forceStopVisible ? "Force stop the agent" : floatingStatus.actionLabel) reconnect=(floatingStatus.action == "reconnect" ? "true" : "false") show-arrow=(threadAway ? "true" : "false") message=workingIslandAction position="absolute" left=18 right=(split ? "calc(env(safe-area-inset-right) + 18px)" : 18) bottom=2 min-height=38.5 z-index=3
+                        workspace-working-island status-label=(floatingStatus.kind == "syncing" or (floatingStatus.kind == "connection" and floatingStatus.indicator == "spinner") ? "" : floatingStatus.label) status-kind=(floatingStatus.kind == "syncing" or (floatingStatus.kind == "connection" and floatingStatus.indicator == "spinner") ? "" : floatingStatus.kind) status-symbol=floatingStatus.symbol indicator=floatingStatus.indicator status-action=islandAction action-label=islandActionLabel action-pending=(islandActionBusy ? "true" : "false") action-disabled=(islandActionDisabled ? "true" : "false") action-accessibility-label=(forceStopVisible ? "Force stop the agent" : floatingStatus.actionLabel) reconnect=(floatingStatus.action == "reconnect" ? "true" : "false") show-arrow=(threadAway ? "true" : "false") message=workingIslandAction position="absolute" left=(device.railEdge == "left" ? "calc(env(safe-area-inset-left) + 18px)" : 18) right=(device.railEdge == "right" ? "calc(env(safe-area-inset-right) + 18px)" : 18) bottom=2 min-height=38.5 z-index=3
                     for thread in selectedThread(catalog, e.params.id) key=thread.id
                       if thread.lastError != ""
                         row align-items="flex-start" gap=8 padding="0 16px 6px 20px"
@@ -2925,7 +2997,7 @@ component T3Code
                       if e.params.id == newTask.key and newTask.phase == "ready" and (newTask.workspaceVisible or newTask.contextVisible)
                         row padding="0 12px" margin-bottom=-6 min-width=0
                           DraftControls(view=newTask, toggleWorkspace=toggleTaskWorkspace(e.params.id), openBranch=openTaskBranch(e.params.id), openProject=openTaskProject(e.params.id), openEnvironment=openTaskEnvironment(e.params.id))
-                      row position="relative" padding="6px 12px" margin-bottom=composerBottomAdjustment margin-right=(split ? "env(safe-area-inset-right)" : 0) flex-shrink=0 min-width=0 box-sizing="border-box" testId="composer-dock"
+                      row position="relative" padding="6px 12px" margin-bottom=composerBottomAdjustment margin-left=(device.railEdge == "left" ? "env(safe-area-inset-left)" : 0) margin-right=(device.railEdge == "right" ? "env(safe-area-inset-right)" : 0) flex-shrink=0 min-width=0 box-sizing="border-box" testId="composer-dock"
                         view aria-hidden=true position="absolute" inset=0 pointer-events="none" background-image="linear-gradient(to bottom, var(--composer-wash-0) 0%, var(--composer-wash-60) 78%, var(--composer-wash-68) 100%)"
                         view aria-hidden=true position="absolute" left=0 right=0 top="100%" height=120 pointer-events="none" background-image="linear-gradient(to bottom, var(--composer-wash-68) 0px, var(--composer-wash-90) 34px, var(--composer-wash-90) 120px)"
                         column id="composer-surface" focusin=composerFocused focusout=composerBlurred flex=1 min-width=0 border-radius=27 box-shadow="0 6px 28px var(--composer-shadow)" testId="composer-surface"
@@ -2996,7 +3068,7 @@ component T3Code
                                         image (composerSession.editingQueueId != "" ? "symbol:checkmark" : threadControls.stop.runId != "" and serverQueue.canSendNow and (activeApproval == none or hasQuestion) ? "symbol:sf/arrow.turn.left.up" : threadControls.stop.runId != "" and (activeApproval == none or hasQuestion) ? "symbol:sf/list.number" : "symbol:sf/arrow.up") width=16 height=16 font-weight=600
 
               if e.name == "composerQueue"
-                column navigationKey=`${e.id}` navigationPresentation="modal" navigationDetent="medium" navigationGrabber="visible" navigationScroll="composer-queue-list" background-color="screen" position="absolute" inset=0
+                column navigationKey=`${e.id}` navigationPresentation="modal" navigationDetent="medium large" navigationInitialDetent="medium" navigationGrabber="visible" navigationScroll="composer-queue-list" background-color="screen" position="absolute" inset=0
                   header
                     text "Queued" role="heading" aria-level=2
                     button press=closeComposerPanel aria-label="Close queue" testId="composer-queue-close"
@@ -3288,7 +3360,7 @@ component T3Code
                         case none
                           view
               if e.name == "gitOverview"
-                column navigationKey=`${e.id}` navigationScroll="git-overview" navigationPresentation="modal" navigationDetent="large" navigationGrabber="visible" background-color="screen" position="absolute" inset=0 display="flex" flex-direction="column"
+                column navigationKey=`${e.id}` navigationScroll="git-overview" navigationPresentation="modal" navigationDetent="75% large" navigationInitialDetent="75%" navigationGrabber="visible" background-color="screen" position="absolute" inset=0 display="flex" flex-direction="column"
                   header
                     button press=cancelGitRoute aria-label="Close Git overview" testId="git-overview-cancel"
                       image "symbol:close"
@@ -3367,7 +3439,7 @@ component T3Code
                             case none
                               view
               if e.name == "gitCommit"
-                column navigationKey=`${e.id}` navigationScroll="git-commit-sheet" navigationPresentation="modal" navigationDetent="large" navigationGrabber="visible" background-color="screen" position="absolute" inset=0 display="flex" flex-direction="column"
+                column navigationKey=`${e.id}` navigationScroll="git-commit-sheet" navigationPresentation="modal" navigationDetent="85% large" navigationInitialDetent="85%" navigationGrabber="visible" background-color="screen" position="absolute" inset=0 display="flex" flex-direction="column"
                   header
                     button press=cancelGitRoute aria-label="Cancel commit" testId="git-commit-cancel"
                       image "symbol:close"
@@ -3397,7 +3469,7 @@ component T3Code
                     button press=submitGitCommit(true) disabled=(gitBusy or not gitWritable or selectedGitFiles.length == 0) appearance="none" padding=12 testId="git-commit-branch"
                       text "Commit on a new branch"
               if e.name == "gitConfirm"
-                column navigationKey=`${e.id}` navigationPresentation="modal" background-color="screen" position="absolute" inset=0 display="flex" flex-direction="column"
+                column navigationKey=`${e.id}` navigationPresentation="modal" navigationDetent="medium" navigationGrabber="visible" background-color="screen" position="absolute" inset=0 display="flex" flex-direction="column"
                   header
                     button press=cancelGitRoute aria-label="Cancel" testId="git-confirm-cancel"
                       image "symbol:close"
@@ -3410,11 +3482,11 @@ component T3Code
                     button press=confirmGitAction(true) disabled=gitBusy appearance="none" padding=12 testId="git-confirm-branch"
                       text (gitConfirmIncludesCommit ? "Feature branch & commit" : "Feature branch & continue")
               if e.name == "pullRequests"
-                column navigationKey=`${e.id}` navigationScroll=(pullRequests.items.length == 0 ? "pulls" : "pulls-list") data-workspace-header="brand" data-search-placement=(split ? "integrated" : "button") data-brand-stage="DEV" position="absolute" inset=0 display="flex" flex-direction="column"
+                column navigationKey=`${e.id}` navigationScroll=(pullRequests.items.length == 0 ? "pulls" : "pulls-list") data-workspace-header="page" data-search-placement=(split and not device.overlay ? "integrated" : "button") position="absolute" inset=0 display="flex" flex-direction="column" background-color=(split ? "drawer" : "screen")
                   header
-                    text "Pull Requests" role="heading" aria-level=2
-                    input type="search" value=pullSearchDraft input=editPullSearch placeholder="Search pull requests" aria-label="Search pull requests" testId="pulls-search"
-                  scroll display="flex" flex-direction="row" overflow-x="auto" overflow-y="hidden" flex-shrink=0 min-width=0 background-color="screen" testId="pulls-filters"
+                    text "Pull requests" role="heading" aria-level=2
+                    input type="search" value=pullSearchDraft input=editPullSearch searchStyle=(split and not device.overlay ? "auto" : "minimized") placeholder="Search pull requests" aria-label="Search pull requests" testId="pulls-search"
+                  scroll display="flex" flex-direction="row" overflow-x="auto" overflow-y="hidden" flex-shrink=0 min-width=0 background-color=(split ? "drawer" : "screen") testId="pulls-filters"
                     row gap=8 align-items="center" flex-shrink=0 min-width="100%" box-sizing="border-box" padding="2px 16px 10px"
                       if device.kind == "web" or device.kind == ""
                         button popovertarget="pull-controls-menu" aria-haspopup="menu" aria-label=(pullControls.count > 0 ? `Filters, ${pullControls.count} active` : "More filters") appearance="none" display="flex" align-items="center" gap=5.25 padding="5.25px 10.5px" min-height=28 border-radius=16 backgroundMaterial="glass" color=(pullControls.count > 0 ? "white" : "muted") background-color=(pullControls.count > 0 ? "AccentColor" : "transparent") testId="pull-filter-more"
@@ -3436,7 +3508,7 @@ component T3Code
                   if pullPrefsError != ""
                     text pullPrefsError color="danger" padding="7px 14px" role="status" testId="pull-preference-error"
                   if pullRequests.items.length == 0
-                    scroll id="pulls" flex=1 min-height=0 background-color="screen"
+                    scroll id="pulls" flex=1 min-height=0 background-color=(split ? "drawer" : "screen")
                       if pending(pullRequests) or not environmentState.loaded or pending(catalog)
                         column align-items="center" padding="48px 0"
                           progress width=18 height=18 aria-label="Loading pull requests" testId="pulls-loading"
@@ -3447,7 +3519,7 @@ component T3Code
                       if pullRequests.hasMore
                         PullPageFooter(error=pullRequests.moreError, busy=pending(pullRequests), load=morePulls)
                   else
-                    list id="pulls-list" appearance="none" flex=1 min-height=0 background-color="screen"
+                    list id="pulls-list" appearance="none" flex=1 min-height=0 background-color=(split ? "drawer" : "screen")
                       if pullRequests.error != ""
                         text pullRequests.error padding="10.5px 14px" font-size=13 line-height="17px" color="muted" testId="pulls-error"
                       for pull in orderedPulls key=`${pull.routeKey}:${pull.number}`
@@ -3490,6 +3562,20 @@ component T3Code
                                     text pull.row.deletedText font-size=12 line-height="16px" font-weight=500 font-variant-numeric="tabular-nums" color="danger"
                       if pullRequests.hasMore
                         PullPageFooter(error=pullRequests.moreError, busy=pending(pullRequests), load=morePulls)
+                  if device.overlay and device.kind != "web"
+                    workspace-tab-bar selected-tab=visibleTab shows-compose="false" compact="true" message=workspaceAction height=128 position="absolute" bottom="calc(0px - var(--exact-safe-area-inset-bottom))" left=8 right=8
+              if e.name == "pullRequestDetail"
+                column navigationKey=`${e.id}` navigationScroll="pull-empty" data-workspace-header="editor" data-sidebar=(sidebarHidden ? "hidden" : "shown") position="absolute" inset=0 display="flex" flex-direction="column" background-color="screen"
+                  head title="Pull requests"
+                  header
+                    button press=toggleSidebar buttonStyle="glass" aria-label=(device.overlay or sidebarHidden ? "Show sidebar" : "Maximize content") testId="pulls-sidebar-toggle"
+                      image (device.overlay or sidebarHidden ? "symbol:sf/sidebar.left" : "symbol:sf/arrow.up.left.and.arrow.down.right")
+                    text "" role="heading" aria-level=2
+                  scroll id="pull-empty" flex=1 min-height=0
+                    column min-height="100%" box-sizing="border-box" align-items="center" justify-content="center" gap=10.5 padding="0 35px 46px"
+                      image "assets/pull-request.png" width=34 height=34 -exact-tint-color="muted"
+                      text "Select a pull request" font-size=21 line-height="28px" font-weight=700 text-align="center"
+                      text "Choose a pull request from the sidebar to review it." font-size=16 line-height="24px" color="muted" max-width=360 text-align="center"
               if e.name == "pullFilterSearch"
                 column navigationKey=`${e.id}` navigationPresentation="modal" navigationDetent="75% large" navigationInitialDetent="75%" navigationGrabber="visible" navigationScroll="pr-facet-results" data-workspace-header="editor" data-search-placement=(split ? "integrated" : "toolbar") position="absolute" inset=0 background-color="screen" display="flex" flex-direction="column"
                   header
@@ -3514,9 +3600,12 @@ component T3Code
                         text (hostedFacets.failed ? "Couldn't search the host" : facetKind == "labels" ? "No matching labels" : "No matching authors") font="-exact-headline" testId="pr-facet-empty"
                         text (hostedFacets.failed ? "The host didn't answer. Try again in a moment." : facetKind == "labels" ? "Search the labels of the repositories this list covers." : "Search the authors of the repositories this list covers.") font="-exact-footnote" color="muted" text-align="center"
               if e.name == "pullRequest"
-                column navigationKey=`${e.id}` navigationScroll="pull-request-detail" data-review-subtitle=reviewRepository position="absolute" inset=0 display="flex" flex-direction="column" background-color="screen"
+                column navigationKey=`${e.id}` navigationScroll="pull-request-detail" data-workspace-header="editor" data-hides-back=(split ? "true" : "false") data-sidebar=(sidebarHidden ? "hidden" : "shown") data-review-subtitle=reviewRepository position="absolute" inset=0 display="flex" flex-direction="column" background-color="screen"
                   header display="grid" grid-template-columns="44px minmax(0, 1fr) 44px" align-items="center" min-height=44 padding="0 7px" testId="pull-detail-bar"
-                    if device.kind == "web"
+                    if split
+                      button press=toggleSidebar buttonStyle="glass" aria-label=(device.overlay or sidebarHidden ? "Show sidebar" : "Maximize content") testId="pull-sidebar-toggle"
+                        image (device.overlay or sidebarHidden ? "symbol:sf/sidebar.left" : "symbol:sf/arrow.up.left.and.arrow.down.right")
+                    else if device.kind == "web"
                       button id="back" press=backPullRequest aria-label="Back" appearance="none" display="flex" justify-content="center" align-items="center" padding=0 min-width=44 min-height=44 testId="pull-request-back"
                         image "symbol:back"
                     else
@@ -3805,7 +3894,7 @@ component T3Code
                   button press=openFilePicker aria-label="Changed files" buttonStyle="glass" align-self="end" min-height=44 min-width=44 testId="pull-diff-open-picker"
                     image "symbol:sf/doc.on.doc" font-size=20
               if e.name == "usage"
-                column navigationKey=`${e.id}` navigationScroll="usage" position="absolute" inset=0 display="flex" flex-direction="column"
+                column navigationKey=`${e.id}` navigationScroll="usage" data-workspace-header="page" position="absolute" inset=0 display="flex" flex-direction="column" background-color="screen"
                   header
                     text "Usage" role="heading" aria-level=2
                     if catalog.environments.length > 0 and usageView != "Limits"
@@ -3895,7 +3984,7 @@ component T3Code
                                 if report.note != ""
                                   text report.note color="muted"
               if e.name == "settings"
-                column navigationKey=`${e.id}` navigationScroll="settings" data-workspace-header=(split ? "brand" : "page") data-brand-stage="DEV" position="absolute" inset=0 display="flex" flex-direction="column"
+                column navigationKey=`${e.id}` navigationScroll="settings" data-workspace-header=(split ? "brand" : "page") data-brand-stage="DEV" position="absolute" inset=0 display="flex" flex-direction="column" background-color=(split ? "drawer" : "screen")
                   header
                     text "Settings" role="heading" aria-level=2
                   list id="settings" appearance="auto" listStyle="inset-grouped" flex=1 min-height=0
@@ -3909,6 +3998,8 @@ component T3Code
                       button press=openKeyboardSettings testId="keyboard-button" aria-label="Keyboard"
                         text "Keyboard"
                         image "symbol:forward-chevron"
+                  if device.overlay and device.kind != "web"
+                    workspace-tab-bar selected-tab=visibleTab shows-compose="false" compact="true" message=workspaceAction height=128 position="absolute" bottom="calc(0px - var(--exact-safe-area-inset-bottom))" left=8 right=8
       if device.kind == "web" or device.kind == ""
         column id="environment-filter-menu" popover="auto" role="menu" aria-label="Filter threads by environment"
           button press=filterEnvironment("") role="menuitemradio" aria-checked=(selectedEnvironment == "") popovertarget="environment-filter-menu" popovertargetaction="hide" testId="filter-all"
@@ -4115,7 +4206,7 @@ component T3Code
       column id="pull-link-menu" popover="auto" role="menu" aria-label="Pull request actions"
         match selectedPullRequest
           case some(pull)
-            if current.name == "pullRequest" and pull.url != ""
+            if pullActive and activePullRoute.name == "pullRequest" and pull.url != ""
               button role="menuitem" press=openPullRequestUrl(pull.url) popovertarget="pull-link-menu" popovertargetaction="hide" testId="pull-request-open-url"
                 text "Open in source control"
               button role="menuitem" press=copyMessage(pull.url) popovertarget="pull-link-menu" popovertargetaction="hide" testId="pull-copy-link"
@@ -4125,6 +4216,18 @@ component T3Code
                   text "Share…"
           case none
             box width=0
+      column id="thread-header-more-menu" popover="auto" role="menu" aria-label="Thread tools"
+        if activeThreadId != "" and (terminalMenu.canRead or terminalMenu.canOperate)
+          button role="menuitem" popovertarget="terminal-menu" testId="thread-more-terminal"
+            image "symbol:sf/terminal"
+            text "Terminal"
+        button role="menuitem" popovertarget="git-menu" testId="thread-more-git"
+          image "symbol:sf/point.topleft.down.curvedto.point.bottomright.up"
+          text "Git controls"
+        if activeThreadId != "" or (activeDraftKey != "" and activeDraftKey == newTask.key and newTask.cwd != "")
+          button role="menuitem" press=inspect("files") disabled=(activeDraftKey != "" and not newTask.canReadFiles) popovertarget="thread-header-more-menu" popovertargetaction="hide" testId="thread-more-files"
+            image "symbol:icon.directory"
+            text "Open files"
       column id="pull-diff-options-menu" popover="auto" role="menu" aria-label="Diff options"
         button role="menuitemcheckbox" aria-checked=wrapPullDiff press=toggleDiffWrap popovertarget="pull-diff-options-menu" popovertargetaction="hide" testId="pull-diff-wrap"
           text "Word wrap"
@@ -4178,7 +4281,7 @@ component T3Code
           image "symbol:sf/ellipsis"
           text "More"
           text (not activeThreadHasMessage ? "Available after the first message" : "Branches, worktrees, links, and repository details")
-      workspace-tab-bar selected-tab=visibleTab shows-compose=(visibleTab == "threads" ? "true" : "false") compact="true" message=workspaceAction height=128 position="absolute" bottom="calc(0px - env(safe-area-inset-bottom))" left=8 right=(visibleTab == "threads" ? 12 : 76) display=(atRoot and not device.rail and device.kind != "web" ? "flex" : "none")
+      workspace-tab-bar selected-tab=visibleTab shows-compose=(not split and visibleTab == "threads" ? "true" : "false") compact="true" tracks-transitions=(not split and not device.rail ? "true" : "false") root-visible=(atRoot ? "true" : "false") message=workspaceAction height=128 position="absolute" bottom="calc(0px - env(safe-area-inset-bottom))" left=8 right=(not split and visibleTab == "threads" ? 12 : 76) display=(((not split and not device.rail) or (device.overlay and visibleTab == "usage")) and device.kind != "web" ? "flex" : "none")
       row role="tablist" aria-label="Workspace" testId="tabs" padding-right=(device.kind == "web" ? 64 : 0) display=(device.rail or (atRoot and device.kind == "web") ? "flex" : "none")
         button role="tab" aria-label="Chats" aria-controls="panel-threads" aria-selected=(nav.tab == "threads") press=selectTab("threads") testId="tab-threads" flex=1 min-width=0
           image (device.kind == "web" ? "symbol:messages" : "symbol:sf/text.bubble")
@@ -4186,16 +4289,19 @@ component T3Code
         button role="tab" aria-controls="panel-threadDetail" aria-selected=(nav.tab == "threadDetail") press=selectTab("threadDetail") testId="tab-threadDetail" display="none"
           image "symbol:sf/text.bubble"
           text "Thread"
-        button role="tab" appearance="none" aria-label="PRs" aria-controls="panel-pullRequests" aria-selected=(nav.tab == "pullRequests") press=selectTab("pullRequests") testId="tab-pullRequests" flex=1 min-width=0 display="flex" flex-direction="column" justify-content="center" align-items="center" padding="0 8px" gap=3 border="none" background-color="transparent" color=(nav.tab == "pullRequests" ? "tab-selected" : "tab-muted") font-size="0.75rem" font-weight=500
+        button role="tab" appearance="none" aria-label="PRs" aria-controls="panel-pullRequests" aria-selected=(nav.tab == "pullRequests") press=selectTab("pullRequests") testId="tab-pullRequests" flex=1 min-width=0 display="flex" flex-direction="column" justify-content="center" align-items="center" padding="0 8px" gap=3 border="none" background-color="transparent" color=(visibleTab == "pullRequests" ? "tab-selected" : "tab-muted") font-size="0.75rem" font-weight=500
           if device.kind == "web"
-            svg viewBox="0 0 24 24" width=20 height=20 fill="none" stroke=(nav.tab == "pullRequests" ? "tab-selected" : "tab-muted") stroke-width=2 stroke-linecap="round" stroke-linejoin="round" aria-hidden=true
+            svg viewBox="0 0 24 24" width=20 height=20 fill="none" stroke=(visibleTab == "pullRequests" ? "tab-selected" : "tab-muted") stroke-width=2 stroke-linecap="round" stroke-linejoin="round" aria-hidden=true
               path d="M6 8v8 M18 16V9a3 3 0 0 0-3-3h-4 M14 3l-3 3 3 3"
               circle cx=6 cy=6 r=2
               circle cx=6 cy=18 r=2
               circle cx=18 cy=18 r=2
           else
-            image "assets/pull-request.png" width=20 height=20 -exact-tint-color=(nav.tab == "pullRequests" ? "tab-selected" : "tab-muted")
+            image "assets/pull-request.png" width=20 height=20 -exact-tint-color=(visibleTab == "pullRequests" ? "tab-selected" : "tab-muted")
           text "PRs" max-width="100%" line-clamp=1
+        button role="tab" aria-controls="panel-pullRequestDetail" aria-selected=(nav.tab == "pullRequestDetail") press=selectTab("pullRequestDetail") testId="tab-pullRequestDetail" display="none"
+          image "assets/pull-request.png"
+          text "Pull Request"
         button role="tab" aria-label="Usage" aria-controls="panel-usage" aria-selected=(nav.tab == "usage") press=selectTab("usage") testId="tab-usage" flex=1 min-width=0
           image (device.kind == "web" ? "symbol:chart" : "symbol:sf/chart.bar.xaxis")
           text "Usage" max-width="100%" line-clamp=1
