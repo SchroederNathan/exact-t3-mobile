@@ -1,4 +1,3 @@
-import Charts
 import SwiftUI
 import UIKit
 
@@ -36,24 +35,69 @@ private struct UsagePlot: View {
     case "muse": hex = 0x0866ff
     default: return .secondary
     }
-    return Color(red: Double(hex >> 16) / 255, green: Double((hex >> 8) & 255) / 255, blue: Double(hex & 255) / 255)
+    return Color(
+      red: Double(hex >> 16) / 255,
+      green: Double((hex >> 8) & 255) / 255,
+      blue: Double(hex & 255) / 255
+    )
+  }
+
+  private func amount(_ segment: UsageChartPeriod.Segment) -> Double {
+    model.showsCost ? segment.cost : segment.tokens
+  }
+
+  private var maxTotal: Double {
+    model.periods.reduce(0.0) { best, period in
+      let sum = period.segments.reduce(0.0) { $0 + max(0, amount($1)) }
+      return max(best, sum)
+    }
   }
 
   var body: some View {
-    Chart(model.periods) { period in
-      ForEach(period.segments, id: \.provider) { segment in
-        let amount = model.showsCost ? segment.cost : segment.tokens
-        BarMark(x: .value("Period", period.id), y: .value(model.showsCost ? "Cost" : "Tokens", amount))
-          .foregroundStyle(color(segment.provider))
-          .cornerRadius(2)
-          .accessibilityLabel("\(period.label), \(segment.provider)")
-          .accessibilityValue(model.showsCost ? amount.formatted(.currency(code: "USD")) : "\(amount.formatted()) tokens")
+    GeometryReader { proxy in
+      let totalHeight = max(0, proxy.size.height)
+      let peak = maxTotal
+      HStack(alignment: .bottom, spacing: 1) {
+        ForEach(model.periods) { period in
+          let nonEmpty = period.segments.filter { amount($0) > 0 }
+          let periodSum = nonEmpty.reduce(0.0) { $0 + amount($1) }
+          let barHeight = peak > 0 && periodSum > 0 ? max(2, totalHeight * CGFloat(periodSum / peak)) : 0
+          VStack(spacing: 0) {
+            Spacer(minLength: 0)
+            if barHeight > 0 {
+              VStack(spacing: 0) {
+                ForEach(Array(nonEmpty.reversed().enumerated()), id: \.element.provider) { _, segment in
+                  let fraction = periodSum > 0 ? amount(segment) / periodSum : 0
+                  Rectangle()
+                    .fill(color(segment.provider))
+                    .frame(height: max(1, barHeight * CGFloat(fraction)))
+                }
+              }
+              .frame(maxWidth: .infinity)
+              .frame(height: barHeight)
+              .clipShape(
+                UnevenRoundedRectangle(
+                  topLeadingRadius: 2,
+                  bottomLeadingRadius: 0,
+                  bottomTrailingRadius: 0,
+                  topTrailingRadius: 2
+                )
+              )
+            }
+          }
+          .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+          .accessibilityElement(children: .ignore)
+          .accessibilityLabel(period.label)
+          .accessibilityValue(
+            model.showsCost
+              ? periodSum.formatted(.currency(code: "USD"))
+              : "\(Int(periodSum.rounded()).formatted()) tokens"
+          )
+        }
       }
+      .frame(width: proxy.size.width, height: proxy.size.height, alignment: .bottom)
+      .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: model.showsCost)
     }
-    .chartXScale(domain: model.periods.map(\.id))
-    .chartXAxis(.hidden)
-    .chartYAxis(.hidden)
-    .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: model.showsCost)
   }
 }
 

@@ -1674,14 +1674,160 @@ export class DirectSession {
 
   subscriptionLimits() {
     return this.configReady && this.environment.status === "Connected"
-      ? limitReports(this.environment.id, this.environment.label, this.config.providers, this.config.usageLimitSources) : [];
+      ? limitReports(this.environment.id, this.environment.label, this.config.providers, this.config.usageLimitSources)
+      : [];
+  }
+
+  async readUsageRaw(window: ReturnType<typeof usageWindow>, refresh: boolean): Promise<ObjectValue> {
+    return this.query("server.getUsageSummary", {
+      ...window,
+      ...(refresh ? { awaitRefresh: true } : {}),
+    });
   }
 
   async readUsage(window: ReturnType<typeof usageWindow>, refresh: boolean) {
-    const summary = await this.query("server.getUsageSummary", {
-      ...window, ...(refresh ? { awaitRefresh: true } : {}),
-    });
+    const summary = await this.readUsageRaw(window, refresh);
     return { ...usageTotals(summary), chart: usageChart(summary.buckets, window) };
+  }
+
+  async refreshUsageLimits(): Promise<void> {
+    const result = await this.query("server.refreshProviders", { limitsOnly: true });
+    if (Array.isArray(result.providers)) {
+      this.config = { ...this.config, providers: result.providers };
+    }
+    if (Array.isArray(result.usageLimitSources)) {
+      this.config = { ...this.config, usageLimitSources: result.usageLimitSources };
+    }
+  }
+
+  async grantUsageAccess(instanceId: string, driver: string, access: "allowed" | "denied"): Promise<void> {
+    const existing = object(object(object(this.config.settings).providerInstances)[instanceId]);
+    await this.query("server.updateSettings", {
+      patch: {},
+      providerInstanceMutation: {
+        operation: "upsert",
+        instanceId,
+        instance: {
+          ...existing,
+          driver: string(existing.driver) || driver,
+          usageAccess: access,
+        },
+      },
+    });
+  }
+
+  async updateServerSettings(patch: ObjectValue): Promise<void> {
+    const result = await this.query("server.updateSettings", { patch });
+    const nextSettings = object(result.settings);
+    this.config = {
+      ...this.config,
+      settings: Object.keys(nextSettings).length > 0 ? nextSettings : { ...object(this.config.settings), ...patch },
+    };
+  }
+
+  serverOverview() {
+    const settings = object(this.config.settings);
+    const envMeta = object(this.config.environment);
+    const platform = object(envMeta.platform);
+    const providers = records(this.config.providers).map((p) => {
+      const auth = object(p.auth);
+      return {
+        environmentId: this.environment.id,
+        environmentLabel: this.environment.label,
+        instanceId: string(p.instanceId),
+        driver: string(p.driver),
+        displayName: string(p.displayName) || string(p.driver),
+        enabled: p.enabled === true,
+        installed: p.installed === true,
+        availability: string(p.availability) || (p.installed === true ? "available" : "unavailable"),
+        version: string(p.version),
+        plan: string(auth.plan),
+        accentColor: string(p.accentColor),
+      };
+    });
+    const autoSettle = object(settings.autoSettle);
+    const worktrees = object(settings.worktrees);
+    return {
+      environmentId: this.environment.id,
+      environmentLabel: this.environment.label,
+      machineSymbol: this.environment.machineSymbol,
+      connected: this.environment.status === "Connected" && this.configReady,
+      serverVersion: string(envMeta.version) || string(this.config.version),
+      os: string(platform.os),
+      defaultRuntimeMode: string(settings.defaultRuntimeMode) || "full-access",
+      defaultWorkspaceMode: string(settings.defaultWorkspaceMode) || "worktree",
+      pullRequestRouting: string(settings.pullRequestRouting) || "read_and_act",
+      linkedEnvironmentsEnabled: settings.linkedEnvironmentsEnabled === true,
+      autoSettleMerged: autoSettle.onPullRequestMerged === true || settings.autoSettleMerged === true,
+      autoSettleInactiveDays: Number(autoSettle.inactiveDays ?? settings.autoSettleInactiveDays) || 0,
+      worktreeStartFromRemote: worktrees.startFromRemote !== false,
+      worktreeBranchPrefix: string(worktrees.branchPrefix) || string(settings.worktreeBranchPrefix),
+      newProjectsRoot: string(this.config.newProjectsRoot) || string(settings.addProjectBaseDirectory),
+      ghqCloneLayout: settings.ghqCloneLayout === true,
+      providers,
+    };
+  }
+
+  async listArchivedThreads(): Promise<
+    Array<{
+      id: string;
+      serverThreadId: string;
+      environmentId: string;
+      environmentLabel: string;
+      machineSymbol: string;
+      projectId: string;
+      projectTitle: string;
+      projectIconKind: string;
+      projectIconValue: string;
+      projectIconColor: string;
+      projectFavicon: string;
+      title: string;
+      branch: string;
+      archivedAt: number;
+      updatedAt: number;
+      accessKey: string;
+    }>
+  > {
+    let rawThreads: ObjectValue[] = [];
+    const projectMap = new Map<string, ObjectValue>(this.projects);
+    try {
+      const snapshot = await this.query("orchestration.getArchivedShellSnapshot", {});
+      for (const proj of records(snapshot.projects)) {
+        const pid = string(proj.id);
+        if (pid && !projectMap.has(pid)) projectMap.set(pid, proj);
+      }
+      rawThreads = records(snapshot.threads);
+    } catch {
+      rawThreads = [...this.shells.values()].filter((row) => Boolean(row.archivedAt) && !row.deletedAt);
+    }
+    const accessKey = this.controlAccessKey();
+    return rawThreads
+      .filter((row) => !row.deletedAt && Boolean(row.archivedAt))
+      .map((row) => {
+        const serverThreadId = string(row.id);
+        const projectId = string(row.projectId);
+        const proj = projectMap.get(projectId) ?? {};
+        const icon = projectIcon(proj);
+        const favicon = !proj.projectIcon ? (this.favicons.get(projectId)?.url ?? "") : "";
+        return {
+          id: scopedThreadId(this.environment.id, serverThreadId),
+          serverThreadId,
+          environmentId: this.environment.id,
+          environmentLabel: this.environment.label,
+          machineSymbol: this.environment.machineSymbol,
+          projectId: scopedThreadId(this.environment.id, projectId),
+          projectTitle: string(proj.title) || "No project",
+          projectIconKind: icon.projectIconKind,
+          projectIconValue: icon.projectIcon,
+          projectIconColor: icon.projectIconColor,
+          projectFavicon: favicon,
+          title: string(row.title) || "Untitled thread",
+          branch: string(row.branch),
+          archivedAt: timestamp(row.archivedAt) || timestamp(row.updatedAt),
+          updatedAt: timestamp(row.updatedAt) || timestamp(row.createdAt),
+          accessKey,
+        };
+      });
   }
 
   async refreshStatusAt(cwd: string, localOnly = false): Promise<GitStatus> {
