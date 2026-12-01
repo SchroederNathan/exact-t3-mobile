@@ -197,15 +197,14 @@ final class T3NativeModule: ExactModule {
       }
     }
     if (request["op"] as? String)?.hasPrefix("connections.") == true {
-      return try connections.call(request)
+      return try MainActor.assumeIsolated { try connections.call(request) }
     }
     guard request["op"] as? String == "device" else { throw ExactNativeRefusal("t3 answers device") }
     return ["kind": device.kind, "rail": device.rail, "split": device.split]
   }
 
   override func destroy() {
-    MainActor.assumeIsolated { attachmentPreview.end(); voice.cancel() }
-    connections.destroy()
+    MainActor.assumeIsolated { attachmentPreview.end(); voice.cancel(); connections.destroy() }
   }
 
   override func later(_ request: [String: Any], reply: ExactReply) {
@@ -216,7 +215,7 @@ final class T3NativeModule: ExactModule {
     } else if let op = request["op"] as? String, op == "markdown.highlight" || op == "markdown.measureTable" {
       MarkdownHighlight.later(request, reply: reply)
     } else {
-      connections.later(request, reply: reply)
+      MainActor.assumeIsolated { connections.later(request, reply: reply) }
     }
   }
 

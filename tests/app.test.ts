@@ -50,14 +50,22 @@ test("native environments aggregate colliding IDs and keep commands and connecti
     },
   } as Store;
   const createdDirectories: string[] = [];
+  const otherFiles = new Map<string, string>();
   const storage = {
     fs: {
       mkdir: async (path: string) => {
         createdDirectories.push(path);
       },
-      readFile: async () => new TextEncoder().encode(saved).buffer,
-      atomicWriteFile: async (_path: string, data: Uint8Array) => {
-        saved = new TextDecoder().decode(data);
+      readFile: async (path: string) => {
+        if (path === "app:/data/environments-v1.json") return new TextEncoder().encode(saved).buffer;
+        const found = otherFiles.get(path);
+        if (found === undefined) throw Object.assign(new Error("ENOENT"), { code: "ENOENT" });
+        return new TextEncoder().encode(found).buffer;
+      },
+      atomicWriteFile: async (path: string, data: Uint8Array) => {
+        const text = new TextDecoder().decode(data);
+        if (path === "app:/data/environments-v1.json") saved = text;
+        else otherFiles.set(path, text);
       },
     },
   } as Storage;

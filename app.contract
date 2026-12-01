@@ -139,8 +139,43 @@ shape Environment
   label: string
   url: string
   status: string
+  phase: string
+  error: string
+  retryAttempt: number
+  failureKind: string
+  detail: string
   enabled: bool
   machineSymbol: string
+  cached: bool
+
+shape DiagnosisHop
+  id: string
+  label: string
+  result: string
+
+shape EnvironmentDiagnosis
+  visible: bool
+  headline: string
+  hops: DiagnosisHop[]
+  steps: string[]
+  facts: string
+  copyText: string
+
+shape EnvironmentPermissionRow
+  id: string
+  label: string
+  granted: bool
+
+shape EnvironmentPermissions
+  ready: bool
+  authenticated: bool
+  rows: EnvironmentPermissionRow[]
+  error: string
+
+shape EnvironmentDetails
+  environmentId: string
+  diagnosis: EnvironmentDiagnosis
+  permissions: EnvironmentPermissions
 
 shape ExcerptRun
   start: number
@@ -668,6 +703,9 @@ shape TerminalAccess
   error: string
 
 shape Catalog
+  networkOffline: bool
+  hasLoadedShellSnapshot: bool
+  hasSyncingEnvironment: bool
   limitProviders: LimitProvider[]
   modelDraftRevision: number
   projects: Project[]
@@ -723,6 +761,27 @@ fn wakeLabel(remaining: number): string = remaining < 3600000 ? `${max(1, ceil(r
 fn compactAge(at: number, now: number): string = at == 0 or now - at < 60000 ? "<1m" : now - at < 3600000 ? `${floor((now - at) / 60000)}m` : now - at < 86400000 ? `${floor((now - at) / 3600000)}h` : `${floor((now - at) / 86400000)}d`
 fn threadLive(catalog: Catalog, id: string): bool = threadFeed(selectedThread(catalog, id)).filter(row => row.message != none).length > 0
 fn environmentLabel(catalog: Catalog, id: string): string = match first(catalog.environments.filter(environment => environment.id == id)) { case some(environment) => environment.label, case none => "Unknown environment" }
+fn environmentForThreadId(catalog: Catalog, id: string): Environment[] = catalog.environments.filter(environment => id.startsWith(`${encodeURIComponent(environment.id)}:`))
+fn envDotColor(environment: Environment): string = not environment.enabled ? "muted" : environment.phase == "connected" ? "online" : environment.phase == "connecting" or environment.phase == "reconnecting" ? "status-warning" : environment.phase == "offline" or environment.phase == "error" ? "danger" : "muted"
+fn envDotPulsing(environment: Environment): bool = environment.enabled and (environment.phase == "connecting" or environment.phase == "reconnecting")
+fn workspaceStatusRaw(catalog: Catalog): string = (
+  catalog.networkOffline ? "You are offline" :
+  catalog.environments.filter(env => env.enabled and env.phase == "connected").length > 0 ? (catalog.hasSyncingEnvironment ? (catalog.hasLoadedShellSnapshot ? "Syncing threads..." : "Loading threads...") : "") :
+  catalog.environments.filter(env => env.enabled and (env.phase == "connecting" or env.phase == "reconnecting")).length == 1 ? match first(catalog.environments.filter(env => env.enabled and (env.phase == "connecting" or env.phase == "reconnecting"))) { case some(env) => `Reconnecting to ${env.label}`, case none => "Reconnecting..." } :
+  catalog.environments.filter(env => env.enabled and (env.phase == "connecting" or env.phase == "reconnecting")).length > 1 ? `Reconnecting ${catalog.environments.filter(env => env.enabled and (env.phase == "connecting" or env.phase == "reconnecting")).length} environments` :
+  catalog.environments.filter(env => env.enabled and env.error != "").length > 0 ? match first(catalog.environments.filter(env => env.enabled and env.error != "")) { case some(env) => env.error, case none => "Not connected" } :
+  catalog.hasLoadedShellSnapshot ? "Not connected" : ""
+)
+fn workspaceStatusProgress(catalog: Catalog): bool = not catalog.networkOffline and (catalog.hasSyncingEnvironment or catalog.environments.filter(env => env.enabled and (env.phase == "connecting" or env.phase == "reconnecting")).length > 0)
+fn hopMark(result: string): string = result == "ok" ? "✓" : result == "failed" ? "✕" : "–"
+fn pastedTokenFrom(raw: string): string = (
+  raw.includes("token=") ? (match first(raw.split("token=").slice(1)) { case some(rest) => match first(rest.split("&")) { case some(part) => match first(part.split("#")) { case some(val) => val.trim(), case none => "" }, case none => "" }, case none => "" }) : ""
+)
+fn pastedHostFrom(raw: string): string = (
+  raw.includes("host=") ? (match first(raw.split("host=").slice(1)) { case some(rest) => match first(rest.split("&")) { case some(part) => match first(part.split("#")) { case some(val) => val.trim(), case none => "" }, case none => "" }, case none => "" }) :
+  raw.includes("?") ? (match first(raw.split("?")) { case some(head) => head.trim(), case none => raw.trim() }) :
+  raw.includes("#") ? (match first(raw.split("#")) { case some(head) => head.trim(), case none => raw.trim() }) : raw.trim()
+)
 fn threadFeed(threads: Thread[]): FeedRow[] = match first(threads) { case some(thread) => thread.rows, case none => [] }
 fn threadRows(threads: Thread[], expanded: ToolExpansion[], threadId: string): option<FeedRow>[] = [none].concat(threadFeed(threads).filter(row => row.foldId == "" or toolAttempt(expanded, threadId, row.foldId) >= 0).map(row => some(row)))
 fn threadToolViewKey(threads: Thread[]): string = match first(threads) { case some(thread) => thread.toolViewKey, case none => "" }
@@ -852,7 +911,11 @@ component T3Code
   derive threadEnvironment = match first(environmentState.items.filter(env => activeThreadId.startsWith(`${encodeURIComponent(env.id)}:`))) { case some(env) => env.id, case none => "" }
   derive browseEnvironment = pullWorkspace and device.kind == "web" and wantedPullEnvironment != "" ? pullCatalogEnvironment : selectedEnvironment
   derive webEnvironment = threadEnvironment != "" ? threadEnvironment : browseEnvironment != "" ? browseEnvironment : defaultEnvironmentId
-  resource catalog = loadCatalog(device.kind == "web" ? webEnvironment : browseEnvironment, device.kind == "web" ? "" : activeThreadId, environmentState.items) with time.epochAtZero as shape Catalog else empty()
+  state webReconnectNonce = 0
+  state webReconnectAttempt = 0
+  resource catalog = loadCatalog(device.kind == "web" ? `${webEnvironment}#${webReconnectNonce}` : browseEnvironment, device.kind == "web" ? "" : activeThreadId, environmentState.items) with time.epochAtZero as shape Catalog else empty()
+  derive detailEnvironment = current.name == "environmentDetail" ? first(catalog.environments.filter(entry => entry.id == current.params.id)) : none
+  resource environmentDetails = loadEnvironmentDetails(match detailEnvironment { case some(env) => env.id, case none => "" }, match detailEnvironment { case some(env) => env.status, case none => "" }, match detailEnvironment { case some(env) => env.phase, case none => "" }, match detailEnvironment { case some(env) => env.error, case none => "" }, match detailEnvironment { case some(env) => env.retryAttempt, case none => 0 }, match detailEnvironment { case some(env) => env.failureKind, case none => "" }, match detailEnvironment { case some(env) => env.detail, case none => "" }) as shape EnvironmentDetails else empty()
   state usageDays = 30
   state usageView = "Limits"
   state usageRefresh = 0
@@ -1494,11 +1557,15 @@ component T3Code
   mutation gitBranchCreated as shape Reply refreshes gitRefs, gitStatus, gitOperation
   mutation gitWorktreeCreated as shape Reply refreshes gitRefs, gitStatus, gitOperation, catalog
   mutation gitActionResult as shape GitActionReply refreshes gitStatus, gitOperation, pullRequests then afterGitAction
+  state pairErrorDismissed = false
+  state environmentErrorDismissed = false
+  state changeErrorDismissed = false
+  state removeErrorDismissed = false
   derive historyError = failed(earlierHistory) ? "Earlier messages could not be loaded." : match earlierHistory { case some(reply) => reply.error, case none => "" }
-  derive environmentError = failed(savedEnvironment) ? "The environment could not be updated." : match savedEnvironment { case some(reply) => reply.error, case none => "" }
-  derive changeError = failed(changed) ? "The connection could not be changed." : match changed { case some(reply) => reply.error, case none => "" }
-  derive removeError = failed(removed) ? "The environment could not be removed." : match removed { case some(reply) => reply.error, case none => "" }
-  derive pairError = match paired { case some(reply) => reply.error, case none => "" }
+  derive environmentError = environmentErrorDismissed ? "" : failed(savedEnvironment) ? "The environment could not be updated." : match savedEnvironment { case some(reply) => reply.error, case none => "" }
+  derive changeError = changeErrorDismissed ? "" : failed(changed) ? "The connection could not be changed." : match changed { case some(reply) => reply.error, case none => "" }
+  derive removeError = removeErrorDismissed ? "" : failed(removed) ? "The environment could not be removed." : match removed { case some(reply) => reply.error, case none => "" }
+  derive pairError = pairErrorDismissed ? "" : failed(paired) ? "Could not connect to the environment." : match paired { case some(reply) => reply.error, case none => "" }
   derive sendError = failed(sent) ? "The message could not be sent. Try again." : match sent { case some(reply) => reply.error, case none => "" }
   derive current = top(nav)
   derive currentPullDetail = pullRefs.filter(ref => `${ref.routeKey}:${ref.number}` == pullRequestDetail.key).length == 1
@@ -1556,7 +1623,68 @@ component T3Code
     threadListClock = performanceNow()
   task debounceThreadSearch when searchText != messageQuery key=searchText
     after(120, startMessageSearch)
-  derive catalogLoading = not environmentState.loaded or pending(environmentState) or pending(catalog) or catalog.environments.filter(environment => environment.enabled and (environment.status == "Disconnected" or environment.status == "Connecting" or environment.status == "Reconnecting")).length > 0
+  derive catalogLoading = not environmentState.loaded or pending(environmentState)
+  derive hasReadyEnvironment = not catalog.networkOffline and catalog.environments.filter(env => env.enabled and env.phase == "connected").length > 0
+  derive hasConnectingEnvironment = not catalog.networkOffline and catalog.environments.filter(env => env.enabled and (env.phase == "connecting" or env.phase == "reconnecting")).length > 0
+  derive hasUnsupportedEnvironment = catalog.environments.filter(env => env.enabled and env.phase == "unsupported").length > 0
+  derive firstEnvironmentError = match first(catalog.environments.filter(env => env.enabled and env.error != "")) { case some(env) => env.error, case none => "" }
+  derive homeWaitingForFirstSnapshot = catalog.environments.length > 0 and not catalog.hasLoadedShellSnapshot and catalog.threads.length == 0 and (pending(catalog) or hasConnectingEnvironment or catalog.hasSyncingEnvironment)
+  derive homeUnavailable = catalog.environments.length > 0 and not catalog.hasLoadedShellSnapshot and catalog.threads.length == 0 and not pending(catalog) and not hasReadyEnvironment and not hasConnectingEnvironment and not catalog.hasSyncingEnvironment
+  derive rawWorkspaceStatus = catalog.environments.length > 0 ? workspaceStatusRaw(catalog) : ""
+  derive workspaceStatusBusy = catalog.environments.length > 0 ? workspaceStatusProgress(catalog) : false
+  state delayedWorkspaceStatus = ""
+  task delayWorkspaceStatusOffline when rawWorkspaceStatus != "" and catalog.networkOffline and delayedWorkspaceStatus != rawWorkspaceStatus key=rawWorkspaceStatus
+    after(1, showWorkspaceStatus)
+  task delayWorkspaceStatus when rawWorkspaceStatus != "" and not catalog.networkOffline and delayedWorkspaceStatus != rawWorkspaceStatus key=rawWorkspaceStatus
+    after(800, showWorkspaceStatus)
+  task clearWorkspaceStatus when rawWorkspaceStatus == "" and delayedWorkspaceStatus != ""
+    after(1, resetWorkspaceStatus)
+  action showWorkspaceStatus
+    delayedWorkspaceStatus = rawWorkspaceStatus
+  action resetWorkspaceStatus
+    delayedWorkspaceStatus = ""
+  derive rawThreadStatusSubtitle = (floatingStatus.kind == "connection" or floatingStatus.kind == "syncing") ? floatingStatus.label : ""
+  state delayedThreadStatusSubtitle = ""
+  task delayThreadSubtitleImmediate when rawThreadStatusSubtitle != "" and floatingStatus.indicator == "unavailable" and delayedThreadStatusSubtitle != rawThreadStatusSubtitle key=rawThreadStatusSubtitle
+    after(1, showThreadSubtitle)
+  task delayThreadSubtitle when rawThreadStatusSubtitle != "" and floatingStatus.indicator != "unavailable" and delayedThreadStatusSubtitle != rawThreadStatusSubtitle key=rawThreadStatusSubtitle
+    after(800, showThreadSubtitle)
+  task clearThreadSubtitle when rawThreadStatusSubtitle == "" and delayedThreadStatusSubtitle != ""
+    after(1, resetThreadSubtitle)
+  action showThreadSubtitle
+    delayedThreadStatusSubtitle = rawThreadStatusSubtitle
+  action resetThreadSubtitle
+    delayedThreadStatusSubtitle = ""
+  derive webNeedsReconnect = device.kind == "web" and not catalog.networkOffline and catalog.environments.filter(env => env.enabled and env.phase == "reconnecting").length > 0
+  task scheduleWebReconnect0 when webNeedsReconnect and webReconnectAttempt == 0 key=`${webReconnectNonce}:0`
+    after(1000, runWebReconnect)
+  task scheduleWebReconnect1 when webNeedsReconnect and webReconnectAttempt == 1 key=`${webReconnectNonce}:1`
+    after(2000, runWebReconnect)
+  task scheduleWebReconnect2 when webNeedsReconnect and webReconnectAttempt == 2 key=`${webReconnectNonce}:2`
+    after(5000, runWebReconnect)
+  task scheduleWebReconnect3 when webNeedsReconnect and webReconnectAttempt >= 3 key=`${webReconnectNonce}:${webReconnectAttempt}`
+    after(15000, runWebReconnect)
+  task resetWebReconnect when device.kind == "web" and webReconnectAttempt > 0 and hasReadyEnvironment
+    after(1, clearWebReconnect)
+  action runWebReconnect
+    webReconnectAttempt = webReconnectAttempt + 1
+    webReconnectNonce = webReconnectNonce + 1
+  action clearWebReconnect
+    webReconnectAttempt = 0
+  action retryUnavailableEnvironments
+    changeErrorDismissed = false
+    match first(catalog.environments.filter(env => env.enabled and env.phase != "connected" and env.phase != "unsupported"))
+      case some(env)
+        send changed = command("reconnect", env.id, "")
+      case none
+        match first(catalog.environments.filter(env => env.phase != "unsupported"))
+          case some(env)
+            send changed = command("reconnect", env.id, "")
+          case none
+            openEnvironments()
+  action copyDiagnostics(body: string)
+    copyText(body)
+    haptic("impact-light")
   derive selectedProjectLabel = match first(catalog.projects.filter(project => project.id == selectedProject)) { case some(project) => project.title, case none => "All projects" }
   derive composer = activeDraft.text
   derive composerExpanded = composer != "" and (composer.includes("\n") or composerWide)
@@ -1926,6 +2054,8 @@ component T3Code
     selectedProject = ""
 
   action openEnvironments
+    changeErrorDismissed = true
+    removeErrorDismissed = true
     nav = go(split ? select(settingsNav, "settingsDetail") : nav, "/environments")
 
   action refreshUsage
@@ -1959,10 +2089,14 @@ component T3Code
 
   action manageEnvironment(id: string)
     expandedEnvironment = ""
+    environmentErrorDismissed = true
+    changeErrorDismissed = true
+    removeErrorDismissed = true
     nav = push(split ? settingsNav : nav, path("environmentDetail", id))
 
   action expandEnvironment(id: string)
     expandedEnvironment = expandedEnvironment == id ? "" : id
+    environmentErrorDismissed = true
     match first(catalog.environments.filter(environment => environment.id == id))
       case some(environment)
         environmentName = environment.label
@@ -1971,12 +2105,15 @@ component T3Code
         expandedEnvironment = ""
 
   action editEnvironmentName(value: string)
+    environmentErrorDismissed = true
     environmentName = value
 
   action editEnvironmentUrl(value: string)
+    environmentErrorDismissed = true
     environmentUrl = value
 
   action saveEnvironment(id: string)
+    environmentErrorDismissed = false
     send savedEnvironment = updateEnvironment(id, environmentName, environmentUrl)
 
   action afterEnvironmentSave
@@ -1984,13 +2121,19 @@ component T3Code
       expandedEnvironment = ""
 
   action reconnectEnvironment(id: string)
+    changeErrorDismissed = false
+    if device.kind == "web"
+      webReconnectAttempt = 0
+      webReconnectNonce = webReconnectNonce + 1
     send changed = command("reconnect", id, "")
 
   action askRemoveEnvironment(id: string)
     removedEnvironment = id
+    removeErrorDismissed = true
     showModal("remove-environment")
 
   action removeEnvironment
+    removeErrorDismissed = false
     send removed = command("remove", removedEnvironment, "")
 
   action afterEnvironmentRemove
@@ -1998,25 +2141,38 @@ component T3Code
       nav = back(nav)
 
   action addEnvironment
+    pairErrorDismissed = true
     nav = split ? push(select(settingsNav, "settingsDetail"), "/environments/new") : push(nav, "/environments/new")
 
   action editAddress(value: string)
     clearPairingScan()
-    address = value
+    pairErrorDismissed = true
+    let token = pastedTokenFrom(value)
+    if token != ""
+      let host = pastedHostFrom(value)
+      address = host != "" ? host : value
+      code = token
+    else
+      address = value
 
   action editCode(value: string)
     clearPairingScan()
+    pairErrorDismissed = true
     code = value
 
   action pair
     clearPairingScan()
+    pairErrorDismissed = false
     send paired = command("pair", address.trim(), code.trim())
 
   action afterPair
     if pairError == "" and current.name == "addEnvironment"
+      haptic("success")
       nav = back(nav)
       address = ""
       code = ""
+    else if pairError != ""
+      haptic("error")
 
   action follow(url: string)
     cancelForkNavigation()
@@ -2088,6 +2244,7 @@ component T3Code
     showWorking = not showWorking
 
   action toggleEnvironment(id: string, enabled: bool)
+    changeErrorDismissed = false
     send changed = command("toggle", id, enabled ? "true" : "false")
 
   action editComposer(value: string)
@@ -2318,19 +2475,43 @@ component T3Code
                     if duoFolded
                       button press=compose buttonStyle="glass" aria-label="New chat" testId="workspace-compose"
                         image "symbol:compose"
+                  if delayedWorkspaceStatus != "" and not catalogLoading and catalog.environments.length > 0
+                    button press=openEnvironments appearance="none" display="flex" align-items="center" gap=7 margin="0 17.5px 6px" padding="7px 12px" border-radius=12 background-color=(catalog.networkOffline or not workspaceStatusBusy ? "danger-fill" : "warning-fill") border=(catalog.networkOffline or not workspaceStatusBusy ? "1px solid danger-edge" : "1px solid warning-edge") color=(catalog.networkOffline or not workspaceStatusBusy ? "danger" : "status-warning") aria-label=`Connection status: ${delayedWorkspaceStatus}. Open environments.` testId="workspace-connection-status"
+                      if workspaceStatusBusy
+                        progress width=14 height=14
+                      else
+                        image (catalog.networkOffline ? "symbol:sf/wifi.slash" : "symbol:sf/exclamationmark.circle") width=14 height=14
+                      text delayedWorkspaceStatus font-size=13 line-height="17px" font-weight=500 flex=1 min-width=0 line-clamp=1 text-align="left"
+                      image "symbol:forward-chevron" width=10 height=10
                   if failed(environmentState) or failed(catalog)
                     EmptyState(symbol="symbol:alert", title="Can’t load threads", message="Check the connection and try again.")
                   else if catalogLoading
                     column flex=1 align-items="center" justify-content="center" padding="122px 60px 128px" gap=7
-                      text "Loading threads…" font-size=21 line-height="28px" font-weight=700 text-align="center" testId="loading-threads"
-                      text "Loading projects and threads from the saved environment." font-size=16 line-height="24px" color="muted" text-align="center"
-                  else if catalog.environments.length == 0 and not pending(catalog) and not pending(environmentState)
+                      progress width=20 height=20
+                      text "Loading environments" font-size=21 line-height="28px" font-weight=700 text-align="center" testId="loading-threads"
+                      text "Checking saved environments on this device." font-size=16 line-height="24px" color="muted" text-align="center"
+                  else if catalog.environments.length == 0
                     column flex=1 align-items="center" justify-content="center" padding="122px 60px 128px" gap=7
-                      text (catalog.environments.length == 0 ? "No environments connected" : "No threads yet") font-size=21 line-height="28px" font-weight=700 text-align="center" testId="empty-title"
-                      text (catalog.environments.length == 0 ? "Add an environment to load projects and start coding sessions." : "Start a new thread to begin coding.") font-size=16 line-height="24px" color="muted" text-align="center"
-                      if catalog.environments.length == 0
-                        button press=addEnvironment appearance="none" aria-label="Add environment" testId="empty-add-environment" background-color="AccentColor" color="white" border-radius=999 padding="10px 21px" min-height=42 margin-top=10.5 font-size=16 font-weight=500
-                          text "Add environment"
+                      text "No environments connected" font-size=21 line-height="28px" font-weight=700 text-align="center" testId="empty-title"
+                      text "Add an environment to load projects and start coding sessions." font-size=16 line-height="24px" color="muted" text-align="center"
+                      button press=addEnvironment appearance="none" aria-label="Add environment" testId="empty-add-environment" background-color="AccentColor" color="white" border-radius=999 padding="10px 21px" min-height=42 margin-top=10.5 font-size=16 font-weight=500
+                        text "Add environment"
+                  else if homeUnavailable
+                    column flex=1 align-items="center" justify-content="center" padding="122px 48px 128px" gap=7
+                      image (catalog.networkOffline ? "symbol:sf/wifi.slash" : "symbol:sf/bolt.horizontal.circle") width=28 height=28 color="muted"
+                      text (hasUnsupportedEnvironment ? "Client not supported" : "Environment unavailable") font-size=21 line-height="28px" font-weight=700 text-align="center" testId="empty-title"
+                      text (firstEnvironmentError != "" ? firstEnvironmentError : "The saved environment is offline. Check the URL or start the environment, then retry.") font-size=16 line-height="24px" color="muted" text-align="center" testId="empty-detail"
+                      row gap=8 margin-top=10.5
+                        if not hasUnsupportedEnvironment and not catalog.networkOffline
+                          button press=retryUnavailableEnvironments appearance="none" aria-label="Retry" testId="empty-retry-environment" background-color="AccentColor" color="white" border-radius=999 padding="10px 21px" min-height=42 font-size=16 font-weight=500
+                            text "Retry"
+                        button press=openEnvironments appearance="none" aria-label="Environments" testId="empty-open-environments" background-color="control-secondary" color="foreground" border="1px solid edge" border-radius=999 padding="10px 21px" min-height=42 font-size=16 font-weight=500
+                          text "Environments"
+                  else if homeWaitingForFirstSnapshot
+                    column flex=1 align-items="center" justify-content="center" padding="122px 60px 128px" gap=7
+                      progress width=20 height=20
+                      text (hasReadyEnvironment ? "Loading threads" : "Connecting to environment") font-size=21 line-height="28px" font-weight=700 text-align="center" testId="loading-threads"
+                      text "Loading projects and threads from the saved environment." font-size=16 line-height="24px" color="muted" text-align="center"
                   else
                     ThreadList(now=time.epochAtZero + threadListClock, catalog=catalog, drafts=homeDrafts, openDraft=openHomeDraft, discardDraft=confirmDiscardDraft, aimDraft=aimHomeDraft, aimPin=aimPin, visibleThreads=visibleThreads, searchHits=searchHits, searchPending=(searchText.length >= 2 and searchText != messageQuery or pending(messageResults)), searchIncomplete=messageResults.filter(reply => reply.query == searchText and reply.unavailable).length > 0, selectedEnvironment=selectedEnvironment, selectedProject=selectedProject, selectedProjectLabel=selectedProjectLabel, nativeMenus=(device.kind != "web" and device.kind != ""), query=query, showSnoozed=showSnoozed, showSettled=showSettled, showWorking=showWorking, sidebar=split, selectedId=(split ? activeThreadId : ""), toggleShelf=toggleShelf, toggleWorking=toggleWorking, openThread=openThread, filterEnvironment=filterEnvironment, filterProject=filterProject, resetFilters=resetFilters)
                   if undoReceipt != "" and visibleTab == "threads"
@@ -2399,31 +2580,59 @@ component T3Code
                   header
                     text environmentLabel(catalog, e.params.id) role="heading" aria-level=2
                   scroll id=`connection-${e.id}` flex=1 min-height=0 padding="14px 17.5px 36px"
+                    if catalog.environments.filter(entry => entry.id == e.params.id).length == 0
+                      text "This environment is no longer saved on this device." font-size=16 color="muted" padding="12px 7px" testId="environment-missing"
                     for environment in catalog.environments.filter(entry => entry.id == e.params.id) key=environment.id
-                      column gap=8.75
-                        text "Connection" font-size=14 line-height="21px" color="muted" padding="0 7px"
-                        column border-radius=24 background-color="card" overflow="hidden"
-                          EnvironmentRow(environment=environment, toggleEnvironment=toggleEnvironment, manageEnvironment=expandEnvironment, detail=true, expanded=(expandedEnvironment == environment.id))
-                          if expandedEnvironment == environment.id
-                            column gap=10.5 padding="0 14px 14px"
-                              column gap=5.25
-                                text "LABEL" font-size=12 font-weight=700 letter-spacing="0.8px" color="muted"
-                                input value=environmentName input=editEnvironmentName aria-label="Label" testId="environment-label" appearance="none" font-family="DM Sans" font-size=16 padding="12.25px 14px" background-color="input-fill" border="1px solid input-edge" border-radius=14
-                              column gap=5.25
-                                text "URL" font-size=12 font-weight=700 letter-spacing="0.8px" color="muted"
-                                input value=environmentUrl input=editEnvironmentUrl aria-label="URL" testId="environment-url" appearance="none" font-family="DM Sans" font-size=16 padding="12.25px 14px" background-color="input-fill" border="1px solid input-edge" border-radius=14
-                              row gap=7
-                                button press=saveEnvironment(environment.id) disabled=pending(savedEnvironment) appearance="none" testId="environment-save" aria-label="Save" flex=1 min-height=42 border-radius=14 background-color="AccentColor" color="white" display="flex" align-items="center" justify-content="center" gap=5.25
-                                  image "symbol:sf/checkmark" width=13 height=13
-                                  text "SAVE" font-size=13 font-weight=700 letter-spacing="0.8px"
-                                button press=reconnectEnvironment(environment.id) disabled=(not environment.enabled or pending(changed)) appearance="none" aria-label="Reconnect environment" testId="environment-reconnect" width=42 height=42 border-radius=14 background-color="input-fill" border="1px solid input-edge" color="muted" display="flex" align-items="center" justify-content="center"
-                                  image "symbol:sf/arrow.clockwise" width=14 height=14
-                                button press=askRemoveEnvironment(environment.id) appearance="none" aria-label="Remove environment" testId="environment-remove" width=42 height=42 border-radius=14 background-color="danger-fill" border="1px solid danger-edge" color="danger" display="flex" align-items="center" justify-content="center"
-                                  image "symbol:sf/trash" width=14 height=14
-                              if environmentError != ""
-                                text environmentError color="danger" font-size=14 testId="environment-error"
-                        if changeError != "" or removeError != ""
-                          text (changeError != "" ? changeError : removeError) color="danger" font-size=14 testId="connection-error"
+                      column gap=21
+                        column gap=8.75
+                          text "Connection" font-size=14 line-height="21px" color="muted" padding="0 7px"
+                          column border-radius=24 background-color="card" overflow="hidden"
+                            EnvironmentRow(environment=environment, toggleEnvironment=toggleEnvironment, manageEnvironment=expandEnvironment, detail=true, expanded=(expandedEnvironment == environment.id))
+                            if expandedEnvironment == environment.id
+                              column gap=10.5 padding="0 14px 14px"
+                                if environmentDetails.environmentId == environment.id and environmentDetails.diagnosis.visible
+                                  column gap=10.5 padding="10.5px 12px" border-radius=14 background-color="screen" border="1px solid edge" testId="connection-diagnosis"
+                                    column gap=2
+                                      for hop in environmentDetails.diagnosis.hops key=hop.id
+                                        text `${hopMark(hop.result)}  ${hop.label}${hop.result == "failed" ? " · Failed" : hop.result == "unchecked" ? " · Not checked" : ""}` font-size=13 line-height="18px" color=(hop.result == "failed" ? "danger" : "muted")
+                                    column gap=2
+                                      text "What to try" font-size=13 font-weight=700 color="foreground"
+                                      for step, stepIndex in environmentDetails.diagnosis.steps key=step
+                                        text `${stepIndex + 1}. ${step}` font-size=13 line-height="18px" color="muted"
+                                    text environmentDetails.diagnosis.facts font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size=12 line-height="16px" color="muted" user-select="text"
+                                    button press=copyDiagnostics(environmentDetails.diagnosis.copyText) appearance="none" display="flex" align-items="center" justify-content="center" gap=6 min-height=36 border-radius=12 background-color="input-fill" border="1px solid input-edge" color="foreground" testId="copy-diagnostics"
+                                      image "symbol:sf/doc.on.doc" width=13 height=13
+                                      text "Copy diagnostics" font-size=13 font-weight=600
+                                column gap=5.25
+                                  text "LABEL" font-size=12 font-weight=700 letter-spacing="0.8px" color="muted"
+                                  input value=environmentName input=editEnvironmentName aria-label="Label" testId="environment-label" appearance="none" font-family="DM Sans" font-size=16 padding="12.25px 14px" background-color="input-fill" border="1px solid input-edge" border-radius=14
+                                column gap=5.25
+                                  text "URL" font-size=12 font-weight=700 letter-spacing="0.8px" color="muted"
+                                  input value=environmentUrl input=editEnvironmentUrl aria-label="URL" testId="environment-url" appearance="none" font-family="DM Sans" font-size=16 padding="12.25px 14px" background-color="input-fill" border="1px solid input-edge" border-radius=14
+                                row gap=7
+                                  button press=saveEnvironment(environment.id) disabled=pending(savedEnvironment) appearance="none" testId="environment-save" aria-label="Save" flex=1 min-height=42 border-radius=14 background-color="AccentColor" color="white" display="flex" align-items="center" justify-content="center" gap=5.25
+                                    image "symbol:sf/checkmark" width=13 height=13
+                                    text "SAVE" font-size=13 font-weight=700 letter-spacing="0.8px"
+                                  button press=reconnectEnvironment(environment.id) disabled=pending(changed) appearance="none" aria-label="Reconnect environment" testId="environment-reconnect" width=42 height=42 border-radius=14 background-color="input-fill" border="1px solid input-edge" color="muted" display="flex" align-items="center" justify-content="center"
+                                    image "symbol:sf/arrow.clockwise" width=14 height=14
+                                  button press=askRemoveEnvironment(environment.id) appearance="none" aria-label="Remove environment" testId="environment-remove" width=42 height=42 border-radius=14 background-color="danger-fill" border="1px solid danger-edge" color="danger" display="flex" align-items="center" justify-content="center"
+                                    image "symbol:sf/trash" width=14 height=14
+                                if environmentError != ""
+                                  text environmentError color="danger" font-size=14 testId="environment-error"
+                          if changeError != "" or removeError != ""
+                            text (changeError != "" ? changeError : removeError) color="danger" font-size=14 testId="connection-error"
+                        if environment.phase == "connected" and environmentDetails.environmentId == environment.id and environmentDetails.permissions.ready
+                          column gap=8.75 testId="environment-permissions"
+                            text "Your permissions" font-size=14 line-height="21px" color="muted" padding="0 7px"
+                            column border-radius=24 background-color="card" overflow="hidden" padding="10.5px 14px" gap=7
+                              if environmentDetails.permissions.error != ""
+                                text environmentDetails.permissions.error font-size=14 color="danger"
+                              for perm in environmentDetails.permissions.rows key=perm.id
+                                row align-items="center" gap=8 min-height=26
+                                  image (perm.granted ? "symbol:sf/checkmark.circle.fill" : "symbol:sf/xmark.circle") width=15 height=15 color=(perm.granted ? "online" : "muted")
+                                  text perm.label font-size=14 color=(perm.granted ? "foreground" : "muted") flex=1 min-width=0
+                        else if not environment.enabled or environment.phase != "connected"
+                          text "Connect this environment to manage it." font-size=14 color="muted" padding="0 7px"
               if e.name == "addEnvironment"
                 column navigationKey=`${e.id}` navigationScroll="add-environment" data-workspace-header=(split ? "editor" : "page") data-hides-back=(split ? "true" : "false") position="absolute" inset=0 display="flex" flex-direction="column" background-color="screen"
                   header
@@ -2449,9 +2658,12 @@ component T3Code
                                 image "symbol:sf/qrcode.viewfinder" width=44 height=44 font-size=44 font-weight=300 color="scan-icon"
                               text (pending(scanOpened) ? "Opening camera…" : "Tap to scan") font-size=14 font-weight=500 color="scan-ink"
                             text (scanMessage != "" ? scanMessage : "Scan the code from t3 pair or desktop Connections settings") role="status" font-size=14 color="scan-ink" text-align="center" padding="0 12px" testId="pair-scan-message"
+                          if scanDenied
+                            button press=openPairingSettings buttonStyle="glass" position="absolute" bottom=12 testId="pair-open-settings"
+                              text "Open Settings"
                       column gap=7
                         text "Or enter it" font-size=14 line-height="19px" font-weight=500 color="muted" padding="0 14px"
-                        column background-color="card" border-radius=26 border="1px solid transparent" overflow="hidden"
+                        column background-color="card" border-radius=26 border=(pairError != "" ? "1px solid danger" : "1px solid transparent") overflow="hidden"
                           row height=45.5 gap=10.5 padding="0 14px" align-items="center"
                             text "Address" width=70 color="muted" line-height="23px"
                             input value=address input=editAddress placeholder="192.168.1.100:3773" aria-label="Address" testId="address" appearance="none" flex=1 min-width=0 border="none" padding=0 background-color="transparent" font-family="DM Sans" font-size=16 line-height="23px" transform="translate(-0.333px, 1px)"
@@ -2463,7 +2675,7 @@ component T3Code
                             input value=code input=editCode submit=pair placeholder="Pairing code" aria-label="Code" testId="pair-code" appearance="none" flex=1 min-width=0 border="none" padding=0 background-color="transparent" font-family="DM Sans" font-size=16 line-height="23px" transform="translate(-0.333px, 1px)"
                               ::placeholder
                                 color="muted"
-                        text (pairError != "" ? pairError : "For machines on your local network or tailnet. The machine keeps its own provider credentials.") font-size=14 line-height="21px" color=(pairError != "" ? "-exact-system-red" : "muted") padding="0 14px" testId="pair-message"
+                        text (pairError != "" ? pairError : "For machines on your local network or tailnet. The machine keeps its own provider credentials.") font-size=14 line-height="21px" color=(pairError != "" ? "danger" : "muted") padding="0 14px" testId="pair-message"
               if e.name == "chooseProject"
                 column navigationKey=`${e.id}` navigationScroll=`projects-${e.id}` data-workspace-header="editor" data-search-placement="toolbar" data-hides-back=(split ? "true" : "false") position="absolute" inset=0 display="flex" flex-direction="column" background-color="screen"
                   header
@@ -2494,6 +2706,8 @@ component T3Code
                   header
                     text "Environment" role="heading" aria-level=2
                   EnvironmentPicker(scrollId=`environment-choices-${e.id}`, choices=environmentChoices, expanded=expandedTaskEnvironment, busy=pending(retargetedTask), choose=chooseTaskEnvironment(e.params.id), toggle=toggleTaskEnvironment, reconnect=reconnectEnvironment)
+                  if changeError != ""
+                    text changeError color="danger" font-size=14 padding="8px 17.5px 16px" testId="draft-environment-error"
               if e.name == "draftBranch"
                 column navigationKey=`${e.id}` navigationScroll=`branch-choices-${e.id}` data-workspace-header="editor" data-search-placement="toolbar" data-hides-back=(split ? "true" : "false") position="absolute" inset=0 display="flex" flex-direction="column" background-color="screen"
                   header
@@ -2512,7 +2726,7 @@ component T3Code
                       text "New thread" role="heading" aria-level=2
                     else
                       text (currentThreadTitle(selectedThread(catalog, e.params.id)) != "" ? currentThreadTitle(selectedThread(catalog, e.params.id)) : launchTitle(allDrafts, e.params.id)) role="heading" aria-level=2
-                      text currentThreadSubtitle(catalog, selectedThread(catalog, e.params.id))
+                      text (e.params.id == activeThreadId and delayedThreadStatusSubtitle != "" ? delayedThreadStatusSubtitle : currentThreadSubtitle(catalog, selectedThread(catalog, e.params.id)))
                     if split and not isDraftKey(e.params.id)
                       button press=compose buttonStyle="glass" aria-label="New chat" testId="thread-compose"
                         image "symbol:compose"
@@ -2538,6 +2752,45 @@ component T3Code
                       else if routeMode(allDrafts, threadLive(catalog, e.params.id), e.params.id) != "live"
                         scroll id="draft-viewport" flex=1 min-height=0 testId="preparing-viewport"
                           PreparingThread(text=(match launchOf(allDrafts, e.params.id) { case some(draft) => launchText(allDrafts, e.params.id), case none => "" }), failed=(routeMode(allDrafts, threadLive(catalog, e.params.id), e.params.id) == "failed"), reason=launchError(allDrafts, e.params.id), edit=editLaunchedTask(e.params.id))
+                      else if selectedThread(catalog, e.params.id).length == 0
+                        column flex=1 align-items="center" justify-content="center" padding="32px 28px" gap=10.5 testId="thread-unavailable"
+                          match first(environmentForThreadId(catalog, e.params.id))
+                            case some(env)
+                              if not env.enabled
+                                image "symbol:sf/bolt.horizontal.circle" width=28 height=28 color="muted"
+                                text `${env.label} is turned off` font-size=19 font-weight=700 text-align="center"
+                                text "Turn on this environment to view and continue this thread." font-size=14 line-height="21px" color="muted" text-align="center"
+                                row gap=8 margin-top=6
+                                  button press=reconnectEnvironment(env.id) appearance="none" background-color="AccentColor" color="white" border-radius=999 padding="9px 18px" min-height=40 font-size=14 font-weight=600 testId="thread-turn-on"
+                                    text "Turn on"
+                                  button press=openEnvironments appearance="none" background-color="control-secondary" color="foreground" border="1px solid edge" border-radius=999 padding="9px 18px" min-height=40 font-size=14 font-weight=500 testId="thread-open-environments"
+                                    text "Environments"
+                              else if env.phase == "connecting" or env.phase == "reconnecting"
+                                progress width=20 height=20
+                                text (env.phase == "reconnecting" ? `Reconnecting to ${env.label}...` : `Connecting to ${env.label}...`) font-size=19 font-weight=700 text-align="center"
+                                text (env.error != "" ? `The app will keep retrying automatically. ${env.error}` : "The thread will load as soon as the environment is ready.") font-size=14 line-height="21px" color="muted" text-align="center"
+                                button press=reconnectEnvironment(env.id) appearance="none" background-color="control-secondary" color="foreground" border="1px solid edge" border-radius=999 padding="9px 18px" min-height=40 margin-top=6 font-size=14 font-weight=500 testId="thread-retry-now"
+                                  text "Retry now"
+                              else if env.phase != "connected"
+                                image (env.phase == "offline" or catalog.networkOffline ? "symbol:sf/wifi.slash" : "symbol:sf/bolt.horizontal.circle") width=28 height=28 color="muted"
+                                text (env.phase == "offline" or catalog.networkOffline ? "You are offline" : env.phase == "unsupported" ? "Client not supported" : `${env.label} is unavailable`) font-size=19 font-weight=700 text-align="center"
+                                text (env.error != "" ? env.error : "Reconnect the environment to load this thread.") font-size=14 line-height="21px" color="muted" text-align="center"
+                                row gap=8 margin-top=6
+                                  if env.phase != "offline" and env.phase != "unsupported" and not catalog.networkOffline
+                                    button press=reconnectEnvironment(env.id) appearance="none" background-color="AccentColor" color="white" border-radius=999 padding="9px 18px" min-height=40 font-size=14 font-weight=600 testId="thread-retry-now"
+                                      text "Retry now"
+                                  button press=openEnvironments appearance="none" background-color="control-secondary" color="foreground" border="1px solid edge" border-radius=999 padding="9px 18px" min-height=40 font-size=14 font-weight=500 testId="thread-open-environments"
+                                    text "Environments"
+                              else
+                                image "symbol:sf/text.bubble" width=28 height=28 color="muted"
+                                text "Thread unavailable" font-size=19 font-weight=700 text-align="center"
+                                text `This thread could not be found on ${env.label}.` font-size=14 line-height="21px" color="muted" text-align="center"
+                            case none
+                              image "symbol:sf/bolt.horizontal.circle" width=28 height=28 color="muted"
+                              text "Environment unavailable" font-size=19 font-weight=700 text-align="center"
+                              text "This thread's environment is no longer saved on this device." font-size=14 line-height="21px" color="muted" text-align="center"
+                              button press=openEnvironments appearance="none" background-color="control-secondary" color="foreground" border="1px solid edge" border-radius=999 padding="9px 18px" min-height=40 margin-top=6 font-size=14 font-weight=500 testId="thread-open-environments"
+                                text "Environments"
                       else
                         list id="thread-messages" testId="thread-messages" min-width=0 appearance="none" virtualized=true scroll-start="end" scrollFollowEnd=threadFollowing scroll=threadScrolled(`${e.params.id}:${e.id}`) flex=1 min-height=0 padding-top=12 padding-left=16 padding-right=16 padding-bottom=(e.params.id == activeThreadId and workingStatus.length > 0 ? 48.5 : 12) scroll-padding-bottom=(e.params.id == activeThreadId and workingStatus.length > 0 ? 48.5 : 12)
                           for item in threadRows(selectedThread(catalog, e.params.id), expandedTools, e.params.id) key=(match item { case some(row) => row.id, case none => "history" })
@@ -2591,8 +2844,8 @@ component T3Code
                         text composerDocument.displayText id="composer-mirror" aria-hidden=true position="absolute" left=0 top=0 opacity=0 pointer-events="none" white-space="pre" font-family="DM Sans" font-size=16 line-height="23px"
                       if e.params.id == activeComposerId and routeMode(allDrafts, threadLive(catalog, e.params.id), e.params.id) == "preparing"
                         workspace-working-island status-label=(launchStrategy(allDrafts, e.params.id) == "worktree" ? "Setting up worktree…" : "Starting…") status-kind="preparing" status-symbol="" indicator="spinner" status-action="none" action-label="" action-pending="false" action-disabled="true" action-accessibility-label="" reconnect="false" show-arrow="false" message=workingIslandAction position="absolute" left=18 right=(split ? "calc(env(safe-area-inset-right) + 18px)" : 18) bottom=2 min-height=38.5 z-index=3 testId="preparing-status"
-                      if e.params.id == activeThreadId and selectedThread(catalog, e.params.id).length > 0 and (threadAway or workingStatus.length > 0)
-                        workspace-working-island status-label=floatingStatus.label status-kind=floatingStatus.kind status-symbol=floatingStatus.symbol indicator=floatingStatus.indicator status-action=islandAction action-label=islandActionLabel action-pending=(islandActionBusy ? "true" : "false") action-disabled=(islandActionDisabled ? "true" : "false") action-accessibility-label=(forceStopVisible ? "Force stop the agent" : floatingStatus.actionLabel) reconnect=(floatingStatus.action == "reconnect" ? "true" : "false") show-arrow=(threadAway ? "true" : "false") message=workingIslandAction position="absolute" left=18 right=(split ? "calc(env(safe-area-inset-right) + 18px)" : 18) bottom=2 min-height=38.5 z-index=3
+                      if e.params.id == activeThreadId and selectedThread(catalog, e.params.id).length > 0 and (threadAway or (workingStatus.length > 0 and floatingStatus.kind != "syncing" and not (floatingStatus.kind == "connection" and floatingStatus.indicator == "spinner")))
+                        workspace-working-island status-label=(floatingStatus.kind == "syncing" or (floatingStatus.kind == "connection" and floatingStatus.indicator == "spinner") ? "" : floatingStatus.label) status-kind=(floatingStatus.kind == "syncing" or (floatingStatus.kind == "connection" and floatingStatus.indicator == "spinner") ? "" : floatingStatus.kind) status-symbol=floatingStatus.symbol indicator=floatingStatus.indicator status-action=islandAction action-label=islandActionLabel action-pending=(islandActionBusy ? "true" : "false") action-disabled=(islandActionDisabled ? "true" : "false") action-accessibility-label=(forceStopVisible ? "Force stop the agent" : floatingStatus.actionLabel) reconnect=(floatingStatus.action == "reconnect" ? "true" : "false") show-arrow=(threadAway ? "true" : "false") message=workingIslandAction position="absolute" left=18 right=(split ? "calc(env(safe-area-inset-right) + 18px)" : 18) bottom=2 min-height=38.5 z-index=3
                     for thread in selectedThread(catalog, e.params.id) key=thread.id
                       if thread.lastError != ""
                         row align-items="flex-start" gap=8 padding="0 16px 6px 20px"
@@ -3834,7 +4087,7 @@ component T3Code
         button commandfor="composer-import-alert" command="close" testId="composer-import-alert-ok"
           text "OK"
       dialog id="remove-environment" role="alertdialog" aria-label=`Remove ${environmentLabel(catalog, removedEnvironment)}?`
-        text "This environment will be removed from this device. Your projects and threads will stay on the server."
+        text `This removes ${environmentLabel(catalog, removedEnvironment)} from this device. Your projects and threads on the server are not deleted.`
         button commandfor="remove-environment" command="close" testId="environment-remove-cancel"
           text "Cancel"
         button press=removeEnvironment destructive=true commandfor="remove-environment" command="close" testId="environment-remove-confirm"
@@ -4304,16 +4557,22 @@ component EnvironmentRow
     detail: bool
     expanded: bool
   derive label = detail ? `${expanded ? "Collapse" : "Expand"} details for ${environment.label}` : `Manage ${environment.label}`
+  derive hasError = environment.enabled and environment.error != ""
+  derive statusLine = not environment.enabled and environment.phase != "unsupported" ? "Off" : environment.error != "" ? environment.error : environment.status
   view
     row gap=10.5 padding="12.25px 14px" align-items="center"
       button press=manageEnvironment(environment.id) appearance="none" aria-label=label testId=`manage-${environment.id}` text-align="left" flex=1 min-width=0 display="flex" flex-direction="column" align-items="stretch" gap=1.75 color="foreground"
         row align-items="center" gap=5.25
-          row width=16 height=16 align-items="center" justify-content="center"
-            view width=8 height=8 border-radius=4 background-color=(environment.status == "Connected" ? "online" : "muted")
+          row width=16 height=16 align-items="center" justify-content="center" position="relative"
+            if envDotPulsing(environment)
+              view position="absolute" width=12 height=12 border-radius=6 background-color="status-warning" opacity=0.3
+            view width=8 height=8 border-radius=4 background-color=envDotColor(environment)
           image `symbol:sf/${environment.machineSymbol}` width=14 height=14 color="muted"
           text environment.label font-weight=700 font-size=16 line-height="20px" flex=1 min-width=0 line-clamp=1
         text (environment.url.endsWith("/") ? environment.url : environment.url + "/") font-size=13 line-height="17px" color="muted" line-clamp=1
-        text environment.status font-size=13 line-height="17px" color="muted"
+        text statusLine font-size=13 line-height="17px" color=(hasError ? "danger" : "muted") line-clamp=(expanded ? 4 : 1)
+        if envDotPulsing(environment) and environment.retryAttempt > 0
+          text `Retrying · attempt ${environment.retryAttempt}` font-size=12 line-height="16px" color="muted"
       input type="checkbox" switch accent-color="AccentColor" checked=environment.enabled change=toggleEnvironment(environment.id) aria-label=`Enable ${environment.label}` testId=`environment-${environment.id}`
       button press=manageEnvironment(environment.id) aria-label=label appearance="none" width=44 height=44 color="muted"
         image (detail ? (expanded ? "symbol:icon.disclose-up" : "symbol:icon.disclose-down") : "symbol:forward-chevron") width=12 height=12

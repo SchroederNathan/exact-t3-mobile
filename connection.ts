@@ -67,7 +67,43 @@ import { canDeferThread, snoozeChoices, snoozeDeadline } from "./snooze";
 
 export type Catalog = Omit<Result<"loadCatalog">, "modelDraftRevision">;
 export type Environment = Catalog["environments"][number];
+export type EnvironmentInput = Pick<
+  Environment,
+  "id" | "label" | "url" | "enabled" | "status" | "machineSymbol"
+> &
+  Partial<Environment>;
 type Thread = Catalog["threads"][number];
+
+export function normalizeEnvironment(input: EnvironmentInput): Environment {
+  const status = input.status || (input.enabled ? "Disconnected" : "Off");
+  const inferredPhase = !input.enabled
+    ? "available"
+    : status === "Connected"
+      ? "connected"
+      : status === "Connecting"
+        ? "connecting"
+        : status === "Reconnecting"
+          ? "reconnecting"
+          : status === "You are offline" || status === "Offline"
+            ? "offline"
+            : status === "Disconnected"
+              ? "available"
+              : "error";
+  return {
+    id: input.id,
+    label: input.label,
+    url: input.url,
+    enabled: input.enabled,
+    status,
+    machineSymbol: input.machineSymbol || "server.rack",
+    phase: input.phase || inferredPhase,
+    error: input.error ?? (inferredPhase === "error" ? status : ""),
+    retryAttempt: input.retryAttempt ?? 0,
+    failureKind: input.failureKind ?? "",
+    detail: input.detail ?? "",
+    cached: input.cached ?? false,
+  };
+}
 type ListThread = Thread & { pinKey: string | null; createdAtMillis: number };
 
 export function newPinKey(keys: string[]): string | undefined {
@@ -280,7 +316,11 @@ export function string(value: unknown): string {
   return typeof value === "string" ? value : "";
 }
 
-function addressParts(address: string): { origin: string; credential: string } {
+function addressParts(address: string): {
+  origin: string;
+  credential: string;
+  hadPairingParams: boolean;
+} {
   let input = address.trim();
   if (!input) throw new Error("Enter your server address or pairing URL.");
   if (!input.includes("://")) {
@@ -288,17 +328,35 @@ function addressParts(address: string): { origin: string; credential: string } {
     input = `${local ? "http" : "https"}://${input}`;
   }
   let url = new URL(input);
-  const nested = url.searchParams.get("pairingUrl");
-  if (nested && url.protocol.startsWith("t3code")) return addressParts(nested);
-  const credential =
-    new URLSearchParams(url.hash.slice(1)).get("token") || url.searchParams.get("token") || "";
+  let hadPairingParams = false;
+  if (/^t3code(?:-[a-z0-9]+)*:$/i.test(url.protocol)) {
+    hadPairingParams = true;
+    const nested = url.searchParams.get("pairingUrl");
+    if (nested) {
+      const inner = addressParts(nested);
+      return { ...inner, hadPairingParams: true };
+    }
+  }
+  const hashToken = new URLSearchParams(url.hash.slice(1)).get("token") || "";
+  const queryToken = url.searchParams.get("token") || "";
+  const credential = hashToken || queryToken || "";
   const host = url.searchParams.get("host");
-  if (host) url = new URL(host);
+  if (credential || host || url.searchParams.has("pairingUrl")) hadPairingParams = true;
+  if (host) {
+    let targetHost = host.trim();
+    if (!targetHost.includes("://")) {
+      const local = /^(localhost|\d{1,3}(?:\.\d{1,3}){3}|\[[\da-f:]+\])(?::|\/|$)/i.test(targetHost);
+      targetHost = `${local ? "http" : "https"}://${targetHost}`;
+    }
+    url = new URL(targetHost);
+  }
+  if (url.protocol === "ws:") url.protocol = "http:";
+  else if (url.protocol === "wss:") url.protocol = "https:";
   if (url.protocol !== "http:" && url.protocol !== "https:")
     throw new Error("Use an HTTP or HTTPS server address.");
   if (url.username || url.password)
     throw new Error("Use a pairing code instead of credentials in the address.");
-  return { origin: url.origin, credential };
+  return { origin: url.origin, credential, hadPairingParams };
 }
 
 export function parsePairingAddress(
@@ -309,6 +367,20 @@ export function parsePairingAddress(
   const credential = code.trim() || parsed.credential;
   if (!credential) throw new Error("Enter the pairing code from T3 Code on your computer.");
   return { origin: parsed.origin, credential };
+}
+
+export function splitPairingInput(value: string): {
+  address: string;
+  code: string;
+  split: boolean;
+} {
+  try {
+    const parsed = addressParts(value);
+    if (parsed.credential) {
+      return { address: parsed.origin, code: parsed.credential, split: true };
+    }
+  } catch {}
+  return { address: value, code: "", split: false };
 }
 
 export function normalizeEnvironmentUrl(address: string): string {
@@ -368,6 +440,26 @@ export function threadIdFromUrl(url: string): string {
   return id;
 }
 
+export class HttpStatusError extends Error {
+  readonly status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+export class SocketConnectError extends Error {
+  readonly recoverable: boolean;
+  readonly failureKind: string;
+  readonly detail: string;
+  constructor(message: string, options: { recoverable: boolean; failureKind: string; detail: string }) {
+    super(message);
+    this.recoverable = options.recoverable;
+    this.failureKind = options.failureKind;
+    this.detail = options.detail;
+  }
+}
+
 export async function readJson(url: string, options: RequestInit = {}): Promise<ObjectValue> {
   const response = await fetch(url, { ...options, exactTimeout: 10000 });
   const text = await response.text();
@@ -375,16 +467,25 @@ export async function readJson(url: string, options: RequestInit = {}): Promise<
   try {
     body = JSON.parse(text);
   } catch {
-    throw new Error(`The server returned HTTP ${response.status} instead of a T3 Code response.`);
+    throw new HttpStatusError(
+      response.status,
+      `The server returned HTTP ${response.status} instead of a T3 Code response.`,
+    );
   }
   if (!response.ok)
-    throw new Error(string(object(body).message) || `The server returned HTTP ${response.status}.`);
+    throw new HttpStatusError(
+      response.status,
+      string(object(body).message) ||
+        string(object(body).error) ||
+        `The server returned HTTP ${response.status}.`,
+    );
   return object(body);
 }
 
 export async function pair(
   address: string,
   code: string,
+  existingEnvironments: readonly Environment[] = [],
 ): Promise<{ environment: Environment; token: string }> {
   const { origin, credential } = parsePairingAddress(address, code);
   const descriptor = await readJson(`${origin}/.well-known/t3/environment`);
@@ -394,6 +495,12 @@ export async function pair(
     throw new Error(
       "This server uses an unsupported T3 Code protocol. Update the client and server before pairing.",
     );
+  const saved = existingEnvironments.find((entry) => entry.id === id);
+  if (saved && saved.url !== origin) {
+    throw new Error(
+      `That address claims to be ${saved.label || saved.id}, which is already saved. Update its URL in Environments settings instead.`,
+    );
+  }
   const access = await readJson(`${origin}/oauth/token`, {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
@@ -410,30 +517,259 @@ export async function pair(
   const token = string(access.access_token);
   if (!token) throw new Error("The server did not return an access token.");
   return {
-    environment: {
+    environment: normalizeEnvironment({
       id,
-      label: string(descriptor.label) || "T3 Code",
+      label: saved?.label.trim() || string(descriptor.label) || "T3 Code",
       url: origin,
       enabled: true,
       status: "Connecting",
+      phase: "connecting",
       machineSymbol: machineSymbol({ environment: descriptor }),
-    },
+    }),
     token,
   };
 }
 
 export async function socketUrl(environment: Environment, token: string): Promise<string> {
-  const ticket = await readJson(`${environment.url}/api/auth/websocket-ticket/rpc`, {
-    method: "POST",
-    headers: { authorization: `Bearer ${token}` },
-  });
+  try {
+    const descriptor = await readJson(`${environment.url}/.well-known/t3/environment`);
+    const reportedId = string(descriptor.environmentId);
+    if (reportedId && reportedId !== environment.id) {
+      throw new SocketConnectError("This address belongs to a different environment.", {
+        recoverable: false,
+        failureKind: "mismatch",
+        detail: `environmentId mismatch expected=${environment.id} got=${reportedId}`,
+      });
+    }
+    if (
+      typeof descriptor.orchestrationProtocolVersion === "number" &&
+      descriptor.orchestrationProtocolVersion !== 2
+    ) {
+      throw new SocketConnectError(
+        "This server uses an unsupported T3 Code protocol. Update the client and server before connecting.",
+        {
+          recoverable: false,
+          failureKind: "unsupported",
+          detail: `orchestrationProtocolVersion=${descriptor.orchestrationProtocolVersion}`,
+        },
+      );
+    }
+  } catch (error) {
+    if (error instanceof SocketConnectError) throw error;
+    if (error instanceof HttpStatusError) {
+      if (error.status !== 404) {
+        const retryable = error.status === 408 || error.status === 429 || error.status >= 500;
+        throw new SocketConnectError(error.message, {
+          recoverable: retryable,
+          failureKind: retryable ? "server" : "unsupported",
+          detail: `descriptor HTTP ${error.status}`,
+        });
+      }
+    } else {
+      throw new SocketConnectError(
+        error instanceof Error ? error.message : "Could not reach the environment.",
+        { recoverable: true, failureKind: "network", detail: "descriptor network failure" },
+      );
+    }
+  }
+
+  let ticket: ObjectValue;
+  try {
+    ticket = await readJson(`${environment.url}/api/auth/websocket-ticket/rpc`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${token}` },
+    });
+  } catch (error) {
+    if (error instanceof HttpStatusError && error.status === 404) {
+      try {
+        ticket = await readJson(`${environment.url}/api/auth/websocket-ticket`, {
+          method: "POST",
+          headers: { authorization: `Bearer ${token}` },
+        });
+      } catch (fallbackError) {
+        const status = fallbackError instanceof HttpStatusError ? fallbackError.status : 0;
+        const authFailure = status === 401 || status === 403;
+        throw new SocketConnectError(
+          authFailure
+            ? "Pairing required"
+            : fallbackError instanceof Error
+              ? fallbackError.message
+              : "Could not connect to the environment.",
+          {
+            recoverable: !authFailure && (status === 0 || status === 408 || status === 429 || status >= 500),
+            failureKind: authFailure ? "auth" : status ? "server" : "network",
+            detail: status ? `ticket fallback HTTP ${status}` : "ticket fallback network failure",
+          },
+        );
+      }
+    } else {
+      const status = error instanceof HttpStatusError ? error.status : 0;
+      const authFailure = status === 401 || status === 403;
+      throw new SocketConnectError(
+        authFailure
+          ? "Pairing required"
+          : error instanceof Error
+            ? error.message
+            : "Could not connect to the environment.",
+        {
+          recoverable: !authFailure && (status === 0 || status === 408 || status === 429 || status >= 500),
+          failureKind: authFailure ? "auth" : status ? "server" : "network",
+          detail: status ? `ticket HTTP ${status}` : "ticket network failure",
+        },
+      );
+    }
+  }
   const value = string(ticket.ticket);
   if (!value) throw new Error("The server did not return a connection ticket.");
   const url = new URL("/ws", environment.url);
   url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
   url.searchParams.set("wsTicket", value);
   url.searchParams.set("orchestrationProtocol", "2");
+  url.searchParams.set("frameParts", "1");
   return url.toString();
+}
+
+export interface DiagnosisHop {
+  id: string;
+  label: string;
+  result: "ok" | "failed" | "unchecked";
+}
+
+export interface EnvironmentDiagnosis {
+  visible: boolean;
+  headline: string;
+  hops: DiagnosisHop[];
+  steps: string[];
+  facts: string;
+  copyText: string;
+}
+
+export function connectionDiagnosis(environment: Environment): EnvironmentDiagnosis {
+  if (
+    !environment.enabled ||
+    environment.phase === "connected" ||
+    environment.phase === "unsupported" ||
+    (!environment.error && environment.phase !== "offline" && environment.phase !== "error" && environment.retryAttempt === 0)
+  ) {
+    return { visible: false, headline: "", hops: [], steps: [], facts: "", copyText: "" };
+  }
+  const kind = environment.failureKind || (environment.phase === "offline" ? "offline" : "network");
+  const host = environment.label || environment.url;
+  const hops: DiagnosisHop[] =
+    kind === "offline"
+      ? [
+          { id: "network", label: "Device network", result: "failed" },
+          { id: "server", label: host, result: "unchecked" },
+          { id: "auth", label: "Pairing & session", result: "unchecked" },
+        ]
+      : kind === "auth"
+        ? [
+            { id: "network", label: "Device network", result: "ok" },
+            { id: "server", label: host, result: "ok" },
+            { id: "auth", label: "Pairing & session", result: "failed" },
+          ]
+        : kind === "mismatch"
+          ? [
+              { id: "network", label: "Device network", result: "ok" },
+              { id: "server", label: host, result: "failed" },
+              { id: "auth", label: "Pairing & session", result: "unchecked" },
+            ]
+          : [
+              { id: "network", label: "Device network", result: "ok" },
+              { id: "server", label: host, result: "failed" },
+              { id: "auth", label: "Pairing & session", result: "unchecked" },
+            ];
+  const steps =
+    kind === "offline"
+      ? [
+          "Check Wi-Fi, cellular data, or Airplane Mode on this device.",
+          "Cached threads remain viewable until your connection returns.",
+        ]
+      : kind === "auth"
+        ? [
+            `Run t3 pair on ${host} or open Connections settings in T3 Code.`,
+            "Add this environment again with a fresh pairing code.",
+          ]
+        : kind === "mismatch"
+          ? [
+              `Verify the URL saved for ${host} points to the right machine and port.`,
+              "Remove and re-pair the environment if the server was reset.",
+            ]
+          : kind === "timeout"
+            ? [
+                `Make sure ${host} is awake and T3 Code is still running.`,
+                "Verify both devices are on the same local network or tailnet, then retry.",
+              ]
+            : [
+                `Confirm T3 Code is running on ${host} and reachable at ${environment.url}.`,
+                "Check firewall, VPN, or Tailscale status on both devices, then retry.",
+              ];
+  const headline =
+    environment.error ||
+    (kind === "offline"
+      ? "You are offline"
+      : kind === "auth"
+        ? "Pairing required"
+        : `Could not connect to ${host}`);
+  const factLines = [
+    `Host: ${environment.url}`,
+    `Phase: ${environment.phase}`,
+    ...(environment.retryAttempt > 0 ? [`Attempt: ${environment.retryAttempt}`] : []),
+    ...(environment.detail ? [`Detail: ${environment.detail}`] : []),
+  ];
+  const facts = factLines.join("\n");
+  const mark = { ok: "✓", failed: "✕", unchecked: "–" } as const;
+  const copyText = [
+    `${host} — ${headline}`,
+    ...hops.map((hop) => `${mark[hop.result]} ${hop.label}`),
+    "",
+    ...factLines,
+  ].join("\n");
+  return { visible: true, headline, hops, steps, facts, copyText };
+}
+
+export interface EnvironmentPermissionRow {
+  id: string;
+  label: string;
+  granted: boolean;
+}
+
+export function environmentPermissions(session: unknown): {
+  ready: boolean;
+  authenticated: boolean;
+  rows: EnvironmentPermissionRow[];
+  error: string;
+} {
+  const payload = object(session);
+  if (payload.authenticated !== true) {
+    return {
+      ready: true,
+      authenticated: false,
+      rows: [],
+      error: "This connection is not authenticated. Re-pair to restore access.",
+    };
+  }
+  const permissions = Array.isArray(payload.permissions) ? payload.permissions : null;
+  const scopes = Array.isArray(payload.scopes) ? payload.scopes : [];
+  const has = (scope: string) => {
+    if (permissions) return permissions.includes(scope);
+    if (scopes.includes(scope)) return true;
+    return scope === "terminal:read" && scopes.includes("terminal:operate");
+  };
+  return {
+    ready: true,
+    authenticated: true,
+    rows: [
+      { id: "orchestration:read", label: "Read threads and projects", granted: has("orchestration:read") },
+      { id: "orchestration:operate", label: "Send messages and control runs", granted: has("orchestration:operate") },
+      { id: "filesystem:read", label: "Browse files and diffs", granted: has("filesystem:read") },
+      { id: "source-control:write", label: "Commit, push, and manage branches", granted: has("source-control:write") },
+      { id: "terminal:read", label: "View terminals", granted: has("terminal:read") },
+      { id: "terminal:operate", label: "Run terminal commands", granted: has("terminal:operate") },
+      { id: "diagnostics:read", label: "View usage and diagnostics", granted: has("diagnostics:read") },
+    ],
+    error: "",
+  };
 }
 
 function errorDetails(thread: ObjectValue): { message: string; time: string } {
@@ -1035,12 +1371,46 @@ export class DirectSession {
     },
   });
 
-  constructor(environment: Environment) {
-    this.environment = {
+  closeRecoverable = false;
+  closeReason = "";
+  closeFailureKind = "";
+  private hasCachedShell = false;
+  private shellCacheRevision = 0;
+
+  constructor(environment: EnvironmentInput) {
+    this.environment = normalizeEnvironment({
       ...environment,
-      machineSymbol: environment.machineSymbol || "server.rack",
-      status: "Connecting",
+      status: environment.enabled ? "Connecting" : "Off",
+      phase: environment.enabled ? "connecting" : "available",
+      error: "",
+      retryAttempt: 0,
+      failureKind: "",
+      detail: "",
+    });
+  }
+
+  hydrateCachedShell(snapshot: { projects?: unknown[]; threads?: unknown[] }) {
+    if (this.shellLive) return;
+    const projects = records(snapshot.projects);
+    const threads = records(snapshot.threads);
+    if (projects.length === 0 && threads.length === 0) return;
+    this.projects = new Map(projects.map((project) => [string(project.id), project]));
+    this.shells = new Map(threads.map((thread) => [string(thread.id), thread]));
+    this.hasCachedShell = true;
+    this.environment.cached = true;
+  }
+
+  exportCachedShell(): { revision: number; projects: ObjectValue[]; threads: ObjectValue[] } | null {
+    if (!this.shellLive && !this.hasCachedShell) return null;
+    return {
+      revision: this.shellCacheRevision,
+      projects: [...this.projects.values()],
+      threads: [...this.shells.values()],
     };
+  }
+
+  hasShellSnapshot(): boolean {
+    return this.shellLive || this.hasCachedShell;
   }
 
   private request(tag: string, payload: unknown): string {
@@ -1837,10 +2207,20 @@ export class DirectSession {
     this.switching = undefined;
     this.threadRequest = "";
     this.configReady = false;
+    this.configRequest = "";
+    this.faviconRequests.clear();
     this.clonesRequest = "";
     this.clones = null;
+    this.closeRecoverable = false;
+    this.closeReason = "";
+    this.closeFailureKind = "";
     this.socket = socket;
     this.environment.status = "Connected";
+    this.environment.phase = "connected";
+    this.environment.error = "";
+    this.environment.retryAttempt = 0;
+    this.environment.failureKind = "";
+    this.environment.detail = "";
     this.shellRequest = this.request("orchestration.subscribeShell", {});
     this.configRequest = this.request("subscribeServerConfig", {
       workspaceSnapshotsOnDemand: true,
@@ -3357,13 +3737,27 @@ export class DirectSession {
     );
   }
 
-  disconnected(reason: string, status = reason) {
+  disconnected(
+    reason: string,
+    status = reason,
+    meta?: {
+      phase?: string;
+      error?: string;
+      recoverable?: boolean;
+      retryAttempt?: number;
+      failureKind?: string;
+      detail?: string;
+    },
+  ) {
     this.controlEpoch++;
     this.controlGrant = false;
     this.clearToolPanels();
     this.attachments.clear();
     this.shellLive = false;
     this.shellRequest = "";
+    this.configReady = false;
+    this.configRequest = "";
+    this.faviconRequests.clear();
     this.switching = undefined;
     this.threadRequest = "";
     this.terminalMetadataRequest = "";
@@ -3381,10 +3775,54 @@ export class DirectSession {
     // reconnecting state to the catalog. A transient socket loss should not
     // turn an in-flight send into the misleading generic "Reconnecting" error.
     this.environment.status = status;
+    const failureKind = meta?.failureKind ?? this.environment.failureKind;
+    const phase =
+      meta?.phase ??
+      (failureKind === "offline" || status === "You are offline" || status === "Offline"
+        ? "offline"
+        : failureKind === "unsupported"
+          ? "unsupported"
+          : meta?.recoverable === true || status === "Reconnecting"
+            ? "reconnecting"
+            : status === "Connecting"
+              ? "connecting"
+              : status === "Disconnected" || status === "Off"
+                ? "available"
+                : "error");
+    this.environment.phase = phase;
+    this.environment.error =
+      meta?.error !== undefined
+        ? meta.error
+        : phase === "available" || phase === "connecting" || phase === "connected"
+          ? ""
+          : reason === "Reconnecting" || reason === "Disconnected"
+            ? ""
+            : reason;
+    if (meta?.retryAttempt !== undefined) this.environment.retryAttempt = meta.retryAttempt;
+    if (meta?.failureKind !== undefined) this.environment.failureKind = meta.failureKind;
+    if (meta?.detail !== undefined) this.environment.detail = meta.detail;
+    this.environment.cached = this.hasCachedShell || this.shells.size > 0 || this.projects.size > 0;
     for (const resolve of this.replies.values()) resolve({ ok: false, error: reason });
     this.replies.clear();
     for (const query of this.queries.values()) query.reject(new Error(reason));
     this.queries.clear();
+  }
+
+  private failStream(reason: string, recoverable: boolean, failureKind: string, detail = "") {
+    const socket = this.socket;
+    this.closeRecoverable = recoverable;
+    this.closeReason = reason;
+    this.closeFailureKind = failureKind;
+    this.disconnected(reason, recoverable ? "Reconnecting" : reason, {
+      phase: recoverable ? "reconnecting" : failureKind === "unsupported" ? "unsupported" : "error",
+      error: reason,
+      recoverable,
+      failureKind,
+      detail,
+    });
+    try {
+      socket?.close?.();
+    } catch {}
   }
 
   private applyTerminalSummary(value: unknown) {
@@ -3498,7 +3936,18 @@ export class DirectSession {
           if (this.terminalRequests.has(id)) this.applyTerminalEvent(item, id);
           if (id === this.configRequest) {
             if (item.type === "snapshot") {
-              this.config = object(item.config);
+              const nextConfig = object(item.config);
+              const reportedId = string(object(nextConfig.environment).environmentId);
+              if (reportedId && reportedId !== this.environment.id) {
+                this.failStream(
+                  "This address belongs to a different environment.",
+                  false,
+                  "mismatch",
+                  `config environmentId mismatch expected=${this.environment.id} got=${reportedId}`,
+                );
+                return;
+              }
+              this.config = nextConfig;
               this.configReady = true;
               this.subscribeSelected();
             }
@@ -3511,7 +3960,16 @@ export class DirectSession {
         }
         this.socket?.send(JSON.stringify({ _tag: "Ack", requestId: frame.requestId }));
       } else if (frame._tag === "Exit") {
-        if (id === this.shellRequest) this.shellLive = false;
+        const shellEnded = Boolean(this.shellRequest) && id === this.shellRequest;
+        const configEnded = Boolean(this.configRequest) && id === this.configRequest;
+        if (shellEnded) {
+          this.shellLive = false;
+          this.shellRequest = "";
+        }
+        if (configEnded) {
+          this.configReady = false;
+          this.configRequest = "";
+        }
         if (id === this.clonesRequest) {
           this.clonesRequest = "";
           this.clones ??= [];
@@ -3557,12 +4015,23 @@ export class DirectSession {
         }
         this.replies.get(id)?.({ ok: !error, error });
         this.replies.delete(id);
-        if (error && id === this.shellRequest) this.environment.status = error;
-        if (id === this.shellRequest) this.shellRequest = "";
+        if (shellEnded || configEnded) {
+          this.failStream(
+            error || (shellEnded ? "The shell stream ended." : "The configuration stream ended."),
+            true,
+            "server",
+            shellEnded ? "subscribeShell exit" : "subscribeServerConfig exit",
+          );
+          return;
+        }
       } else if (frame._tag === "Defect") {
-        this.disconnected(
+        this.failStream(
           string(object(frame.defect).message) || "The server closed the connection unexpectedly.",
+          true,
+          "server",
+          "protocol defect frame",
         );
+        return;
       }
     }
   }
@@ -3575,6 +4044,8 @@ export class DirectSession {
         for (const project of projects) this.projects.set(string(project.id), project);
       } else {
         this.shellLive = true;
+        this.hasCachedShell = false;
+        this.environment.cached = false;
         this.projects = new Map(projects.map((project) => [string(project.id), project]));
         this.shells = new Map(
           records(snapshot.threads).map((thread) => [string(thread.id), thread]),
@@ -3582,22 +4053,27 @@ export class DirectSession {
         if (this.switching && !this.shells.has(this.switching.thread.id))
           this.switching = undefined;
       }
+      this.shellCacheRevision++;
       for (const project of this.projects.values()) this.requestFavicon(project);
     } else if (item.kind === "project.updated") {
       const project = object(item.project);
       this.projects.set(string(project.id), project);
+      this.shellCacheRevision++;
       this.requestFavicon(project);
     } else if (item.kind === "project.removed") {
       this.projects.delete(string(item.projectId));
+      this.shellCacheRevision++;
     } else if (item.kind === "thread.updated" && item.location === "active") {
       const thread = object(item.thread);
       this.shells.set(string(thread.id), thread);
+      this.shellCacheRevision++;
     } else if (item.kind === "thread.removed" && item.location === "active") {
       if (item.threadId === this.switching?.thread.id) this.switching = undefined;
       this.shells.delete(string(item.threadId));
       this.transcripts.get(string(item.threadId))?.remove();
       this.transcripts.delete(string(item.threadId));
       this.switchingSnapshots.delete(string(item.threadId));
+      this.shellCacheRevision++;
       this.pruneTools();
     }
     this.reconcileSnoozeUndo();
@@ -3739,27 +4215,23 @@ export class DirectSession {
     if (threadId !== this.selected) return null;
     const shell = this.shells.get(threadId);
     if (!shell) return null;
-    const state = this.environment.status;
+    const validPhases = new Set([
+      "connected",
+      "connecting",
+      "reconnecting",
+      "offline",
+      "unsupported",
+      "available",
+      "error",
+    ]);
+    const phase = (
+      validPhases.has(this.environment.phase) ? this.environment.phase : "error"
+    ) as "connected" | "connecting" | "reconnecting" | "offline" | "unsupported" | "available" | "error";
     return projectThreadStatus({
       connection: {
-        phase:
-          state === "Connected"
-            ? "connected"
-            : state === "Connecting"
-              ? "connecting"
-              : state === "Reconnecting"
-                ? "reconnecting"
-                : state === "Disconnected"
-                  ? "available"
-                  : "error",
+        phase,
         label: this.environment.label,
-        error:
-          state === "Connected" ||
-          state === "Connecting" ||
-          state === "Reconnecting" ||
-          state === "Disconnected"
-            ? null
-            : state,
+        error: this.environment.error || null,
       },
       history: this.history(threadId),
       controls: this.controls(threadId),
