@@ -70,7 +70,7 @@ private final class WorkspaceFilterMenuButton: UIButton {
     showsMenuAsPrimaryAction = true
     glass.isUserInteractionEnabled = false
     glass.clipsToBounds = true
-    glass.layer.cornerRadius = 16
+    glass.layer.cornerRadius = 14
     glass.layer.cornerCurve = .continuous
     addSubview(glass)
     label.numberOfLines = 1
@@ -191,8 +191,8 @@ private final class WorkspaceFilterMenuButton: UIButton {
       glass.effect = effect
     } else {
       glass.backgroundColor = active ? accent : dark
-        ? UIColor(white: 26 / 255, alpha: 1)
-        : UIColor(red: 244 / 255, green: 244 / 255, blue: 245 / 255, alpha: 1)
+        ? UIColor(white: 17 / 255, alpha: 1)
+        : UIColor(white: 250 / 255, alpha: 1)
     }
   }
 

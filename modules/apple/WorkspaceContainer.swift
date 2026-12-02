@@ -1,29 +1,37 @@
 import UIKit
 
 /// The workspace tabs. A list tab and its detail tab share one native tab: side by side in a
-/// split view on an unfolded Duo, and the list alone everywhere else.
+/// tile split on landscape unfolded Duo, overlay drawer in portrait unfolded Duo, and single column elsewhere.
 final class WorkspaceContainer: UITabBarController, UITabBarControllerDelegate {
   private let contents: ExactTabContents
   private var groups: [[Int]] = []
   private var pairs: [WorkspacePair] = []
-  private var traits = DeviceTraits(kind: "phone", rail: false, split: false)
+  private var traits = DeviceTraits(kind: "phone", rail: false, split: false, overlay: false, railEdge: "none")
+  var onOverlaySidebarChanged: ((Bool) -> Void)?
 
   static func make(_ contents: ExactTabContents) -> WorkspaceContainer? {
     let names = contents.tabs.map { $0.name.replacingOccurrences(of: "panel-", with: "") }
-    guard Set(names).isSuperset(of: ["threads", "threadDetail", "settings", "settingsDetail"]) else { return nil }
+    guard Set(names).isSuperset(of: ["threads", "threadDetail", "pullRequests", "pullRequestDetail", "settings", "settingsDetail"]) else { return nil }
     return WorkspaceContainer(contents, names: names)
   }
 
   private init(_ contents: ExactTabContents, names: [String]) {
     self.contents = contents
     super.init(nibName: nil, bundle: nil)
-    let details = ["threads": "threadDetail", "settings": "settingsDetail"]
+    let details = [
+      "threads": "threadDetail",
+      "pullRequests": "pullRequestDetail",
+      "settings": "settingsDetail",
+    ]
     var children: [UIViewController] = []
     for (index, name) in names.enumerated() where !details.values.contains(name) {
       let primary = contents.tabs[index].controller
       let child: UIViewController
       if let detail = details[name].flatMap(names.firstIndex(of:)) {
         let pair = WorkspacePair(primary: primary, secondary: contents.tabs[detail].controller)
+        pair.onDisplayModeHiddenChanged = { [weak self] hidden in
+          self?.onOverlaySidebarChanged?(hidden)
+        }
         pairs.append(pair)
         groups.append([index, detail])
         child = pair
@@ -59,13 +67,12 @@ final class WorkspaceContainer: UITabBarController, UITabBarControllerDelegate {
 
   func apply(_ traits: DeviceTraits) {
     self.traits = traits
-    pairs.forEach { $0.showsSplit = traits.split }
+    pairs.forEach { $0.apply(split: traits.split, overlay: traits.overlay) }
     updateTabBar()
   }
 
-  /// Only the thread pair has a sidebar toggle; the settings list always shows.
   func setSidebarHidden(_ hidden: Bool) {
-    pairs.first?.sidebarHidden = hidden
+    pairs.forEach { $0.sidebarHidden = hidden }
   }
 
   private func updateTabBar() {
@@ -78,17 +85,28 @@ final class WorkspaceContainer: UITabBarController, UITabBarControllerDelegate {
     }
   }
 
+  private func normalizedRailIcon(_ image: UIImage?) -> UIImage? {
+    guard let image else { return nil }
+    let canvas = CGSize(width: 28, height: 28)
+    let scale = min(22 / max(1, image.size.width), 22 / max(1, image.size.height))
+    let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
+    return UIGraphicsImageRenderer(size: canvas).image { _ in
+      image.draw(in: CGRect(x: (canvas.width - size.width) / 2, y: (canvas.height - size.height) / 2, width: size.width, height: size.height))
+    }.withRenderingMode(.alwaysTemplate)
+  }
+
   private func tabItem(name: String, tag: Int) -> UITabBarItem {
     let labels = ["threads": "Chats", "pullRequests": "PRs", "usage": "Usage", "settings": "Settings"]
     let symbols = ["threads": "text.bubble", "usage": "chart.bar.xaxis", "settings": "gearshape"]
     let image: UIImage?
     if name == "pullRequests" {
       let url = Bundle.main.bundleURL.appendingPathComponent("assets/pull-request.png")
-      image = (try? Data(contentsOf: url)).flatMap { UIImage(data: $0, scale: 3) }?.withRenderingMode(.alwaysTemplate)
+      let raw = (try? Data(contentsOf: url)).flatMap { UIImage(data: $0, scale: 3) }?.withRenderingMode(.alwaysTemplate)
+      image = normalizedRailIcon(raw)
     } else {
       image = UIImage(systemName: symbols[name] ?? "circle")
     }
-    let item = UITabBarItem(title: "", image: image, tag: tag)
+    let item = UITabBarItem(title: nil, image: image, tag: tag)
     item.accessibilityLabel = labels[name] ?? name
     item.accessibilityIdentifier = "workspace-tab-\(name)"
     if name == "threads" { item.selectedImage = UIImage(systemName: "text.bubble.fill") }
@@ -128,14 +146,15 @@ private final class WorkspaceColumn: UIViewController {
   }
 }
 
-private final class WorkspacePair: UIViewController {
+private final class WorkspacePair: UIViewController, UISplitViewControllerDelegate {
   private let primary: UIViewController
   private let secondary: UIViewController
   private let split = UISplitViewController(style: .doubleColumn)
   private var mounted: UIViewController?
-  var showsSplit = false {
-    didSet { if showsSplit != oldValue, isViewLoaded { updateColumns() } }
-  }
+  private var showsSplit = false
+  private var usesOverlay = false
+  private var syncingDisplayMode = false
+  var onDisplayModeHiddenChanged: ((Bool) -> Void)?
   var sidebarHidden = false {
     didSet { if sidebarHidden != oldValue { updateDisplayMode() } }
   }
@@ -144,6 +163,7 @@ private final class WorkspacePair: UIViewController {
     self.primary = primary
     self.secondary = secondary
     super.init(nibName: nil, bundle: nil)
+    split.delegate = self
     split.preferredSplitBehavior = .tile
     split.displayModeButtonVisibility = .never
     split.presentsWithGesture = false
@@ -159,10 +179,42 @@ private final class WorkspacePair: UIViewController {
     updateColumns()
   }
 
+  func apply(split showsSplit: Bool, overlay usesOverlay: Bool) {
+    let splitChanged = self.showsSplit != showsSplit
+    let overlayChanged = self.usesOverlay != usesOverlay
+    guard splitChanged || overlayChanged else { return }
+    self.showsSplit = showsSplit
+    self.usesOverlay = usesOverlay
+    if overlayChanged {
+      applySplitBehavior()
+    }
+    if splitChanged, isViewLoaded {
+      updateColumns()
+    }
+    if isViewLoaded {
+      updateColumnWidth()
+      updateDisplayMode()
+    }
+  }
+
+  private func applySplitBehavior() {
+    split.preferredSplitBehavior = usesOverlay ? .overlay : .tile
+    split.presentsWithGesture = usesOverlay
+  }
+
   override func viewDidLayoutSubviews() {
     super.viewDidLayoutSubviews()
-    let width = min(380, max(280, (view.bounds.width * 0.32).rounded()))
-    guard split.preferredPrimaryColumnWidth != width else { return }
+    updateColumnWidth()
+  }
+
+  private func updateColumnWidth() {
+    let width: CGFloat
+    if usesOverlay {
+      width = min(350, max(280, (view.bounds.width - 60).rounded()))
+    } else {
+      width = min(380, max(280, (view.bounds.width * 0.32).rounded()))
+    }
+    guard abs(split.preferredPrimaryColumnWidth - width) >= 1 else { return }
     // UIKit keeps its automatic fraction unless both edges agree with the preference.
     split.minimumPrimaryColumnWidth = width
     split.maximumPrimaryColumnWidth = width
@@ -170,7 +222,22 @@ private final class WorkspacePair: UIViewController {
   }
 
   private func updateDisplayMode() {
-    split.preferredDisplayMode = sidebarHidden ? .secondaryOnly : .oneBesideSecondary
+    syncingDisplayMode = true
+    defer { syncingDisplayMode = false }
+    if usesOverlay {
+      split.preferredDisplayMode = sidebarHidden ? .secondaryOnly : .oneOverSecondary
+    } else {
+      split.preferredDisplayMode = sidebarHidden ? .secondaryOnly : .oneBesideSecondary
+    }
+  }
+
+  func splitViewController(_ svc: UISplitViewController, willChangeTo displayMode: UISplitViewController.DisplayMode) {
+    guard !syncingDisplayMode, usesOverlay else { return }
+    let hidden = displayMode == .secondaryOnly
+    if sidebarHidden != hidden {
+      sidebarHidden = hidden
+      onDisplayModeHiddenChanged?(hidden)
+    }
   }
 
   private func updateColumns() {
@@ -186,6 +253,7 @@ private final class WorkspacePair: UIViewController {
       mounted.removeFromParent()
     }
     if showsSplit {
+      applySplitBehavior()
       split.setViewController(primary, for: .primary)
       split.setViewController(secondary, for: .secondary)
     }

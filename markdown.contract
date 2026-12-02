@@ -220,7 +220,7 @@ component TurnChangeStat
     threadId: string
     open: action
   view
-    button press=open(threadId, changes.turnCount) appearance="none" display="flex" align-items="center" gap=7 min-height=38.5 flex-shrink=0 padding="0 7px" aria-label=`Review ${changes.fileCount} ${changes.fileCount == 1 ? "file" : "files"} changed, ${changes.additions} additions, ${changes.deletions} deletions` testId=`review-turn-${changes.turnCount}`
+    button press=open(threadId, changes.turnCount) appearance="none" display="flex" align-items="center" gap=7 min-height=38.5 flex-shrink=0 padding="0 7px" aria-label=`Review ${changes.fileCount} ${changes.fileCount == 1 ? "file" : "files"} changed, ${changes.additions} ${changes.additions == 1 ? "addition" : "additions"}, ${changes.deletions} ${changes.deletions == 1 ? "deletion" : "deletions"}` testId=`review-turn-${changes.turnCount}`
       text `+${changes.additionsLabel}` color="light-dark(#047857, #6ee7b7)" font-size=13 font-weight=500 line-height="17px" font-variant-numeric="tabular-nums"
       text `−${changes.deletionsLabel}` color="light-dark(#be123c, #fda4af)" font-size=13 font-weight=500 line-height="17px" font-variant-numeric="tabular-nums"
       image "symbol:sf/chevron.right" width=12 height=12 color="muted"

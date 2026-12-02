@@ -4,6 +4,7 @@ type Router = Args<"regroupNavigation">[0];
 
 const pairs = [
   ["threads", "threadDetail"],
+  ["pullRequests", "pullRequestDetail"],
   ["settings", "settingsDetail"],
 ] as const;
 

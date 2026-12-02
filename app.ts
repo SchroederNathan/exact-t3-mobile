@@ -1,6 +1,6 @@
 import type { Answer, NativeModule, Result, Sources, Storage, Store } from "./app.contract.d.ts";
 import { TableLayouts } from "./table-layout";
-import { usageWindow } from "./usage";
+import { emptyMergedUsage, mergeEnvironmentUsage, usageWindow } from "./usage";
 import { poolLimitReports } from "./limit-pools";
 import { pullCounts, pullRow } from "./pull-row";
 import { activityEvents, activityTimeline } from "./pull-activity";
@@ -14,7 +14,8 @@ import { pullListPredicate } from "./pull-search";
 import { PullPages } from "./pull-pages";
 import { readPullPreferences, writePullPreference } from "./pull-preferences";
 import { customSnoozeDeadline, localSnoozeField } from "./snooze";
-import { excerptRuns } from "./search-excerpt";
+import { excerptRuns, needsServerMessageSearch } from "./search-excerpt";
+import { betweenOrderKey, projectHomeList } from "./home-list";
 import { CodeHighlights, codeRuns, type CodeRun } from "./code-highlight";
 import { parseFileLink, parseThreadLink, resolveThreadLink } from "./markdown-links";
 import { markdownBlocks } from "./markdown";
@@ -53,10 +54,13 @@ import { projectTurnDiff } from "./turn-review";
 import { addProjectSources } from "./add-project-sources";
 import {
   DirectSession,
+  SocketConnectError,
+  connectionDiagnosis,
+  environmentPermissions,
+  normalizeEnvironment,
   rankThreadPins,
   newPinKey,
   normalizeEnvironmentUrl,
-  parsePairingAddress,
   object,
   pair,
   parsePairingAddress,
@@ -74,9 +78,10 @@ import {
 
 export const grants =
   "device.camera purpose.camera\n" +
-  "device.microphone purpose.microphone\nfs.read app:/data/pull-list-controls-v1.json\nfs.write app:/data/pull-list-controls-v1.json\nfs.read app:/data/new-task-prefs-v1.json\nfs.write app:/data/new-task-prefs-v1.json\nfs.read app:/tmp/picked\nfs.read app:/data/composer-attachments\nfs.write app:/data/composer-attachments\nfs.read app:/cache/attachment-previews\nfs.write app:/cache/attachment-previews\nfs.read app:/data/environments-v1.json\nfs.write app:/data/environments-v1.json\nfs.read app:/data/drafts-v1.json\nfs.write app:/data/drafts-v1.json\nfs.read app:/data/model-drafts-v1.json\nfs.write app:/data/model-drafts-v1.json\nsecret.keep t3-environment-tokens\nnet.fetch http:\nnet.fetch https:\nnet.websocket ws:\nnet.websocket wss:";
+  "device.microphone purpose.microphone\nfs.read app:/data/pull-list-controls-v1.json\nfs.write app:/data/pull-list-controls-v1.json\nfs.read app:/data/new-task-prefs-v1.json\nfs.write app:/data/new-task-prefs-v1.json\nfs.read app:/tmp/picked\nfs.read app:/data/composer-attachments\nfs.write app:/data/composer-attachments\nfs.read app:/cache/attachment-previews\nfs.write app:/cache/attachment-previews\nfs.read app:/cache/shells-v1.json\nfs.write app:/cache/shells-v1.json\nfs.read app:/data/environments-v1.json\nfs.write app:/data/environments-v1.json\nfs.read app:/data/drafts-v1.json\nfs.write app:/data/drafts-v1.json\nfs.read app:/data/model-drafts-v1.json\nfs.write app:/data/model-drafts-v1.json\nsecret.keep t3-environment-tokens\nnet.fetch http:\nnet.fetch https:\nnet.websocket ws:\nnet.websocket wss:";
 
 const FILE = "app:/data/environments-v1.json";
+const SHELL_CACHE_FILE = "app:/cache/shells-v1.json";
 const SECRET = "t3-environment-tokens";
 const composerSettings = new ComposerSettings();
 const composerSendScope = new ComposerSendScope();
@@ -87,7 +92,15 @@ let modelDraftRevision = 0;
 let current: DirectSession | undefined;
 let attachmentFilesCleaned = false;
 let savedEnvironments: Promise<Environment[]> | undefined;
+let savedEnvironmentsStorage: Storage | undefined;
 let nextGeneration = 0;
+let nativeNetworkOnline = true;
+type CachedShellEntry = { projects: Record<string, unknown>[]; threads: Record<string, unknown>[] };
+let shellCacheLoaded = false;
+let shellCacheLoadPromise: Promise<Record<string, CachedShellEntry>> | undefined;
+let shellCacheByEnvironment: Record<string, CachedShellEntry> = {};
+const savedShellRevisions = new Map<string, number>();
+let shellCacheWriteQueue: Promise<void> = Promise.resolve();
 
 function fileLanguage(path: string): string {
   const extension = path.split(".").at(-1)?.toLowerCase() ?? "";
@@ -182,6 +195,10 @@ function credentials(store: Store): Record<string, string> {
 }
 
 function loadEnvironments(storage: Storage): Promise<Environment[]> {
+  if (savedEnvironmentsStorage !== storage) {
+    savedEnvironments = undefined;
+    savedEnvironmentsStorage = storage;
+  }
   return (savedEnvironments ??= readEnvironments(storage).catch((error) => {
     savedEnvironments = undefined;
     throw error;
@@ -202,20 +219,126 @@ async function readEnvironments(storage: Storage): Promise<Environment[]> {
     const environment = object(value);
     if (!string(environment.id) || !string(environment.url))
       throw new Error("A saved environment is missing its address.");
-    return {
+    return normalizeEnvironment({
       id: string(environment.id),
       label: string(environment.label),
       url: string(environment.url),
       enabled: environment.enabled === true,
       status: environment.enabled === true ? "Disconnected" : "Off",
       machineSymbol: string(environment.machineSymbol) || "server.rack",
-    };
+    });
   });
 }
 
 async function saveEnvironments(storage: Storage, environments: Environment[]): Promise<void> {
-  await storage.fs.atomicWriteFile(FILE, new TextEncoder().encode(JSON.stringify(environments)));
+  const persisted = environments.map((environment) => ({
+    id: environment.id,
+    label: environment.label,
+    url: environment.url,
+    enabled: environment.enabled,
+    machineSymbol: environment.machineSymbol || "server.rack",
+  }));
+  await storage.fs.atomicWriteFile(FILE, new TextEncoder().encode(JSON.stringify(persisted)));
   savedEnvironments = undefined;
+}
+
+function loadShellCache(storage: Storage): Promise<Record<string, CachedShellEntry>> {
+  if (shellCacheLoaded) return Promise.resolve(shellCacheByEnvironment);
+  return (shellCacheLoadPromise ??= (async () => {
+    try {
+      const bytes = await storage.fs.readFile(SHELL_CACHE_FILE);
+      const parsed = object(JSON.parse(new TextDecoder().decode(bytes)));
+      const envs = object(parsed.environments);
+      const loaded: Record<string, CachedShellEntry> = {};
+      for (const [id, value] of Object.entries(envs)) {
+        const entry = object(value);
+        loaded[id] = {
+          projects: Array.isArray(entry.projects) ? entry.projects.map(object) : [],
+          threads: Array.isArray(entry.threads) ? entry.threads.map(object) : [],
+        };
+      }
+      shellCacheByEnvironment = loaded;
+    } catch {
+      shellCacheByEnvironment = {};
+    }
+    shellCacheLoaded = true;
+    return shellCacheByEnvironment;
+  })());
+}
+
+function queueShellCacheWrite(storage: Storage) {
+  const snapshot = JSON.stringify({ version: 1, environments: shellCacheByEnvironment });
+  shellCacheWriteQueue = shellCacheWriteQueue
+    .then(() => storage.fs.atomicWriteFile(SHELL_CACHE_FILE, new TextEncoder().encode(snapshot)))
+    .catch(() => {});
+}
+
+function persistShellCache(storage: Storage, sessions: readonly DirectSession[]) {
+  let dirty = false;
+  for (const session of sessions) {
+    if (!session.shellReady()) continue;
+    const exported = session.exportCachedShell();
+    if (!exported) continue;
+    if (savedShellRevisions.get(session.environment.id) === exported.revision) continue;
+    savedShellRevisions.set(session.environment.id, exported.revision);
+    shellCacheByEnvironment[session.environment.id] = {
+      projects: exported.projects,
+      threads: exported.threads,
+    };
+    dirty = true;
+  }
+  if (dirty) queueShellCacheWrite(storage);
+}
+
+async function cleanupRemovedEnvironmentData(storage: Storage, environmentId: string) {
+  const existingConnection = connections.get(environmentId);
+  if (existingConnection) {
+    existingConnection.open = false;
+    existingConnection.session.disconnected("Disconnected");
+    connections.delete(environmentId);
+  }
+  if (current?.environment.id === environmentId) {
+    current.disconnected("Disconnected");
+    current = undefined;
+  }
+  savedShellRevisions.delete(environmentId);
+  if (environmentId in shellCacheByEnvironment) {
+    delete shellCacheByEnvironment[environmentId];
+    queueShellCacheWrite(storage);
+  }
+  // Remove local drafts and model drafts owned by this environment.
+  try {
+    const drafts = await loadDrafts(storage);
+    const encodedPrefix = `${encodeURIComponent(environmentId)}:`;
+    const ownedDrafts = drafts.filter(
+      (draft) =>
+        draft.id.startsWith(encodedPrefix) ||
+        draft.task?.environmentId === environmentId,
+    );
+    for (const draft of ownedDrafts) {
+      for (const attachment of draft.attachments) {
+        await removeOwnedAttachmentFile(storage, attachment.path);
+      }
+      await saveDraft(storage, {
+        ...draft,
+        text: "",
+        context: "",
+        attachments: [],
+        pendingSend: null,
+        task: null,
+        revision: draft.revision + 1,
+      });
+    }
+  } catch {}
+  try {
+    const saved = await loadModelDrafts(storage);
+    const encodedPrefix = `${encodeURIComponent(environmentId)}:`;
+    const filtered = saved.filter((entry) => !entry.id.startsWith(encodedPrefix));
+    if (filtered.length !== saved.length) {
+      composerSettings.restore(filtered);
+      await saveModelDrafts(storage, filtered);
+    }
+  } catch {}
 }
 
 function sessionFor(environmentId: string): DirectSession {
@@ -238,13 +361,25 @@ function sessionScope(value: unknown, scope: string): boolean {
   return scope === "terminal:read" && scopes?.includes("terminal:operate") === true;
 }
 
+const rowAuthCache = new Map<string, Record<string, unknown>>();
+let retainedHomeSearchHits: Array<{ id: string; snippet: string; source: string; messageId: string }> = [];
+
 async function authorizeRow(id: string, key: string, store: Store) {
   const identity = threadIdentity(id);
   const session = sessionFor(identity.environmentId);
   const token = credentials(store)[identity.environmentId];
   if (!key || !token || key !== session.controlAccessKey()) throw new Error("Reconnect before updating the thread.");
+  const cached = rowAuthCache.get(key);
+  if (cached) {
+    return { session, threadId: identity.threadId, auth: cached };
+  }
   const auth = await readJson(`${session.environment.url}/api/auth/session`, { headers: { Authorization: `Bearer ${token}` } });
   if (session !== sessionFor(identity.environmentId)) throw new Error("The connection changed. Try again.");
+  rowAuthCache.set(key, auth);
+  if (rowAuthCache.size > 32) {
+    const oldest = rowAuthCache.keys().next().value;
+    if (oldest) rowAuthCache.delete(oldest);
+  }
   return { session, threadId: identity.threadId, auth };
 }
 
@@ -274,6 +409,7 @@ function syncNativeConnections(native: NativeModule, reconcile = false) {
       token: connection.token,
     })),
   });
+  if (typeof result.networkOnline === "boolean") nativeNetworkOnline = result.networkOnline;
   if (reconcile && typeof result.owner === "string" && result.owner) nativeOwner = result.owner;
   const events = Array.isArray(result.events) ? result.events : [];
   for (const value of events) {
@@ -304,11 +440,15 @@ function syncNativeConnections(native: NativeModule, reconcile = false) {
             });
           },
           close() {
+            connection.open = false;
             native.call({
               op: "connections.close",
               id,
               generation,
               ...(attempt !== undefined ? { attempt } : {}),
+              recoverable: session.closeRecoverable,
+              reason: session.closeReason,
+              failureKind: session.closeFailureKind,
             });
           },
         });
@@ -329,12 +469,29 @@ function syncNativeConnections(native: NativeModule, reconcile = false) {
           continue;
         connection.open = false;
         const reason = string(event.reason) || "Disconnected";
-        session.disconnected(reason, event.recoverable === true ? "Reconnecting" : reason);
+        const recoverable = event.recoverable === true;
+        const failureKind = string(event.failureKind);
+        const detail = string(event.detail);
+        const retryAttempt = typeof event.retryAttempt === "number" ? event.retryAttempt : 0;
+        const statusText =
+          failureKind === "offline"
+            ? "You are offline"
+            : recoverable
+              ? "Reconnecting"
+              : reason;
+        session.disconnected(reason, statusText, {
+          recoverable,
+          retryAttempt,
+          failureKind,
+          detail,
+        });
       }
     } catch (error) {
       connection.open = false;
       session.disconnected(
         error instanceof Error ? error.message : "The server sent an invalid response.",
+        undefined,
+        { recoverable: false, failureKind: "server" },
       );
       const attempt = eventAttempt ?? connection.attempt;
       native.call({
@@ -342,6 +499,7 @@ function syncNativeConnections(native: NativeModule, reconcile = false) {
         id,
         generation,
         ...(attempt !== undefined ? { attempt } : {}),
+        recoverable: false,
       });
     }
   }
@@ -352,8 +510,10 @@ function nativeCatalog(
   tokens: Record<string, string>,
   activeThread: ReturnType<typeof threadIdentity> | undefined,
   now: number,
+  storage: Storage,
   native: NativeModule,
 ): Catalog {
+  const cachedShells = shellCacheByEnvironment;
   const enabled = environments.filter(
     (environment) => environment.enabled && tokens[environment.id],
   );
@@ -363,11 +523,15 @@ function nativeCatalog(
       connection.open = false;
       connection.session.disconnected("Disconnected");
       connections.delete(id);
+      savedShellRevisions.delete(id);
+      delete shellCacheByEnvironment[id];
     }
   }
   for (const environment of enabled) {
     if (!connections.has(environment.id)) {
       const session = new DirectSession(environment);
+      const cached = cachedShells[environment.id];
+      if (cached) session.hydrateCachedShell(cached);
       connections.set(environment.id, {
         origin: environment.url,
         token: tokens[environment.id]!,
@@ -382,97 +546,194 @@ function nativeCatalog(
   }
   nativeCatalogSynced = true;
   syncNativeConnections(native, true);
+  const activeSessions = [...connections.values()].map(({ session }) => session);
+  persistShellCache(storage, activeSessions);
+  const projectedEnvironments = environments.map((environment) => {
+    if (!environment.enabled)
+      return normalizeEnvironment({ ...environment, status: "Off", phase: "available", error: "" });
+    if (!tokens[environment.id])
+      return normalizeEnvironment({
+        ...environment,
+        status: "Pairing required",
+        phase: "error",
+        error: "Pairing required",
+        failureKind: "auth",
+      });
+    const connection = connections.get(environment.id)!;
+    return {
+      ...connection.session.environment,
+      ...(connection.open && !connection.session.shellReady()
+        ? { status: "Connecting", phase: "connecting" }
+        : {}),
+    };
+  });
   return {
-    limitProviders: poolLimitReports([...connections.values()].flatMap(({ session }) => session.subscriptionLimits()), now),
-    environments: environments.map((environment) => {
-      if (!environment.enabled) return { ...environment, status: "Off" };
-      if (!tokens[environment.id]) return { ...environment, status: "Pairing required" };
-      const connection = connections.get(environment.id)!;
-      return {
-        ...connection.session.environment,
-        ...(connection.open && !connection.session.shellReady() ? { status: "Connecting" } : {}),
-      };
-    }),
-    projects: [...connections.values()].flatMap(({ session }) => session.projectList()),
-    threads: rankThreadPins([...connections.values()]
-      .flatMap(({ session }) => session.threads(now)))
-      .sort(
-        (left, right) =>
-          Number(left.settled) - Number(right.settled) ||
-          right.activityAt - left.activityAt ||
-          left.id.localeCompare(right.id),
-      ),
+    networkOffline: !nativeNetworkOnline,
+    hasLoadedShellSnapshot: activeSessions.some((session) => session.hasShellSnapshot()),
+    hasSyncingEnvironment: [...connections.values()].some(
+      ({ open, session }) => open && !session.shellReady(),
+    ),
+    limitProviders: poolLimitReports(
+      activeSessions.flatMap((session) => session.subscriptionLimits()),
+      now,
+    ),
+    environments: projectedEnvironments,
+    projects: activeSessions.flatMap((session) => session.projectList()),
+    threads: rankThreadPins(activeSessions.flatMap((session) => session.threads(now))).sort(
+      (left, right) =>
+        Number(left.settled) - Number(right.settled) ||
+        right.activityAt - left.activityAt ||
+        left.id.localeCompare(right.id),
+    ),
   };
 }
 
 async function loadCatalog(
-  selected: string,
+  selectedRaw: string,
   activeThreadId: string,
   environments: Environment[],
   now: number,
   store: Store,
+  storage: Storage,
   native?: NativeModule | null,
 ): Promise<Catalog> {
+  const selected = selectedRaw.includes("#") ? selectedRaw.slice(0, selectedRaw.indexOf("#")) : selectedRaw;
   const tokens = credentials(store);
   const activeThread = catalogThreadIdentity(activeThreadId);
   if (native?.available) {
     native.watch("connections");
-    return nativeCatalog(environments, tokens, activeThread, now, native);
+    return nativeCatalog(environments, tokens, activeThread, now, storage, native);
   }
+  const cachedShells = await loadShellCache(storage);
   current?.disconnected("Disconnected");
   current = undefined;
   const environmentId = activeThread?.environmentId || selected;
   const environment = environmentId
     ? environments.find((entry) => entry.id === environmentId && entry.enabled)
     : environments.find((entry) => entry.enabled);
-  if (!environment) return { environments, threads: [], projects: [], limitProviders: [] };
+  const webOffline = typeof navigator !== "undefined" && navigator.onLine === false;
+  if (!environment)
+    return {
+      networkOffline: webOffline,
+      hasLoadedShellSnapshot: false,
+      hasSyncingEnvironment: false,
+      environments: environments.map((entry) => normalizeEnvironment(entry)),
+      threads: [],
+      projects: [],
+      limitProviders: [],
+    };
   const token = tokens[environment.id];
   if (!token)
     return {
+      networkOffline: webOffline,
+      hasLoadedShellSnapshot: false,
+      hasSyncingEnvironment: false,
       limitProviders: [],
       environments: environments.map((entry) =>
-        entry.id === environment.id ? { ...entry, status: "Pairing required" } : entry,
+        entry.id === environment.id
+          ? normalizeEnvironment({
+              ...entry,
+              status: "Pairing required",
+              phase: "error",
+              error: "Pairing required",
+              failureKind: "auth",
+            })
+          : normalizeEnvironment(entry),
       ),
       threads: [],
       projects: [],
     };
   const session = new DirectSession(environment);
+  const cached = cachedShells[environment.id];
+  if (cached) session.hydrateCachedShell(cached);
   current = session;
   if (activeThread?.environmentId === environment.id) session.select(activeThread.threadId);
-  const snapshot = (): Catalog & { modelDraftRevision: number } => ({
-    limitProviders: poolLimitReports(session.subscriptionLimits(), now),
-    modelDraftRevision,
-    environments: environments.map((entry) =>
-      entry.id === environment.id ? { ...session.environment } : entry,
-    ),
-    threads: rankThreadPins(session.threads(now)),
-    projects: session.projectList(),
-  });
+  const snapshot = (): Catalog & { modelDraftRevision: number } => {
+    persistShellCache(storage, [session]);
+    const isSyncing = session.environment.phase === "connected" && !session.shellReady();
+    return {
+      networkOffline: webOffline,
+      hasLoadedShellSnapshot: session.hasShellSnapshot(),
+      hasSyncingEnvironment: isSyncing,
+      limitProviders: poolLimitReports(session.subscriptionLimits(), now),
+      modelDraftRevision,
+      environments: environments.map((entry) =>
+        entry.id === environment.id ? { ...session.environment } : normalizeEnvironment(entry),
+      ),
+      threads: rankThreadPins(session.threads(now)),
+      projects: session.projectList(),
+    };
+  };
+  let pendingFrame = "";
+  const FRAME_PART_PREFIX = "\u001E";
   try {
     const url = await socketUrl(environment, token);
     return fetch(url, {
       exactStream(event, socket) {
-        if (event.type === "open" && socket) session.open(socket);
-        else if (event.type === "message") {
+        if (event.type === "open" && socket) {
+          pendingFrame = "";
+          session.open(socket);
+        } else if (event.type === "message") {
           try {
-            const data =
+            const raw =
               typeof event.data === "string" ? event.data : new TextDecoder().decode(event.data);
-            session.receive(data);
+            if (raw.startsWith(FRAME_PART_PREFIX)) {
+              pendingFrame += raw.slice(1);
+              return snapshot();
+            }
+            const whole = pendingFrame ? pendingFrame + raw : raw;
+            pendingFrame = "";
+            if (whole.length <= 128 && whole.includes('"_tag"')) {
+              try {
+                const parsed = object(JSON.parse(whole));
+                if (parsed._tag === "Pong") return snapshot();
+                if (parsed._tag === "Ping") {
+                  socket?.send?.('{"_tag":"Pong"}');
+                  return snapshot();
+                }
+              } catch {}
+            }
+            session.receive(whole);
           } catch (error) {
+            pendingFrame = "";
             session.disconnected(
               error instanceof Error ? error.message : "The server sent an invalid response.",
+              undefined,
+              { recoverable: false, failureKind: "server" },
             );
           }
         } else if (event.type === "close" || event.type === "error") {
-          session.disconnected(event.message || event.reason || "Disconnected");
+          pendingFrame = "";
+          const reason = event.message || event.reason || "Disconnected";
+          const recoverable = session.environment.failureKind !== "mismatch" && session.environment.failureKind !== "unsupported" && session.environment.failureKind !== "auth";
+          session.disconnected(reason, recoverable ? "Reconnecting" : reason, {
+            recoverable,
+            failureKind: webOffline ? "offline" : session.environment.failureKind || "network",
+          });
         }
         return snapshot();
       },
     });
   } catch (error) {
-    session.disconnected(
-      error instanceof Error ? error.message : "Could not connect to the environment.",
-    );
+    if (error instanceof SocketConnectError) {
+      session.disconnected(error.message, error.message, {
+        recoverable: error.recoverable,
+        failureKind: error.failureKind,
+        detail: error.detail,
+        phase: error.recoverable
+          ? "reconnecting"
+          : error.failureKind === "unsupported"
+            ? "unsupported"
+            : "error",
+      });
+    } else {
+      const message =
+        error instanceof Error ? error.message : "Could not connect to the environment.";
+      session.disconnected(message, message, {
+        recoverable: true,
+        failureKind: webOffline ? "offline" : "network",
+      });
+    }
     return snapshot();
   }
 }
@@ -704,17 +965,65 @@ const sources: Sources = {
   orderPulls: ([items,sort]) => orderPulls(items,sort),
   decodePairingScan: ([value, route]) => {
     try {
-      if (value.length > 8192 || !/^(https?|t3code):\/\//i.test(value.trim())) throw new Error();
+      if (value.length > 8192 || !/^(https?|wss?|t3code(?:-[a-z0-9]+)*):\/\//i.test(value.trim()))
+        throw new Error();
       const { origin, credential } = parsePairingAddress(value, "");
       return { route, address: origin, code: credential, error: "" };
     } catch {
       return { route, address: "", code: "", error: "Invalid pairing QR code. Scan the code from t3 pair or desktop Connections settings." };
     }
   },
+  loadEnvironmentDetails: async ([environmentId, status, phase, errorText, retryAttempt, failureKind, detail], store, storage, _native) => {
+    const emptyDiagnosis = { visible: false, headline: "", hops: [], steps: [], facts: "", copyText: "" };
+    const emptyPermissions = { ready: false, authenticated: false, rows: [], error: "" };
+    if (!environmentId) return { environmentId: "", diagnosis: emptyDiagnosis, permissions: emptyPermissions };
+    const token = credentials(store)[environmentId] ?? "";
+    const environments = await loadEnvironments(storage);
+    const saved = environments.find((entry) => entry.id === environmentId);
+    if (!saved) return { environmentId, diagnosis: emptyDiagnosis, permissions: emptyPermissions };
+    const env = normalizeEnvironment({
+      ...saved,
+      status,
+      phase,
+      error: errorText,
+      retryAttempt,
+      failureKind,
+      detail,
+    });
+    const diagnosis = connectionDiagnosis(env);
+    if (!env.enabled || env.phase !== "connected") {
+      return { environmentId, diagnosis, permissions: emptyPermissions };
+    }
+    if (!token) {
+      return {
+        environmentId,
+        diagnosis,
+        permissions: { ready: true, authenticated: false, rows: [], error: "Pairing required." },
+      };
+    }
+    try {
+      const session = await readJson(`${env.url}/api/auth/session`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      return { environmentId, diagnosis, permissions: environmentPermissions(session) };
+    } catch (error) {
+      return {
+        environmentId,
+        diagnosis,
+        permissions: {
+          ready: true,
+          authenticated: false,
+          rows: [],
+          error: error instanceof Error ? error.message : "Could not check permissions for this environment.",
+        },
+      };
+    }
+  },
   searchMessages: async ([environmentId, query, project], _store, _storage, native) => {
     const reply = { query, hits: [], unavailable: false };
+    if (!needsServerMessageSearch(query)) return reply;
     try {
-      const scope = project ? threadIdentity(project) : null;
+      const scope = project && !project.startsWith("repo:") ? threadIdentity(project) : null;
       if (scope && scope.environmentId !== environmentId) return reply;
       const session = sessionFor(environmentId);
       const key = session.controlAccessKey();
@@ -724,6 +1033,47 @@ const sources: Sources = {
     } catch {
       return { ...reply, unavailable: true };
     }
+  },
+  loadHomeList: ([
+    environments,
+    projects,
+    threads,
+    drafts,
+    hits,
+    selectedEnvironment,
+    selectedProject,
+    query,
+    showWorking,
+    showSettled,
+    showSnoozed,
+    workingShelfEnabled,
+    settledLimit,
+    selectedId,
+    now,
+  ]) => {
+    const trimmed = query.trim();
+    if (!trimmed) {
+      retainedHomeSearchHits = [];
+    } else if (hits.length > 0) {
+      retainedHomeSearchHits = hits;
+    }
+    return projectHomeList({
+      environments,
+      projects,
+      threads,
+      drafts,
+      hits: trimmed ? (hits.length > 0 ? hits : retainedHomeSearchHits) : [],
+      selectedEnvironment,
+      selectedProject,
+      query,
+      showWorking,
+      showSettled,
+      showSnoozed,
+      workingShelfEnabled,
+      settledLimit,
+      selectedId,
+      now,
+    });
   },
   ...composerSources({sessionFor, sessions: allSessions, composerSettings, awaitReply}),
   ...composerImportSources({ sessionFor, awaitReply, readableEnvironmentIds: (environmentId) => sessionFor(environmentId).readableComposerEnvironmentIds() }),
@@ -1351,18 +1701,25 @@ const sources: Sources = {
   },
   regroupNavigation: ([nav, split]) => regroupNavigation(nav, split),
   deviceTraits: (_args, _store, _storage, native) => {
-    if (!native?.available) return { kind: "web", rail: false, split: false };
+    if (!native?.available) return { kind: "web", rail: false, split: false, overlay: false, railEdge: "none" };
     native.watch("device");
     try {
-      return native.call({ op: "device" }) as Result<"deviceTraits">;
+      const raw = object(native.call({ op: "device" }));
+      return {
+        kind: string(raw.kind) || "phone",
+        rail: raw.rail === true,
+        split: raw.split === true,
+        overlay: raw.overlay === true,
+        railEdge: string(raw.railEdge) || "none",
+      };
     } catch {
-      return { kind: "phone", rail: false, split: false };
+      return { kind: "phone", rail: false, split: false, overlay: false, railEdge: "none" };
     }
   },
-  loadEnvironmentState: async (_args, _store, storage) => ({
-    loaded: true,
-    items: await loadEnvironments(storage),
-  }),
+  loadEnvironmentState: async (_args, _store, storage) => {
+    const [items] = await Promise.all([loadEnvironments(storage), loadShellCache(storage)]);
+    return { loaded: true, items };
+  },
   finishPinUndo: async ([id, receipt, now], _store, _storage, native) => {
     try {
       const identity = threadIdentity(id);
@@ -1433,6 +1790,62 @@ const sources: Sources = {
       return { ok: false, error: error instanceof Error ? error.message : "Could not change the thread pin.", undo: "" };
     }
   },
+  archiveRowThread: async ([id, key], store, _storage, native) => {
+    try {
+      const { session, threadId, auth } = await authorizeRow(id, key, store);
+      await awaitReply(session.archiveThread(threadId, key, auth), native);
+      return { ok: true, error: "" };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : "Could not archive thread." };
+    }
+  },
+  deleteRowThread: async ([id, key], store, _storage, native) => {
+    try {
+      const { session, threadId, auth } = await authorizeRow(id, key, store);
+      await awaitReply(session.deleteThread(threadId, key, auth), native);
+      return { ok: true, error: "" };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : "Could not delete thread." };
+    }
+  },
+  markRowThreadUnread: async ([id, key], store, _storage, native) => {
+    try {
+      const { session, threadId, auth } = await authorizeRow(id, key, store);
+      await awaitReply(session.markThreadUnread(threadId, key, auth), native);
+      return { ok: true, error: "" };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : "Could not mark thread unread." };
+    }
+  },
+  reorderRowThread: async ([id, key, direction, orderedIds, threads], store, _storage, native) => {
+    try {
+      const { session, threadId, auth } = await authorizeRow(id, key, store);
+      const index = orderedIds.indexOf(id);
+      if (index < 0) return { ok: true, error: "" };
+      const targetIndex = direction === "up" ? index - 1 : index + 1;
+      if (targetIndex < 0 || targetIndex >= orderedIds.length) return { ok: true, error: "" };
+      const byId = new Map(threads.map((row) => [row.id, row]));
+      const currentRow = byId.get(id);
+      if (!currentRow) return { ok: false, error: "This thread is no longer available." };
+      const isPinned = currentRow.pinRank >= 0;
+      const beforeId = direction === "up" ? orderedIds[targetIndex - 1] : orderedIds[targetIndex];
+      const afterId = direction === "up" ? orderedIds[targetIndex] : orderedIds[targetIndex + 1];
+      const keyOf = (tid: string | undefined) => {
+        if (!tid) return null;
+        const row = byId.get(tid);
+        if (!row) return null;
+        return row.activeOrderKey || null;
+      };
+      const orderKey = betweenOrderKey(keyOf(beforeId), keyOf(afterId));
+      await awaitReply(
+        session.reorderThread(threadId, key, isPinned ? "pinned" : "active", orderKey, auth),
+        native,
+      );
+      return { ok: true, error: "" };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : "Could not reorder thread." };
+    }
+  },
   loadControlAccess: async ([environmentId, key, _retry, forDraft], store) => {
     if (!environmentId || (!key && !forDraft)) return { key, allowed: false, error: "" };
     try {
@@ -1445,6 +1858,7 @@ const sources: Sources = {
       const response = await readJson(`${session.environment.url}/api/auth/session`, {
         headers: { Authorization: `Bearer ${token}` },
       });
+      rowAuthCache.set(accessKey, response);
       const allowed = session.installControlAccess(accessKey, response);
       return {
         key,
@@ -1550,8 +1964,8 @@ const sources: Sources = {
       };
     }
   },
-  loadCatalog: async ([selected, activeThreadId, environments, now], store, _storage, native) => {
-    const catalog = await loadCatalog(selected, activeThreadId, environments, now, store, native);
+  loadCatalog: async ([selected, activeThreadId, environments, now], store, storage, native) => {
+    const catalog = await loadCatalog(selected, activeThreadId, environments, now, store, storage, native);
     for (const { id } of composerSettings.snapshot()) {
       if (isDraftKey(id)) continue;
       const identity = threadIdentity(id);
@@ -1564,39 +1978,248 @@ const sources: Sources = {
     return { ...catalog, modelDraftRevision };
   },
 
-  loadUsage: async ([environments, days, refresh, now], store, _storage, native) => {
-    if (!environments.length) return [];
-    const window = usageWindow(days === 1 || days === 7 || days === 90 ? days : 30,
-      new Date(now), Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC");
+  loadUsage: async ([environments, environmentFilter, days, refresh, now], store, _storage, native) => {
     const tokens = credentials(store);
-    return Promise.all(environments.map(async ({ id, label, enabled, status }) => {
-      const row = { id, label, cost: "", tokens: "", sessions: "", note: "", error: "",
-        chart: { periods: [], legend: [], nativeSeries: "[]", startLabel: "", endLabel: "", hasActivity: false, notice: "" } };
-      if (!enabled || status !== "Connected" || !tokens[id])
-        return { ...row, error: enabled ? "Waiting for connection…" : "Environment disabled." };
+    const selected = environments.filter(
+      (env) => env.enabled && (environmentFilter === "" || env.id === environmentFilter),
+    );
+    if (!selected.length) return emptyMergedUsage();
+    const connected = selected.filter((env) => env.status === "Connected" && Boolean(tokens[env.id]));
+    if (!connected.length) {
+      return emptyMergedUsage("Waiting for connection…");
+    }
+    const window = usageWindow(
+      days === 1 || days === 7 || days === 90 ? days : 30,
+      new Date(now),
+      Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+    );
+    const entries = await Promise.all(
+      connected.map(async ({ id, label }) => {
+        try {
+          const session = sessionFor(id);
+          const generation = session.controlAccessKey();
+          const auth = await readJson(`${session.environment.url}/api/auth/session`, {
+            headers: { Authorization: `Bearer ${tokens[id]}` },
+          });
+          if (!sessionScope(auth, "diagnostics:read")) {
+            return {
+              environmentId: id,
+              label,
+              error: "This connection does not have permission to read usage.",
+            };
+          }
+          if (!generation || generation !== session.controlAccessKey() || session !== sessionFor(id)) {
+            return {
+              environmentId: id,
+              label,
+              error: "The environment connection changed. Refresh usage.",
+            };
+          }
+          const summary = await awaitReply(session.readUsageRaw(window, refresh > 0), native);
+          if (generation !== session.controlAccessKey() || session !== sessionFor(id)) {
+            return {
+              environmentId: id,
+              label,
+              error: "The environment connection changed. Refresh usage.",
+            };
+          }
+          return { environmentId: id, label, summary };
+        } catch (error) {
+          return {
+            environmentId: id,
+            label,
+            error: error instanceof Error ? error.message : "This environment could not report usage.",
+          };
+        }
+      }),
+    );
+    let nativeChart = false;
+    if (entries.some((entry) => !entry.error)) {
       try {
-        const session = sessionFor(id);
-        const generation = session.controlAccessKey();
-        const auth = await readJson(`${session.environment.url}/api/auth/session`, {
-          headers: { Authorization: `Bearer ${tokens[id]}` },
-        });
-        if (!sessionScope(auth, "diagnostics:read"))
-          return { ...row, error: "This connection does not have permission to read usage." };
-        if (!generation || generation !== session.controlAccessKey() || session !== sessionFor(id))
-          return { ...row, error: "The environment connection changed. Refresh usage." };
-        const result = await awaitReply(session.readUsage(window, refresh > 0), native);
-        if (generation !== session.controlAccessKey() || session !== sessionFor(id))
-          return { ...row, error: "The environment connection changed. Refresh usage." };
-        return {
-          ...row, chart: { ...result.chart, nativeSeries: native?.available ? JSON.stringify(result.chart.periods) : "[]" }, cost: result.priced ? `$${result.cost.toFixed(2)}` : "Unpriced",
-          tokens: result.tokens.toLocaleString(), sessions: `Across ${result.sessions.toLocaleString()} ${result.sessions === 1 ? "session" : "sessions"}`,
-          note: [result.partial ? "Some sources could not report complete usage." : "",
-            result.unpriced > 0 ? "Some records have no known price." : ""].filter(Boolean).join(" "),
-        };
-      } catch (error) {
-        return { ...row, error: error instanceof Error ? error.message : "This environment could not report usage." };
+        nativeChart = Boolean(native?.available);
+      } catch {
+        nativeChart = false;
       }
-    }));
+    }
+    return mergeEnvironmentUsage(entries, window, nativeChart);
+  },
+
+  loadLimitPools: ([environmentFilter, _refresh, _catalog, now]) => {
+    const active = allSessions().filter(
+      (session) => environmentFilter === "" || session.environment.id === environmentFilter,
+    );
+    return poolLimitReports(
+      active.flatMap((session) => session.subscriptionLimits()),
+      now,
+    );
+  },
+
+  refreshUsageLimits: async ([environments, environmentFilter], _store, _storage, native) => {
+    const targets = environments.filter(
+      (env) => env.enabled && env.status === "Connected" && (environmentFilter === "" || env.id === environmentFilter),
+    );
+    if (!targets.length) return { ok: true, error: "" };
+    const failures: string[] = [];
+    await Promise.all(
+      targets.map(async (env) => {
+        try {
+          await awaitReply(sessionFor(env.id).refreshUsageLimits(), native);
+        } catch (error) {
+          failures.push(
+            targets.length > 1
+              ? `${env.label}: ${error instanceof Error ? error.message : "Refresh failed"}`
+              : error instanceof Error
+                ? error.message
+                : "Could not refresh subscription limits.",
+          );
+        }
+      }),
+    );
+    return { ok: failures.length === 0, error: failures.join("\n") };
+  },
+
+  answerUsageAccess: async ([environmentId, instanceId, driver, allow], _store, _storage, native) => {
+    try {
+      await awaitReply(
+        sessionFor(environmentId).grantUsageAccess(instanceId, driver, allow ? "allowed" : "denied"),
+        native,
+      );
+      return { ok: true, error: "" };
+    } catch (error) {
+      return {
+        ok: false,
+        error: error instanceof Error ? error.message : "Could not save usage access.",
+      };
+    }
+  },
+
+  loadArchivedThreads: async ([environmentIds, query, sortOrder, _revision], _store, _storage, native) => {
+    if (!environmentIds.length) {
+      return { groups: [], totalCount: 0, error: "" };
+    }
+    const errors: string[] = [];
+    const results = await Promise.all(
+      environmentIds.map(async (envId) => {
+        try {
+          return await awaitReply(sessionFor(envId).listArchivedThreads(), native);
+        } catch (error) {
+          errors.push(error instanceof Error ? error.message : "Could not load archived threads.");
+          return [];
+        }
+      }),
+    );
+    const needle = query.trim().toLowerCase();
+    const filtered = results.flat().filter((row) => {
+      if (!needle) return true;
+      return (
+        row.title.toLowerCase().includes(needle) ||
+        row.projectTitle.toLowerCase().includes(needle) ||
+        row.branch.toLowerCase().includes(needle) ||
+        row.environmentLabel.toLowerCase().includes(needle)
+      );
+    });
+    filtered.sort((left, right) => {
+      const diff =
+        sortOrder === "oldest"
+          ? left.archivedAt - right.archivedAt
+          : right.archivedAt - left.archivedAt;
+      return diff || left.id.localeCompare(right.id);
+    });
+    const byProject = new Map<
+      string,
+      {
+        key: string;
+        projectId: string;
+        projectTitle: string;
+        projectIconKind: string;
+        projectIconValue: string;
+        projectIconColor: string;
+        projectFavicon: string;
+        environmentId: string;
+        environmentLabel: string;
+        machineSymbol: string;
+        threads: typeof filtered;
+      }
+    >();
+    for (const row of filtered) {
+      const key = `${row.environmentId}:${row.projectId}`;
+      const existing = byProject.get(key);
+      if (existing) {
+        existing.threads.push(row);
+      } else {
+        byProject.set(key, {
+          key,
+          projectId: row.projectId,
+          projectTitle: row.projectTitle,
+          projectIconKind: row.projectIconKind,
+          projectIconValue: row.projectIconValue,
+          projectIconColor: row.projectIconColor,
+          projectFavicon: row.projectFavicon,
+          environmentId: row.environmentId,
+          environmentLabel: row.environmentLabel,
+          machineSymbol: row.machineSymbol,
+          threads: [row],
+        });
+      }
+    }
+    return {
+      groups: [...byProject.values()],
+      totalCount: filtered.length,
+      error: errors.join("\n"),
+    };
+  },
+
+  unarchiveRowThread: async ([id, key], store, _storage, native) => {
+    try {
+      const { session, threadId, auth } = await authorizeRow(id, key, store);
+      await awaitReply(session.unarchiveThread(threadId, key, auth), native);
+      return { ok: true, error: "" };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : "Could not unarchive thread." };
+    }
+  },
+
+  loadSettingsOverview: ([environmentFilter, _revision, _catalog]) => {
+    const active = allSessions().filter(
+      (session) => environmentFilter === "" || session.environment.id === environmentFilter,
+    );
+    const servers = active.map((session) => session.serverOverview());
+    const providers = servers.flatMap((server) => server.providers);
+    return {
+      servers,
+      providers,
+      cachedEnvironments: Object.keys(shellCacheByEnvironment).length,
+      cachedShellSizeBytes: JSON.stringify(shellCacheByEnvironment).length,
+    };
+  },
+
+  updateEnvironmentSetting: async ([environmentId, field, value], _store, _storage, native) => {
+    try {
+      const session = sessionFor(environmentId);
+      let patch: Record<string, unknown> = {};
+      if (field === "pullRequestRouting") patch = { pullRequestRouting: value };
+      else if (field === "defaultRuntimeMode") patch = { defaultRuntimeMode: value };
+      else if (field === "defaultWorkspaceMode") patch = { defaultWorkspaceMode: value };
+      else if (field === "linkedEnvironmentsEnabled") patch = { linkedEnvironmentsEnabled: value === "true" };
+      else if (field === "ghqCloneLayout") patch = { ghqCloneLayout: value === "true" };
+      else if (field === "worktreeBranchPrefix") patch = { worktreeBranchPrefix: value };
+      else return { ok: false, error: "Unsupported setting." };
+      await awaitReply(session.updateServerSettings(patch), native);
+      return { ok: true, error: "" };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : "Could not update setting." };
+    }
+  },
+
+  clearClientCache: async (_args, _store, storage) => {
+    try {
+      shellCacheByEnvironment = {};
+      savedShellRevisions.clear();
+      queueShellCacheWrite(storage);
+      return { ok: true, error: "" };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : "Could not clear cached data." };
+    }
   },
 
   loadGitStatus: async ([id, _revision, draftEnvironmentId, draftCwd], _store, _storage, native) => {
@@ -1699,7 +2322,10 @@ const sources: Sources = {
   switchGitRef: async ([id, refName], _store, _storage, native) => {
     try {
       const identity = threadIdentity(id);
-      await awaitReply(sessionFor(identity.environmentId).switchGitRef(identity.threadId, refName), native);
+      const session = sessionFor(identity.environmentId);
+      const result = await awaitReply(session.switchGitRef(identity.threadId, refName), native);
+      const branch = string(object(result).refName) || refName.replace(/^origin\//, "");
+      await awaitReply(session.updateThreadMetadata(identity.threadId, { branch }), native).catch(() => {});
       return { ok: true, error: "" };
     } catch (error) {
       return { ok: false, error: error instanceof Error ? error.message : "The branch could not be switched." };
@@ -1849,15 +2475,43 @@ const sources: Sources = {
     const scope = project ? threadIdentity(project) : null;
     const responses = await Promise.all(ids.filter(id=>!scope || scope.environmentId===id).map(async environmentId => {
       try {
-        const {page, hasMore, moreError} = await readPullRequestData(environmentId, store, native, session => {
+        const {page, hasMore, moreError, statsByKey} = await readPullRequestData(environmentId, store, native, async session => {
           const pages = pullPages.get(session) ?? new PullPages();
           pullPages.set(session, pages);
-          return pages.read(JSON.stringify([session.controlAccessKey(), state, involvement, search, project, labels, author]), index, request => session.listPullRequests(state, involvement, search, request, scope?.threadId,labels,author));
+          const result = await pages.read(JSON.stringify([session.controlAccessKey(), state, involvement, search, project, labels, author]), index, request => session.listPullRequests(state, involvement, search, request, scope?.threadId,labels,author));
+          const statsByKey = new Map<string, { additions: number; deletions: number }>();
+          const rawEntries = Array.isArray(result.page.entries) ? result.page.entries : [];
+          const refsNeedingStats = rawEntries
+            .map((entry: unknown) => object(entry))
+            .filter((raw) => Number(raw.additions ?? 0) === 0 && Number(raw.deletions ?? 0) === 0 && string(raw.projectId) && string(raw.repository) && Number(raw.number) > 0)
+            .map((raw) => ({
+              projectId: string(raw.projectId),
+              ...(string(raw.host) ? { host: string(raw.host) } : {}),
+              repository: string(raw.repository),
+              number: Number(raw.number),
+            }));
+          if (refsNeedingStats.length > 0) {
+            try {
+              const statResult = await session.listPullRequestStats(refsNeedingStats);
+              for (const rawStat of Array.isArray(statResult.stats) ? statResult.stats : []) {
+                const stat = object(rawStat);
+                const key = `${string(stat.projectId)}:${string(stat.repository)}:${Number(stat.number)}`;
+                statsByKey.set(key, {
+                  additions: Number(stat.additions ?? 0),
+                  deletions: Number(stat.deletions ?? 0),
+                });
+              }
+            } catch {}
+          }
+          return { ...result, statsByKey };
         });
         const matches = pullListPredicate(page, state, involvement, search,labels,author);
         const items = (Array.isArray(page.entries) ? page.entries : []).flatMap((entry: unknown) => {
             const raw = object(entry);
-            return (!scope || raw.projectId === scope.threadId) && matches(raw) ? projectPull(raw, environmentId) : [];
+            const statKey = `${string(raw.projectId)}:${string(raw.repository)}:${Number(raw.number)}`;
+            const stat = statsByKey.get(statKey);
+            const enriched = stat ? { ...raw, additions: stat.additions, deletions: stat.deletions } : raw;
+            return (!scope || raw.projectId === scope.threadId) && matches(enriched) ? projectPull(enriched, environmentId) : [];
         });
         const errors = (Array.isArray(page.errors) ? page.errors : []).map((failure: unknown) => {
           const raw = object(failure);
@@ -1871,6 +2525,54 @@ const sources: Sources = {
     const items = responses.flatMap(result => result.items).sort((left, right) =>
       (Date.parse(right.updatedAt) || 0) - (Date.parse(left.updatedAt) || 0) || left.routeKey.localeCompare(right.routeKey) || right.number - left.number);
     return {ready: true, error: responses.flatMap(result => result.errors).join("\n"), items, hasMore:responses.some(result => result.hasMore), moreError:responses.map(result => result.moreError).filter(Boolean).join("\n")};
+  },
+  postPullRequestComment: async ([matches, body], store, _storage, native) => {
+    const ref = matches[0];
+    if (!ref || !body.trim()) return { ok: false, error: "Write a comment before posting." };
+    try {
+      await readPullRequestData(ref.environmentId, store, native, async (session, _token, auth) => {
+        if (!sessionScope(auth, "source-control:write")) throw new Error("This connection cannot comment on pull requests.");
+        return session.commentPullRequest(ref.projectId, ref.repository, ref.number, body.trim(), ref.host);
+      });
+      return { ok: true, error: "" };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : "Could not post comment." };
+    }
+  },
+  submitPullRequestReview: async ([matches, verdict, body], store, _storage, native) => {
+    const ref = matches[0];
+    if (!ref) return { ok: false, error: "Pull request unavailable." };
+    const normalized = verdict === "approve" || verdict === "request-changes" ? verdict : "comment";
+    if (normalized !== "approve" && !body.trim()) {
+      return { ok: false, error: "Add a review comment before submitting." };
+    }
+    try {
+      await readPullRequestData(ref.environmentId, store, native, async (session, _token, auth) => {
+        if (!sessionScope(auth, "source-control:write")) throw new Error("This connection cannot submit reviews.");
+        return session.submitPullRequestReview(ref.projectId, ref.repository, ref.number, normalized, body.trim(), ref.host);
+      });
+      return { ok: true, error: "" };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : "Could not submit review." };
+    }
+  },
+  runPullRequestAction: async ([matches, action, mergeMethod], store, _storage, native) => {
+    const ref = matches[0];
+    if (!ref) return { ok: false, error: "Pull request unavailable." };
+    const validAction = ["merge", "ready", "draft", "close", "reopen", "delete-branch", "update-branch"].includes(action)
+      ? (action as "merge" | "ready" | "draft" | "close" | "reopen" | "delete-branch" | "update-branch")
+      : null;
+    if (!validAction) return { ok: false, error: "Unsupported pull request action." };
+    const method = mergeMethod === "squash" || mergeMethod === "rebase" || mergeMethod === "merge" ? mergeMethod : undefined;
+    try {
+      await readPullRequestData(ref.environmentId, store, native, async (session, _token, auth) => {
+        if (!sessionScope(auth, "source-control:write")) throw new Error("This connection cannot change pull requests.");
+        return session.runPullRequestAction(ref.projectId, ref.repository, ref.number, validAction, ref.host, method);
+      });
+      return { ok: true, error: "" };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : "Pull request action failed." };
+    }
   },
   parsePullLink: ([key, number]) => {
     const ref = decodePullRoute(key, number);
@@ -2106,6 +2808,25 @@ const sources: Sources = {
     } catch (error) {
       return { ok: false, error: error instanceof Error ? error.message : "Could not clear terminal." };
     }
+  },
+  closeTerminalSession: async ([id, terminalId], _store, _storage, native) => {
+    try {
+      const identity = threadIdentity(id);
+      return await awaitReply(sessionFor(identity.environmentId).closeTerminal(identity.threadId, terminalId), native);
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : "Could not close terminal." };
+    }
+  },
+  loadTerminalHost: ([id]) => {
+    if (!id) return { os: "unknown" };
+    try {
+      const identity = threadIdentity(id);
+      const os = sessionFor(identity.environmentId).serverOverview().os.toLowerCase();
+      if (os.includes("darwin") || os.includes("mac")) return { os: "mac" };
+      if (os.includes("win")) return { os: "windows" };
+      if (os) return { os: "linux" };
+    } catch {}
+    return { os: "unknown" };
   },
   runTerminalScript: async ([id, scriptId], _store, _storage, native) => {
     try {
@@ -2481,12 +3202,13 @@ const sources: Sources = {
       }
       const tokens = operation === "pair" || operation === "remove" ? credentials(store) : {};
       if (operation === "remove") {
+        // Exact grants secret store access synchronously before the first await.
         delete tokens[id];
         store.set(SECRET, JSON.stringify(tokens));
       }
       const environments = await loadEnvironments(storage);
       if (operation === "pair") {
-        const paired = await pair(id, value);
+        const paired = await pair(id, value, environments);
         store.set(SECRET, JSON.stringify({ ...tokens, [paired.environment.id]: paired.token }));
         await saveEnvironments(
           storage,
@@ -2497,13 +3219,25 @@ const sources: Sources = {
       } else if (operation === "reconnect") {
         const environment = environments.find((entry) => entry.id === id);
         if (!environment) throw new Error("This environment is no longer available.");
-        if (!environment.enabled) throw new Error("Turn on this environment before reconnecting.");
+        if (!environment.enabled) {
+          await saveEnvironments(
+            storage,
+            environments.map((entry) => (entry.id === id ? { ...entry, enabled: true } : entry)),
+          );
+        }
         const connection = connections.get(id);
         if (connection) {
           connection.open = false;
           connection.attempt = undefined;
           connection.generation = ++nextGeneration;
-          connection.session.disconnected("Reconnecting");
+          connection.session.disconnected("Reconnecting", "Reconnecting", {
+            phase: "reconnecting",
+            error: "",
+            recoverable: true,
+            retryAttempt: 0,
+            failureKind: "",
+            detail: "",
+          });
         }
       } else if (operation === "update-environment") {
         const environment = environments.find((entry) => entry.id === id);
@@ -2542,6 +3276,7 @@ const sources: Sources = {
           storage,
           environments.filter((entry) => entry.id !== id),
         );
+        await cleanupRemovedEnvironmentData(storage, id);
       } else {
         return { ok: false, error: "The requested change is not available." };
       }

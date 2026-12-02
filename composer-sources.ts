@@ -1,4 +1,4 @@
-import { composerContextDetail, composerDocument, parseNativeComposerEvent, pruneComposerContext, selectComposerItem, type ComposerSelectionItem } from "./composer-context";
+import { composerContextDetail, composerDocument, parseNativeComposerEvent, pruneComposerContext, removeComposerContextOnce, selectComposerItem, type ComposerSelectionItem } from "./composer-context";
 import {
   buildComposerModelItems,
   buildComposerPathItems,
@@ -196,13 +196,14 @@ export function composerSources(boundary: ComposerSourcesBoundary) {
             resolvedCwd = rawProjectId ? (target.task(rawProjectId)?.workspaceRoot ?? "") : "";
           }
         }
-        if (!resolvedCwd) return { items: [], error: "A workspace is required to search the composer." };
         let instanceId = "";
         try {
           const selection = boundary.composerSettings?.resolve(id, rawThreadId(id), target);
           instanceId = selection?.modelSelection.instanceId ?? "";
         } catch {}
-        const catalog = await refreshedProviderCatalog(target, id, resolvedCwd, instanceId, modelRevision, native);
+        const catalog = resolvedCwd
+          ? await refreshedProviderCatalog(target, id, resolvedCwd, instanceId, modelRevision, native)
+          : target.composerProviderCatalog({ threadId: rawThreadId(id) });
         const provider = catalog.selected;
         let items: Array<ComposerCommandItem | ComposerSourceRow> = [];
         if (kind === "/" || kind === "slash-command") {
@@ -216,7 +217,9 @@ export function composerSources(boundary: ComposerSourcesBoundary) {
             .filter((entry): entry is NonNullable<typeof entry> => entry !== null)
             .filter((entry) => !query || entry.label.toLocaleLowerCase().includes(query.toLocaleLowerCase()) || entry.description.toLocaleLowerCase().includes(query.toLocaleLowerCase()));
         } else if (kind === "@" || kind === "path") {
-          const paths = await boundary.awaitReply(target.searchComposerEntries(resolvedCwd, query, 100), native);
+          const paths = resolvedCwd
+            ? await boundary.awaitReply(target.searchComposerEntries(resolvedCwd, query, 100), native)
+            : { entries: [] };
           const sources = boundary.sessions?.() ?? [target];
           const threads = sources
             .flatMap((entry) => entry.threads(0))
@@ -254,6 +257,10 @@ export function composerSources(boundary: ComposerSourcesBoundary) {
 
     loadComposerContextDetail([source, context]: [string, string]) {
       return composerContextDetail(source, context);
+    },
+
+    removeComposerContext([text, source, context]: [string, string, string]) {
+      return removeComposerContextOnce(text, source, context);
     },
 
     async loadComposerQueue([id, _catalog]: [string, unknown], _store: unknown, _storage: Storage, native: Native) {
