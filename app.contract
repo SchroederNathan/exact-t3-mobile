@@ -217,6 +217,7 @@ shape HomeSearchRow
   id: string
   contentOnly: bool
   messageId: string
+  thread: Thread
 
 shape HomeListView
   filterEnvironments: HomeFilterEnv[]
@@ -231,6 +232,10 @@ shape HomeListView
   workingIds: string[]
   snoozedIds: string[]
   settledIds: string[]
+  activeThreads: Thread[]
+  workingThreads: Thread[]
+  snoozedThreads: Thread[]
+  settledThreads: Thread[]
   totalSettledCount: number
   hiddenSettledCount: number
   hasLiveTimer: bool
@@ -243,6 +248,14 @@ shape SearchReply
 shape EnvironmentState
   loaded: bool
   items: Environment[]
+
+shape ShellCacheState
+  loaded: bool
+  revision: number
+
+shape ShellCacheSaved
+  ok: bool
+  revision: number
 
 shape ToolSummary
   id: string
@@ -747,6 +760,7 @@ shape Catalog
   hasSyncingEnvironment: bool
   limitProviders: LimitProvider[]
   modelDraftRevision: number
+  shellCacheRevision: number
   projects: Project[]
   environments: Environment[]
   threads: Thread[]
@@ -833,6 +847,7 @@ fn workspaceStatusRaw(catalog: Catalog): string = (
   catalog.environments.filter(env => env.enabled and (env.phase == "connecting" or env.phase == "reconnecting")).length == 1 ? match first(catalog.environments.filter(env => env.enabled and (env.phase == "connecting" or env.phase == "reconnecting"))) { case some(env) => `Reconnecting to ${env.label}`, case none => "Reconnecting..." } :
   catalog.environments.filter(env => env.enabled and (env.phase == "connecting" or env.phase == "reconnecting")).length > 1 ? `Reconnecting ${catalog.environments.filter(env => env.enabled and (env.phase == "connecting" or env.phase == "reconnecting")).length} environments` :
   catalog.environments.filter(env => env.enabled and env.error != "").length > 0 ? match first(catalog.environments.filter(env => env.enabled and env.error != "")) { case some(env) => env.error, case none => "Not connected" } :
+  catalog.hasSyncingEnvironment ? (catalog.hasLoadedShellSnapshot ? "Syncing threads..." : "Loading threads...") :
   catalog.hasLoadedShellSnapshot ? "Not connected" : ""
 )
 fn workspaceStatusProgress(catalog: Catalog): bool = not catalog.networkOffline and (catalog.hasSyncingEnvironment or catalog.environments.filter(env => env.enabled and (env.phase == "connecting" or env.phase == "reconnecting")).length > 0)
@@ -966,6 +981,9 @@ component T3Code
   resource device = deviceTraits() as shape Device else empty()
   resource shareSupport = exactPage() as shape ShareSupport
   resource environmentState = loadEnvironmentState() as shape EnvironmentState else empty()
+  resource shellCache = loadShellCache() as shape ShellCacheState else empty()
+  state savedShellCacheRevision = 0
+  mutation shellCacheSaved as shape ShellCacheSaved then afterShellCacheSave
   state pullEnvironment = "" persist
   derive pullActive = visibleTab == "pullRequests"
   derive activePullRoute = split ? pullRoute : current
@@ -986,8 +1004,19 @@ component T3Code
   derive webEnvironment = threadEnvironment != "" ? threadEnvironment : browseEnvironment != "" ? browseEnvironment : defaultEnvironmentId
   state webReconnectNonce = 0
   state webReconnectAttempt = 0
-  resource catalog = loadCatalog(device.kind == "web" ? `${webEnvironment}#${webReconnectNonce}` : browseEnvironment, device.kind == "web" ? "" : activeThreadId, environmentState.items) with time.epochAtZero as shape Catalog else empty()
-  derive detailEnvironment = current.name == "environmentDetail" ? first(catalog.environments.filter(entry => entry.id == current.params.id)) : none
+  resource catalog = loadCatalog(device.kind == "web" ? `${webEnvironment}#${webReconnectNonce}` : browseEnvironment, device.kind == "web" ? "" : activeThreadId, environmentState.loaded and (shellCache.loaded or failed(shellCache)) ? environmentState.items : []) with time.epochAtZero as shape Catalog else empty()
+  derive displayEnvironments = catalog.environments.length > 0 ? catalog.environments : environmentState.items
+  task persistShellCache when catalog.shellCacheRevision > savedShellCacheRevision and not pending(shellCacheSaved) key=savedShellCacheRevision
+    after(5000, flushShellCache)
+  action flushShellCache
+    send shellCacheSaved = saveShellCache(catalog.shellCacheRevision)
+  action afterShellCacheSave
+    match shellCacheSaved
+      case some(reply)
+        savedShellCacheRevision = reply.revision
+      case none
+        savedShellCacheRevision = savedShellCacheRevision
+  derive detailEnvironment = current.name == "environmentDetail" ? first(displayEnvironments.filter(entry => entry.id == current.params.id)) : none
   resource environmentDetails = loadEnvironmentDetails(match detailEnvironment { case some(env) => env.id, case none => "" }, match detailEnvironment { case some(env) => env.status, case none => "" }, match detailEnvironment { case some(env) => env.phase, case none => "" }, match detailEnvironment { case some(env) => env.error, case none => "" }, match detailEnvironment { case some(env) => env.retryAttempt, case none => 0 }, match detailEnvironment { case some(env) => env.failureKind, case none => "" }, match detailEnvironment { case some(env) => env.detail, case none => "" }) as shape EnvironmentDetails else empty()
   state usageDays = 30
   state usageView = "Limits"
@@ -1840,8 +1869,7 @@ component T3Code
   derive searchHosts = (current.name == "threads" or (split and visibleTab == "threads" and not sidebarHidden)) and searchText.length >= 3 and searchText == messageQuery ? catalog.environments.filter(host => host.enabled and host.status == "Connected" and (selectedEnvironment == "" or host.id == selectedEnvironment)).map(host => host.id) : []
   resource messageResults = searchMessages(host, messageQuery, selectedProject) for host in searchHosts key=host as shape SearchReply transient
   derive searchHits = messageResults.filter(reply => reply.query == searchText).map(reply => reply.hits).flat()
-  resource homeList = loadHomeList(catalog.environments, catalog.projects, catalog.threads, homeDrafts, searchHits, selectedEnvironment, selectedProject, query, showWorking, showSettled, showSnoozed, workingShelfEnabled, settledLimit, split ? activeThreadId : "", time.epochAtZero + threadListClock) as shape HomeListView else empty()
-  derive visibleThreads = filteredThreads(catalog.threads, selectedEnvironment, searchText.toLowerCase(), searchHits).filter(thread => homeList.resolvedProject == "" or thread.projectId == homeList.resolvedProject or homeList.activeIds.includes(thread.id) or homeList.workingIds.includes(thread.id) or homeList.snoozedIds.includes(thread.id) or homeList.settledIds.includes(thread.id) or homeList.searchRows.filter(row => row.id == thread.id).length > 0)
+  resource homeList = loadHomeList(catalog.environments, catalog.projects, catalog.threads, homeDrafts, searchHits, selectedEnvironment, selectedProject, query, showWorking, showSettled, showSnoozed, workingShelfEnabled, settledLimit, split ? activeThreadId : "") with time.epochAtZero + threadListClock as shape HomeListView else empty()
   derive hasLiveRowStatus = catalog.threads.filter(thread => thread.listed and (thread.status == "Working" or thread.status == "Waiting" or thread.status == "Goal")).length > 0
   derive agesVisible = (current.name == "threads" or (split and visibleTab == "threads" and not sidebarHidden)) and catalog.threads.filter(thread => thread.listed).length > 0
   derive listClockVisible = agesVisible or (visibleTab == "pullRequests" and pullRequests.items.length > 0) or (pullDetailRoute and pullRefs.length == 1)
@@ -3031,8 +3059,18 @@ component T3Code
                         image (catalog.networkOffline ? "symbol:sf/wifi.slash" : "symbol:sf/exclamationmark.circle") width=14 height=14
                       text delayedWorkspaceStatus font-size=13 line-height="17px" font-weight=500 flex=1 min-width=0 line-clamp=1 text-align="left"
                       image "symbol:forward-chevron" width=10 height=10
-                  if failed(environmentState) or failed(catalog)
+                  if failed(environmentState)
                     EmptyState(symbol="symbol:alert", title="Can’t load threads", message="Check the connection and try again.")
+                  else if failed(catalog) and catalog.threads.length == 0
+                    column flex=1 align-items="center" justify-content="center" padding="122px 48px 128px" gap=7
+                      image "symbol:alert" width=28 height=28 color="muted"
+                      text "Can’t load threads" font-size=21 line-height="28px" font-weight=700 text-align="center" testId="empty-title"
+                      text "Check the connection and try again." font-size=16 line-height="24px" color="muted" text-align="center" testId="empty-detail"
+                      row gap=8 margin-top=10.5
+                        button press=retryUnavailableEnvironments appearance="none" aria-label="Retry" testId="empty-retry-environment" background-color="AccentColor" color="white" border-radius=999 padding="10px 21px" min-height=42 font-size=16 font-weight=500
+                          text "Retry"
+                        button press=openEnvironments appearance="none" aria-label="Environments" testId="empty-open-environments" background-color="control-secondary" color="foreground" border="1px solid edge" border-radius=999 padding="10px 21px" min-height=42 font-size=16 font-weight=500
+                          text "Environments"
                   else if catalogLoading
                     column flex=1 align-items="center" justify-content="center" padding="122px 60px 128px" gap=7
                       progress width=20 height=20
@@ -3425,10 +3463,10 @@ component T3Code
                     text "Environments" role="heading" aria-level=2
                     button press=addEnvironment buttonStyle="glass" aria-label="Add environment" testId=`environment-add-${e.name}`
                       image "symbol:add"
-                  if failed(environmentState) or failed(catalog)
+                  if failed(environmentState)
                     EmptyState(symbol="symbol:alert", title="Can’t load environments", message="Check the connection and try again.")
                   else
-                    EnvironmentList(scrollId=`environments-${e.id}`, catalog=catalog, toggleEnvironment=toggleEnvironment, manageEnvironment=manageEnvironment)
+                    EnvironmentList(scrollId=`environments-${e.id}`, environments=displayEnvironments, toggleEnvironment=toggleEnvironment, manageEnvironment=manageEnvironment)
                   if changeError != ""
                     text changeError color="danger" padding=16 testId="connection-error"
               if e.name == "environmentDetail"
@@ -3436,9 +3474,9 @@ component T3Code
                   header
                     text environmentLabel(catalog, e.params.id) role="heading" aria-level=2
                   scroll id=`connection-${e.id}` flex=1 min-height=0 padding="14px 20px 48px"
-                    if catalog.environments.filter(entry => entry.id == e.params.id).length == 0
+                    if displayEnvironments.filter(entry => entry.id == e.params.id).length == 0
                       text "This environment is no longer saved on this device." font-size=16 color="muted" padding="12px 7px" testId="environment-missing"
-                    for environment in catalog.environments.filter(entry => entry.id == e.params.id) key=environment.id
+                    for environment in displayEnvironments.filter(entry => entry.id == e.params.id) key=environment.id
                       column gap=20 max-width="44rem" width="100%" align-self="center"
                         column gap=8
                           text "Connection" font-size=14 line-height="20px" color="muted" padding="0 8px"
@@ -4796,9 +4834,9 @@ component T3Code
                           for metric in ["Cost", "Tokens", "Limits"] key=metric
                             button role="radio" aria-checked=(usageView == metric) press=selectUsageView(metric) testId=`usage-view-${metric}` flex=1
                               text metric
-                    if catalog.environments.length == 0 or failed(environmentState) or failed(catalog)
+                    if failed(environmentState) or displayEnvironments.length == 0
                       column padding="64px 21px" align-items="center"
-                        text (failed(environmentState) or failed(catalog) ? "Can’t load environments." : not environmentState.loaded or pending(environmentState) or pending(catalog) ? "Loading environments…" : usageView == "Limits" ? "Select an environment to see limits." : "Connect an environment to see usage.") testId="usage-status" font="-exact-body" text-align="center" color="muted"
+                        text (failed(environmentState) ? "Can’t load environments." : not environmentState.loaded or pending(environmentState) or pending(catalog) ? "Loading environments…" : usageView == "Limits" ? "Select an environment to see limits." : "Connect an environment to see usage.") testId="usage-status" font="-exact-body" text-align="center" color="muted"
                     else if usageView == "Limits"
                       UsageLimitsView(providers=usageLimitProviders, wide=usageWide, barWidth=limitBarWidth, hasConnected=hasConnectedUsageEnv, refreshError=usageLimitsError, measureBar=measureLimitBar, openAccount=openLimitAccount)
                     else
@@ -5487,11 +5525,11 @@ component ThreadList
     filterProject: action
     resetFilters: action
   derive searching = home.searching
-  derive activeThreads = home.activeIds.map(id => selectedThread(catalog, id)).flat()
-  derive workingThreads = home.workingIds.map(id => selectedThread(catalog, id)).flat()
+  derive activeThreads = home.activeThreads
+  derive workingThreads = home.workingThreads
   derive displayedWorking = workingThreads.filter(thread => showWorking or selectedId == thread.id)
-  derive snoozedThreads = home.snoozedIds.map(id => selectedThread(catalog, id)).flat()
-  derive settledThreads = home.settledIds.map(id => selectedThread(catalog, id)).flat()
+  derive snoozedThreads = home.snoozedThreads
+  derive settledThreads = home.settledThreads
   derive hasAnyVisible = searching ? (home.searchRows.length > 0 or drafts.length > 0) : (activeThreads.length > 0 or workingThreads.length > 0 or snoozedThreads.length > 0 or settledThreads.length > 0 or drafts.length > 0)
   view
     list id="home" appearance="none" flex=1 min-height=0 background-color=(sidebar ? "transparent" : "screen")
@@ -5540,13 +5578,12 @@ component ThreadList
       if searching
         section
           for result, index in home.searchRows key=result.id
-            for thread in selectedThread(catalog, result.id) key=thread.id
-              if thread.wakeAt > now or thread.settled
-                ThreadSlimRow(thread=thread, snoozed=(thread.wakeAt > now), now=now, searchHits=searchHits, contentOnly=result.contentOnly, jumpMessageId=result.messageId, sidebar=sidebar, selected=(selectedId == thread.id), openThreadAt=openThreadAt, aimPin=aimPin, aimSwipeSnooze=aimSwipeSnooze, settleRow=settleRow, wakeRow=wakeRow)
-              else
-                ThreadCardRow(thread=thread, now=now, catalog=catalog, searchHits=searchHits, contentOnly=result.contentOnly, jumpMessageId=result.messageId, sidebar=sidebar, selected=(selectedId == thread.id), nativeMenus=nativeMenus, openThreadAt=openThreadAt, aimPin=aimPin, aimSwipeSnooze=aimSwipeSnooze, settleRow=settleRow, archiveRow=archiveRow, dismissWake=dismissWake, openRowPr=openRowPr)
-              if index < home.searchRows.length - 1
-                view height=1 background-color="edge" opacity=0.7 margin-left=17.5 display=(sidebar ? "none" : "flex")
+            if result.thread.wakeAt > now or result.thread.settled
+              ThreadSlimRow(thread=result.thread, snoozed=(result.thread.wakeAt > now), now=now, searchHits=searchHits, contentOnly=result.contentOnly, jumpMessageId=result.messageId, sidebar=sidebar, selected=(selectedId == result.thread.id), openThreadAt=openThreadAt, aimPin=aimPin, aimSwipeSnooze=aimSwipeSnooze, settleRow=settleRow, wakeRow=wakeRow)
+            else
+              ThreadCardRow(thread=result.thread, now=now, catalog=catalog, searchHits=searchHits, contentOnly=result.contentOnly, jumpMessageId=result.messageId, sidebar=sidebar, selected=(selectedId == result.thread.id), nativeMenus=nativeMenus, openThreadAt=openThreadAt, aimPin=aimPin, aimSwipeSnooze=aimSwipeSnooze, settleRow=settleRow, archiveRow=archiveRow, dismissWake=dismissWake, openRowPr=openRowPr)
+            if index < home.searchRows.length - 1
+              view height=1 background-color="edge" opacity=0.7 margin-left=17.5 display=(sidebar ? "none" : "flex")
       else
         if activeThreads.length > 0
           section
@@ -5774,18 +5811,18 @@ component SearchExcerpt
 component EnvironmentList
   props
     scrollId: string
-    catalog: Catalog
+    environments: Environment[]
     toggleEnvironment: action
     manageEnvironment: action
   view
     scroll id=scrollId flex=1 min-height=0 padding="14px 20px 36px"
       column border-radius=24 background-color="card" overflow="hidden" max-width="44rem" width="100%" align-self="center"
-        if catalog.environments.length == 0
+        if environments.length == 0
           column align-items="center" gap=10.5 padding="28px 21px"
             row width=48 height=48 border-radius=16 background-color="subtle" align-items="center" justify-content="center"
               image "symbol:sf/point.3.connected.trianglepath.dotted" width=20 height=20 color="muted"
             text "No environments connected yet.\nTap + to add one." font-size=14 line-height="21px" color="muted" text-align="center"
-        for environment in catalog.environments key=environment.id
+        for environment in environments key=environment.id
           EnvironmentRow(environment=environment, toggleEnvironment=toggleEnvironment, manageEnvironment=manageEnvironment, detail=false, expanded=false)
 
 component EnvironmentRow
@@ -5796,8 +5833,17 @@ component EnvironmentRow
     detail: bool
     expanded: bool
   derive label = detail ? `${expanded ? "Collapse" : "Expand"} details for ${environment.label}` : `Manage ${environment.label}`
-  derive hasError = environment.enabled and environment.error != ""
-  derive statusLine = not environment.enabled and environment.phase != "unsupported" ? "Off" : environment.error != "" ? environment.error : environment.status
+  derive hasError = environment.enabled and (environment.error != "" or environment.phase == "error" or environment.phase == "offline")
+  derive statusLine = (
+    not environment.enabled and environment.phase != "unsupported" ? "Off" :
+    environment.phase == "connected" ? "Connected" :
+    environment.phase == "connecting" ? "Connecting..." :
+    environment.phase == "reconnecting" ? (environment.error != "" ? `Failed to connect. Reconnecting... Reason: ${environment.error}` : "Reconnecting...") :
+    environment.phase == "offline" ? "Offline" :
+    environment.phase == "unsupported" ? (environment.error != "" ? environment.error : "Client not supported") :
+    environment.phase == "error" ? (environment.error != "" ? `Connection failed. Reason: ${environment.error}` : "Connection failed") :
+    environment.status
+  )
   view
     row gap=10.5 padding="12.25px 14px" align-items="center"
       button press=manageEnvironment(environment.id) appearance="none" aria-label=label testId=`manage-${environment.id}` text-align="left" flex=1 min-width=0 display="flex" flex-direction="column" align-items="stretch" gap=1.75 color="foreground"

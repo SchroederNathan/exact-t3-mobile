@@ -294,4 +294,293 @@ describe("PR 2 connection, retry, and pairing parity", () => {
     expect(perms.rows.find((r) => r.id === "terminal:read")?.granted).toBe(true);
     expect(perms.rows.find((r) => r.id === "orchestration:operate")?.granted).toBe(false);
   });
+
+  test("DirectSession.threads stays fast for 600 threads, formats lastErrorTime only when errored, and caches unchanged threads", () => {
+    const sent: { id: string; tag: string; payload: unknown }[] = [];
+    const session = new DirectSession({
+      id: "env-perf",
+      label: "Studio",
+      url: "http://127.0.0.1:3773",
+      enabled: true,
+      status: "Connecting",
+      machineSymbol: "macstudio",
+    });
+    session.open({
+      readyState: 1,
+      bufferedAmount: 0,
+      send(data) {
+        const parsed = JSON.parse(String(data)) as { id?: string; tag?: string; payload?: unknown };
+        if (parsed.id && parsed.tag) sent.push({ id: parsed.id, tag: parsed.tag, payload: parsed.payload });
+      },
+      close() {},
+    });
+    const configReq = sent.find((entry) => entry.tag === "subscribeServerConfig")!;
+    expect(configReq.payload).toMatchObject({
+      workspaceSnapshotsOnDemand: true,
+      providerCatalogsOnDemand: true,
+      usageLimitSources: true,
+      usageLimitsCommand: true,
+    });
+
+    const shellReq = sent.find((entry) => entry.tag === "orchestration.subscribeShell")!;
+    const projects = Array.from({ length: 12 }, (_, i) => ({
+      id: `proj-${i}`,
+      title: `Project ${i}`,
+      workspaceRoot: `/Users/dev/project-${i}`,
+      updatedAt: "2026-12-02T16:00:00.000Z",
+    }));
+    const threads = Array.from({ length: 600 }, (_, i) => ({
+      id: `thread-${i}`,
+      projectId: `proj-${i % 12}`,
+      title: `Thread #${i}`,
+      status: i === 0 ? "failed" : "idle",
+      ...(i === 0 ? { lastError: "Rate limited", latestRunCompletedAt: "2026-11-08T17:05:00.000Z" } : {}),
+      updatedAt: new Date(Date.parse("2026-12-02T16:00:00.000Z") - i * 60_000).toISOString(),
+      createdAt: new Date(Date.parse("2026-12-02T15:00:00.000Z") - i * 60_000).toISOString(),
+    }));
+    session.receive(
+      JSON.stringify({
+        _tag: "Chunk",
+        requestId: shellReq.id,
+        values: [{ kind: "snapshot", snapshot: { projects, threads } }],
+      }),
+    );
+
+    const first = session.threads(Date.parse("2026-12-02T16:05:00.000Z"));
+    expect(first).toHaveLength(600);
+    const errored = first.find((t) => t.serverThreadId === "thread-0")!;
+    const healthy = first.find((t) => t.serverThreadId === "thread-1")!;
+    expect(errored.lastError).toBe("Rate limited");
+    expect(errored.lastErrorTime).toMatch(/^[A-Z][a-z]{2} \d{1,2} at \d{1,2}:\d{2} [AP]M$/);
+    expect(healthy.lastError).toBe("");
+    expect(healthy.lastErrorTime).toBe("");
+
+    // Single thread update should reuse static projections for the other 599 threads.
+    session.receive(
+      JSON.stringify({
+        _tag: "Chunk",
+        requestId: shellReq.id,
+        values: [
+          {
+            kind: "thread.updated",
+            location: "active",
+            thread: { ...threads[1], title: "Updated thread #1", updatedAt: "2026-12-02T16:04:00.000Z" },
+          },
+        ],
+      }),
+    );
+    const start = performance.now();
+    const second = session.threads(Date.parse("2026-12-02T16:05:00.000Z"));
+    const elapsed = performance.now() - start;
+    expect(second.find((t) => t.serverThreadId === "thread-1")?.title).toBe("Updated thread #1");
+    expect(elapsed).toBeLessThan(50);
+  });
+
+  test("loadEnvironmentState does not read shells-v1.json and nativeCatalog survives send refusal on thread select", async () => {
+    const readPaths: string[] = [];
+    const writtenPaths: string[] = [];
+    const files = new Map<string, string>([
+      [
+        "app:/data/environments-v1.json",
+        JSON.stringify([
+          { id: "env-race", label: "Race Mac", url: "https://race.example", enabled: true, machineSymbol: "macmini" },
+        ]),
+      ],
+      [
+        "app:/cache/shells-v1.json",
+        JSON.stringify({
+          version: 1,
+          environments: {
+            "env-race": {
+              projects: [{ id: "p1", title: "Cached Project", workspaceRoot: "/repo" }],
+              threads: [{ id: "t1", projectId: "p1", title: "Cached Thread", updatedAt: "2026-12-02T16:00:00.000Z" }],
+            },
+          },
+        }),
+      ],
+    ]);
+    const storage = {
+      fs: {
+        readFile: async (path: string) => {
+          readPaths.push(path);
+          const text = files.get(path);
+          if (text === undefined) throw Object.assign(new Error("ENOENT"), { code: "ENOENT" });
+          return new TextEncoder().encode(text).buffer;
+        },
+        atomicWriteFile: async (path: string, data: Uint8Array) => {
+          writtenPaths.push(path);
+          files.set(path, new TextDecoder().decode(data));
+        },
+      },
+    } as unknown as Storage;
+    const store = {
+      get: (key: string) => (key === "t3-environment-tokens" ? JSON.stringify({ "env-race": "tok-race" }) : ""),
+      set: () => {},
+    } as unknown as Store;
+
+    const envState = await answer("loadEnvironmentState", [], store, storage, null);
+    expect(envState.loaded).toBe(true);
+    expect(readPaths).toEqual(["app:/data/environments-v1.json"]);
+
+    const cacheState = await answer("loadShellCache", [], store, storage, null);
+    expect(cacheState.loaded).toBe(true);
+    expect(readPaths).toEqual(["app:/data/environments-v1.json", "app:/cache/shells-v1.json"]);
+
+    // Subsequent loadShellCache calls do not re-read shells-v1.json (drops file watch).
+    await answer("loadShellCache", [], store, storage, null);
+    expect(readPaths).toEqual(["app:/data/environments-v1.json", "app:/cache/shells-v1.json"]);
+
+    let gen = 0;
+    const queuedEvents: Record<string, unknown>[] = [];
+    let refuseSend = false;
+    let lastShellRequestId = "";
+    const native = {
+      available: true,
+      watch() {},
+      later: () => Promise.resolve({}),
+      call(request: Record<string, unknown>) {
+        if (request.op === "connections.sync") {
+          const list = (request.connections as { id: string; generation: number }[]) ?? [];
+          const found = list.find((item) => item.id === "env-race");
+          if (found) gen = found.generation;
+          return { owner: "owner-race", networkOnline: true, events: queuedEvents.splice(0) };
+        }
+        if (request.op === "connections.send") {
+          if (refuseSend) throw new Error("This environment is disconnected.");
+          const parsed = JSON.parse(String(request.data)) as { id?: string; tag?: string };
+          if (parsed.tag === "orchestration.subscribeShell" && parsed.id) {
+            lastShellRequestId = parsed.id;
+          }
+          return {};
+        }
+        if (request.op === "connections.close") return {};
+        throw new Error(`Unexpected op ${String(request.op)}`);
+      },
+    };
+
+    // Hydrates cached thread immediately without writing shells-v1.json during loadCatalog.
+    const initial = await answer("loadCatalog", ["", "", envState.items, 0], store, storage, native);
+    expect(initial.threads.map((t) => t.title)).toEqual(["Cached Thread"]);
+    expect(writtenPaths).toEqual([]);
+
+    // Open + configReady (before shell snapshot) projects phase="connected" + hasSyncingEnvironment=true.
+    queuedEvents.push(
+      { id: "env-race", generation: gen, attempt: 1, type: "open" },
+      {
+        id: "env-race",
+        generation: gen,
+        attempt: 1,
+        type: "message",
+        data: JSON.stringify({
+          _tag: "Chunk",
+          requestId: "2",
+          values: [{ type: "snapshot", config: { environment: { environmentId: "env-race" } } }],
+        }),
+      },
+    );
+    const syncing = await answer("loadCatalog", ["", "", envState.items, 0], store, storage, native);
+    expect(syncing.environments[0]?.phase).toBe("connected");
+    expect(syncing.hasSyncingEnvironment).toBe(true);
+
+    // Selecting a thread while native refuses send (race with socket close) must NEVER fail loadCatalog.
+    refuseSend = true;
+    const afterRace = await answer("loadCatalog", ["", "env-race:t1", envState.items, 0], store, storage, native);
+    expect(afterRace.environments).toHaveLength(1);
+
+    // Live-session loss clears stale error so UI shows clean "Reconnecting..." instead of a failure reason.
+    queuedEvents.push({
+      id: "env-race",
+      generation: gen,
+      attempt: 1,
+      type: "close",
+      reason: "Disconnected. Reconnect to continue.",
+      recoverable: true,
+      liveLoss: true,
+      retryAttempt: 1,
+      failureKind: "timeout",
+    });
+    const reconnecting = await answer("loadCatalog", ["", "", envState.items, 0], store, storage, native);
+    expect(reconnecting.environments[0]?.phase).toBe("reconnecting");
+    expect(reconnecting.environments[0]?.error).toBe("");
+
+    // Decoupled saveShellCache writes shells-v1.json outside loadCatalog.
+    refuseSend = false;
+    queuedEvents.push({ id: "env-race", generation: gen, attempt: 2, type: "open" });
+    await answer("loadCatalog", ["", "", envState.items, 0], store, storage, native);
+    expect(lastShellRequestId).not.toBe("");
+    queuedEvents.push({
+      id: "env-race",
+      generation: gen,
+      attempt: 2,
+      type: "message",
+      data: JSON.stringify({
+        _tag: "Chunk",
+        requestId: lastShellRequestId,
+        values: [{ kind: "snapshot", snapshot: { projects: [], threads: [] } }],
+      }),
+    });
+    const live = await answer("loadCatalog", ["", "", envState.items, 0], store, storage, native);
+    expect(writtenPaths).toEqual([]);
+    expect(live.shellCacheRevision).toBeGreaterThan(0);
+    await answer("saveShellCache", [live.shellCacheRevision], store, storage, native);
+    expect(writtenPaths).toEqual(["app:/cache/shells-v1.json"]);
+  });
+
+  test("socketUrl sends Expo mobile query parameters and classifies HTTP 426 as unsupported", async () => {
+    let status = 200;
+    await using server = NodeHttp.createServer((req, res) => {
+      res.setHeader("content-type", "application/json");
+      if (req.url === "/.well-known/t3/environment") {
+        if (status === 426) {
+          res.writeHead(426).end(JSON.stringify({ message: "Upgrade required" }));
+          return;
+        }
+        res.end(JSON.stringify({ environmentId: "env-expo", orchestrationProtocolVersion: 2 }));
+        return;
+      }
+      if (req.url === "/api/auth/websocket-ticket/rpc") {
+        res.end(JSON.stringify({ ticket: "expo-ticket" }));
+        return;
+      }
+      res.writeHead(404).end("{}");
+    });
+    await NodeEvents.once(server.listen(0, "127.0.0.1"), "listening");
+    const port = (server.address() as { port: number }).port;
+    const env = normalizeEnvironment({
+      id: "env-expo",
+      label: "Expo Studio",
+      url: `http://127.0.0.1:${port}`,
+      enabled: true,
+      status: "Connecting",
+      machineSymbol: "macstudio",
+    });
+
+    const ws = new URL(await socketUrl(env, "tok"));
+    expect(ws.searchParams.get("wsTicket")).toBe("expo-ticket");
+    expect(ws.searchParams.get("orchestrationProtocol")).toBe("2");
+    expect(ws.searchParams.get("frameParts")).toBe("1");
+    expect(ws.searchParams.get("clientCapabilities")).toBe("settings-secret-references");
+    expect(ws.searchParams.get("clientSurface")).toBe("mobile");
+    expect(ws.searchParams.get("clientOs")).toBe("ios");
+    expect(ws.searchParams.get("connectionMethod")).toBe("direct");
+
+    status = 426;
+    await expect(socketUrl(env, "tok")).rejects.toMatchObject({
+      recoverable: false,
+      failureKind: "unsupported",
+    });
+  });
+
+  test("corrupt secret store JSON does not fail loadCatalog", async () => {
+    const store = { get: () => "{not-valid-json", set: () => {} } as unknown as Store;
+    const storage = {
+      fs: {
+        readFile: async () => {
+          throw Object.assign(new Error("ENOENT"), { code: "ENOENT" });
+        },
+      },
+    } as unknown as Storage;
+    const result = await answer("loadCatalog", ["", "", [], 0], store, storage, null);
+    expect(result.environments).toEqual([]);
+  });
 });

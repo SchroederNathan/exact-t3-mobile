@@ -533,7 +533,9 @@ export async function pair(
 
 export async function socketUrl(environment: Environment, token: string): Promise<string> {
   try {
-    const descriptor = await readJson(`${environment.url}/.well-known/t3/environment`);
+    const descriptor = await readJson(`${environment.url}/.well-known/t3/environment`, {
+      cache: "no-store",
+    });
     const reportedId = string(descriptor.environmentId);
     if (reportedId && reportedId !== environment.id) {
       throw new SocketConnectError("This address belongs to a different environment.", {
@@ -559,12 +561,18 @@ export async function socketUrl(environment: Environment, token: string): Promis
     if (error instanceof SocketConnectError) throw error;
     if (error instanceof HttpStatusError) {
       if (error.status !== 404) {
-        const retryable = error.status === 408 || error.status === 429 || error.status >= 500;
-        throw new SocketConnectError(error.message, {
-          recoverable: retryable,
-          failureKind: retryable ? "server" : "unsupported",
-          detail: `descriptor HTTP ${error.status}`,
-        });
+        const unsupported = error.status === 426;
+        const retryable = !unsupported && (error.status === 408 || error.status === 429 || error.status >= 500);
+        throw new SocketConnectError(
+          unsupported
+            ? "This server uses an unsupported T3 Code protocol. Update the client and server before connecting."
+            : error.message,
+          {
+            recoverable: retryable,
+            failureKind: unsupported ? "unsupported" : retryable ? "server" : "unsupported",
+            detail: `descriptor HTTP ${error.status}`,
+          },
+        );
       }
     } else {
       throw new SocketConnectError(
@@ -578,6 +586,7 @@ export async function socketUrl(environment: Environment, token: string): Promis
   try {
     ticket = await readJson(`${environment.url}/api/auth/websocket-ticket/rpc`, {
       method: "POST",
+      cache: "no-store",
       headers: { authorization: `Bearer ${token}` },
     });
   } catch (error) {
@@ -585,20 +594,24 @@ export async function socketUrl(environment: Environment, token: string): Promis
       try {
         ticket = await readJson(`${environment.url}/api/auth/websocket-ticket`, {
           method: "POST",
+          cache: "no-store",
           headers: { authorization: `Bearer ${token}` },
         });
       } catch (fallbackError) {
         const status = fallbackError instanceof HttpStatusError ? fallbackError.status : 0;
         const authFailure = status === 401 || status === 403;
+        const unsupported = status === 426;
         throw new SocketConnectError(
           authFailure
             ? "Pairing required"
-            : fallbackError instanceof Error
-              ? fallbackError.message
-              : "Could not connect to the environment.",
+            : unsupported
+              ? "This server uses an unsupported T3 Code protocol. Update the client and server before connecting."
+              : fallbackError instanceof Error
+                ? fallbackError.message
+                : "Could not connect to the environment.",
           {
-            recoverable: !authFailure && (status === 0 || status === 408 || status === 429 || status >= 500),
-            failureKind: authFailure ? "auth" : status ? "server" : "network",
+            recoverable: !authFailure && !unsupported && (status === 0 || status === 408 || status === 429 || status >= 500),
+            failureKind: authFailure ? "auth" : unsupported ? "unsupported" : status ? "server" : "network",
             detail: status ? `ticket fallback HTTP ${status}` : "ticket fallback network failure",
           },
         );
@@ -606,15 +619,18 @@ export async function socketUrl(environment: Environment, token: string): Promis
     } else {
       const status = error instanceof HttpStatusError ? error.status : 0;
       const authFailure = status === 401 || status === 403;
+      const unsupported = status === 426;
       throw new SocketConnectError(
         authFailure
           ? "Pairing required"
-          : error instanceof Error
-            ? error.message
-            : "Could not connect to the environment.",
+          : unsupported
+            ? "This server uses an unsupported T3 Code protocol. Update the client and server before connecting."
+            : error instanceof Error
+              ? error.message
+              : "Could not connect to the environment.",
         {
-          recoverable: !authFailure && (status === 0 || status === 408 || status === 429 || status >= 500),
-          failureKind: authFailure ? "auth" : status ? "server" : "network",
+          recoverable: !authFailure && !unsupported && (status === 0 || status === 408 || status === 429 || status >= 500),
+          failureKind: authFailure ? "auth" : unsupported ? "unsupported" : status ? "server" : "network",
           detail: status ? `ticket HTTP ${status}` : "ticket network failure",
         },
       );
@@ -627,6 +643,11 @@ export async function socketUrl(environment: Environment, token: string): Promis
   url.searchParams.set("wsTicket", value);
   url.searchParams.set("orchestrationProtocol", "2");
   url.searchParams.set("frameParts", "1");
+  url.searchParams.set("clientCapabilities", "settings-secret-references");
+  url.searchParams.set("clientSurface", "mobile");
+  url.searchParams.set("clientDeviceType", "phone");
+  url.searchParams.set("clientOs", "ios");
+  url.searchParams.set("connectionMethod", "direct");
   return url.toString();
 }
 
@@ -773,17 +794,26 @@ export function environmentPermissions(session: unknown): {
   };
 }
 
+const ERROR_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+function formatErrorTime(createdAt: string): string {
+  if (!createdAt) return "";
+  const date = new Date(createdAt);
+  if (Number.isNaN(date.getTime())) return "";
+  const hours = date.getHours();
+  const hour12 = hours % 12 || 12;
+  const minutes = String(date.getMinutes()).padStart(2, "0");
+  return `${ERROR_MONTHS[date.getMonth()] ?? ""} ${date.getDate()} at ${hour12}:${minutes} ${hours >= 12 ? "PM" : "AM"}`;
+}
+
 function errorDetails(thread: ObjectValue): { message: string; time: string } {
   const message = string(thread.lastError) || string(object(thread.runtime).lastError);
+  if (!message) return { message: "", time: "" };
   const createdAt =
     string(thread.latestRunCompletedAt) ||
     string(thread.latestRunStartedAt) ||
     string(thread.updatedAt);
-  const date = new Date(createdAt);
-  const time = Number.isNaN(date.getTime())
-    ? ""
-    : `${date.toLocaleDateString("en-US", { month: "short", day: "numeric" })} at ${date.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}`;
-  return { message, time };
+  return { message, time: formatErrorTime(createdAt) };
 }
 
 function listedThread(thread: ObjectValue): boolean {
@@ -1462,6 +1492,64 @@ export class DirectSession {
   private shellCacheRevision = 0;
   private workingExitGrace = new Map<string, { exitedAt: number; returnAt: number }>();
   private previouslyWorking = new Set<string>();
+  private projectIconCache = new Map<
+    string,
+    { project: ObjectValue; faviconUrl: string; icon: ReturnType<typeof projectIcon> }
+  >();
+  private providerLookupCache:
+    | {
+        providersRef: unknown;
+        settingsRef: unknown;
+        map: Map<string, { driver: string; models: Map<string, string> }>;
+      }
+    | undefined;
+  private threadStaticCache = new Map<
+    string,
+    {
+      thread: ObjectValue;
+      project: ObjectValue;
+      faviconUrl: string;
+      providersRef: unknown;
+      settingsRef: unknown;
+      scratchRoot: string;
+      listed: boolean;
+      settled: boolean;
+      rawWorking: boolean;
+      activityAt: number;
+      unsettledAt: number;
+      createdAtMillis: number;
+      sendAt: number;
+      settledAt: number;
+      baseStatus: string;
+      hasSnooze: boolean;
+      wakeAt: number;
+      workStarted: string | null;
+      statusStartedWorkingAt: number;
+      statusStartedWaitingAt: number;
+      provider: string;
+      handoffProviders: string[];
+      model: string;
+      modelRevision: string;
+      error: { message: string; time: string };
+      search: { searchTerms: string[]; searchReferences: string[] };
+      icon: ReturnType<typeof projectIcon>;
+      prBadge: ReturnType<typeof threadPullBadge>;
+      visit: ReturnType<typeof visitMetadata>;
+      isScratch: boolean;
+      scopedId: string;
+      scopedProjectId: string;
+      projectTitle: string;
+      branch: string;
+      title: string;
+      pinRank: number;
+      pinKey: string | null;
+      activeOrderKey: string;
+      canMarkUnread: boolean;
+      followsAutoSettle: boolean;
+      regeneratingTitle: boolean;
+      defaultToolViewKey: string;
+    }
+  >();
 
   constructor(environment: EnvironmentInput) {
     this.environment = normalizeEnvironment({
@@ -1497,6 +1585,10 @@ export class DirectSession {
 
   hasShellSnapshot(): boolean {
     return this.shellLive || this.hasCachedShell;
+  }
+
+  shellCacheRevisionValue(): number {
+    return this.shellCacheRevision;
   }
 
   private request(tag: string, payload: unknown): string {
@@ -2525,6 +2617,8 @@ export class DirectSession {
     this.configRequest = this.request("subscribeServerConfig", {
       workspaceSnapshotsOnDemand: true,
       providerCatalogsOnDemand: true,
+      usageLimitSources: true,
+      usageLimitsCommand: true,
     });
     try {
       this.terminalMetadataRequest = this.request("subscribeTerminalMetadata", {});
@@ -4571,12 +4665,54 @@ export class DirectSession {
     }
   }
 
+  private cachedProjectIcon(projectId: string, project: ObjectValue, faviconUrl: string) {
+    const cached = this.projectIconCache.get(projectId);
+    if (cached && cached.project === project && cached.faviconUrl === faviconUrl) return cached.icon;
+    const icon = projectIcon(project, faviconUrl);
+    this.projectIconCache.set(projectId, { project, faviconUrl, icon });
+    return icon;
+  }
+
+  private providerLookup(): Map<string, { driver: string; models: Map<string, string> }> {
+    const providersRef = this.config.providers;
+    const settingsRef = this.config.settings;
+    if (
+      this.providerLookupCache &&
+      this.providerLookupCache.providersRef === providersRef &&
+      this.providerLookupCache.settingsRef === settingsRef
+    ) {
+      return this.providerLookupCache.map;
+    }
+    const map = new Map<string, { driver: string; models: Map<string, string> }>();
+    const settingsInstances = object(object(settingsRef).providerInstances);
+    for (const [instanceId, value] of Object.entries(settingsInstances)) {
+      const driver = string(object(value).driver);
+      if (driver) map.set(instanceId, { driver, models: new Map() });
+    }
+    for (const entry of records(providersRef)) {
+      const instanceId = string(entry.instanceId);
+      if (!instanceId) continue;
+      const models = new Map<string, string>();
+      for (const model of records(entry.models)) {
+        const slug = string(model.slug);
+        if (slug) models.set(slug, string(model.shortName) || string(model.name) || slug);
+      }
+      const existing = map.get(instanceId);
+      map.set(instanceId, {
+        driver: string(entry.driver) || existing?.driver || "",
+        models,
+      });
+    }
+    this.providerLookupCache = { providersRef, settingsRef, map };
+    return map;
+  }
+
   projectList(): Catalog["projects"] {
     return [...this.projects.entries()]
       .filter(([, project]) => !project.archivedAt && !project.deletedAt)
       .map(([id, project]) => {
-        const icon = projectIcon(project);
         const favicon = !project.projectIcon ? (this.favicons.get(id)?.url ?? "") : "";
+        const icon = this.cachedProjectIcon(id, project, favicon);
         return {
           id: scopedThreadId(this.environment.id, id),
           title: string(project.title),
@@ -4635,6 +4771,10 @@ export class DirectSession {
     const capabilities = object(object(this.config.environment).capabilities);
     const supportsSnooze = capabilities.threadSnooze === true;
     const supportsSettlement = capabilities.threadSettlement !== false;
+    const canRegenerateTitle = capabilities.threadTitleRegeneration === true;
+    const canSetAutoSettle = this.configReady && capabilities.threadAutoSettleOptOut === true;
+    const canLiveMutate = this.configReady && this.shellLive;
+    const canSettle = canLiveMutate && supportsSettlement;
     const envPhase = this.environment.phase;
     const connectionBadge =
       envPhase === "offline"
@@ -4644,79 +4784,61 @@ export class DirectSession {
           : envPhase === "connecting"
             ? "Connecting"
             : "";
+    const machine = this.environment.machineSymbol || "server.rack";
+    const providers = this.providerLookup();
+    const providersRef = this.config.providers;
+    const settingsRef = this.config.settings;
+    const scratchRoot = string(this.config.scratchWorkspaceRoot);
+    const emptyProject: ObjectValue = {};
+    const accessKey = this.controlAccessKey();
+    const hasControlOperations = this.controlOperations.size > 0;
     const clockNow = now > 0 ? now : Date.now();
-    return [...this.shells.entries()]
-      .filter(([id, thread]) => !thread.deletedAt && (id === this.selected || listedThread(thread)))
-      .map(([id, thread]) => {
-        const project = this.projects.get(string(thread.projectId)) ?? {};
+    const rowsOut: ListThread[] = [];
+    for (const [id, thread] of this.shells.entries()) {
+      if (thread.deletedAt) continue;
+      const isListed = listedThread(thread);
+      if (id !== this.selected && !isListed) continue;
+      const rawProjectId = string(thread.projectId);
+      const project = this.projects.get(rawProjectId) ?? emptyProject;
+      const faviconUrl = !project.projectIcon ? (this.favicons.get(rawProjectId)?.url ?? "") : "";
+      let cached = this.threadStaticCache.get(id);
+      if (
+        !cached ||
+        cached.thread !== thread ||
+        cached.project !== project ||
+        cached.faviconUrl !== faviconUrl ||
+        cached.providersRef !== providersRef ||
+        cached.settingsRef !== settingsRef ||
+        cached.scratchRoot !== scratchRoot
+      ) {
         const selection = object(thread.modelSelection);
-        const provider =
-          records(this.config.providers).find(
-            (entry) => entry.instanceId === selection.instanceId,
-          ) ?? {};
-        const model =
-          records(provider.models).find((entry) => entry.slug === selection.model) ?? {};
+        const instanceId = string(selection.instanceId);
+        const modelSlug = string(selection.model);
+        const providerEntry = providers.get(instanceId);
+        const providerDriver = providerEntry?.driver ?? "";
+        const modelLabel = providerEntry?.models.get(modelSlug) || modelSlug;
         const settled = thread.settledOverride === "settled" && thread.status !== "queued";
         const activityAt = activity(thread, settled);
-        const rowStatus = status(thread, now);
+        const unsettledAt = timestamp(thread.unsettledAt);
+        const createdAtMillis = timestamp(thread.createdAt);
+        const sendAt = Math.max(
+          createdAtMillis,
+          timestamp(thread.latestUserAuthoredMessageAt) ||
+            timestamp(thread.latestUserMessageAt) ||
+            timestamp(thread.latestRunRequestedAt) ||
+            activityAt,
+        );
+        const settledAt = timestamp(thread.settledAt) || activityAt;
+        const baseStatus = status(thread, 0);
         const rawWorking = working(thread);
-        let isWorking = rawWorking;
-        const graceEligible = !settled && (rowStatus === "" || rowStatus === "Done");
-        if (rawWorking) {
-          this.previouslyWorking.add(id);
-          this.workingExitGrace.delete(id);
-        } else if (this.previouslyWorking.has(id)) {
-          this.previouslyWorking.delete(id);
-          if (now > 0 && graceEligible) {
-            this.workingExitGrace.set(id, { exitedAt: clockNow, returnAt: clockNow });
-          } else {
-            this.workingExitGrace.delete(id);
-          }
-        }
-        const grace = this.workingExitGrace.get(id);
-        let graceReturnAt = 0;
-        if (grace) {
-          if (now > 0 && graceEligible && clockNow - grace.exitedAt < 2000) {
-            isWorking = true;
-          } else {
-            graceReturnAt = grace.returnAt;
-          }
-        }
-        const history = this.transcripts.get(id);
-        const rows = history
-          ? history.feed().map((row) => {
-              if (!row.message?.canFork) return row;
-              const sourceId = history.row(row.id)?.sourceThreadId;
-              const source =
-                sourceId && sourceId !== id ? this.transcripts.get(sourceId) : undefined;
-              return source && !history.forkPoint(row.id, source)
-                ? { ...row, message: { ...row.message, canFork: false } }
-                : row;
-            })
-          : [];
-        const error = errorDetails(thread);
-        const lifecycle = now > 0 ? threadLifecycleStatus(thread, now) : null;
         const workStarted = threadWorkStartedAt(thread);
-        const statusStartedAt =
-          rowStatus === "Working" || rowStatus === "Goal"
-            ? timestamp(
-                workStarted ??
-                  thread.latestRunStartedAt ??
-                  thread.latestRunRequestedAt ??
-                  thread.updatedAt,
-              )
-            : rowStatus === "Waiting"
-              ? timestamp(thread.latestRunCompletedAt ?? thread.updatedAt)
-              : 0;
-        const providerDriver =
-          string(provider.driver) ||
-          string(
-            object(
-              object(object(this.config.settings).providerInstances)[
-                string(selection.instanceId)
-              ],
-            ).driver,
-          );
+        const statusStartedWorkingAt = timestamp(
+          workStarted ??
+            thread.latestRunStartedAt ??
+            thread.latestRunRequestedAt ??
+            thread.updatedAt,
+        );
+        const statusStartedWaitingAt = timestamp(thread.latestRunCompletedAt ?? thread.updatedAt);
         const handoffProviders = records(thread.providerHandoffs)
           .map((entry) => string(entry.driver) || string(entry.provider))
           .concat(
@@ -4724,82 +4846,182 @@ export class DirectSession {
               ? thread.previousProviders.map((entry) => string(entry))
               : [],
           )
-          .filter((driver, index, arr) => driver !== "" && driver !== providerDriver && arr.indexOf(driver) === index)
+          .filter(
+            (driver, index, arr) =>
+              driver !== "" && driver !== providerDriver && arr.indexOf(driver) === index,
+          )
           .slice(0, 2);
-        const faviconUrl = !project.projectIcon ? (this.favicons.get(string(thread.projectId))?.url ?? "") : "";
-        const icon = projectIcon(project, faviconUrl);
-        const prBadge = threadPullBadge(thread, this.environment.id);
-        const returnAt = Math.max(
+        const icon = this.cachedProjectIcon(rawProjectId, project, faviconUrl);
+        cached = {
+          thread,
+          project,
+          faviconUrl,
+          providersRef,
+          settingsRef,
+          scratchRoot,
+          listed: isListed,
+          settled,
+          rawWorking,
           activityAt,
-          timestamp(thread.unsettledAt),
-          timestamp(thread.createdAt),
-          graceReturnAt,
-        );
-        const sendAt = Math.max(
-          timestamp(thread.createdAt),
-          timestamp(thread.latestUserAuthoredMessageAt) ||
-            timestamp(thread.latestUserMessageAt) ||
-            timestamp(thread.latestRunRequestedAt) ||
-            activityAt,
-        );
-        const settledAt = timestamp(thread.settledAt) || activityAt;
-        return {
-          id: scopedThreadId(this.environment.id, id),
-          listed: listedThread(thread),
-          serverThreadId: id,
-          environmentId: this.environment.id,
-          project: string(project.title) || "Project",
-          projectId: scopedThreadId(this.environment.id, string(thread.projectId)),
-          branch: string(thread.branch),
-          machineSymbol: this.environment.machineSymbol || "server.rack",
-          connectionBadge,
-          ...threadSearchFields(thread),
-          ...icon,
-          ...prBadge,
+          unsettledAt,
+          createdAtMillis,
+          sendAt,
+          settledAt,
+          baseStatus,
+          hasSnooze: thread.snoozedUntil != null || thread.snoozeWakeReason != null,
+          wakeAt: listWakeTime(thread),
+          workStarted,
+          statusStartedWorkingAt,
+          statusStartedWaitingAt,
           provider: providerDriver,
           handoffProviders,
-          model: string(model.shortName) || string(model.name) || string(selection.model),
+          model: modelLabel,
           modelRevision: JSON.stringify(thread.modelSelection ?? null),
-          lastError: error.message,
-          lastErrorTime: error.time,
-          settled,
-          canSettle: this.configReady && this.shellLive && supportsSettlement,
-          canArchive: this.configReady && this.shellLive,
-          canDelete: this.configReady && this.shellLive,
-          canMarkUnread: this.configReady && this.shellLive && Boolean(thread.latestRunCompletedAt),
+          error: errorDetails(thread),
+          search: threadSearchFields(thread),
+          icon,
+          prBadge: threadPullBadge(thread, this.environment.id),
+          visit: visitMetadata(thread),
           isScratch: this.isScratch(string(project.workspaceRoot)),
-          working: isWorking,
-          wakeAt: supportsSnooze ? listWakeTime(thread) : 0,
-          wokeAt: lifecycle?.state === "woke" ? lifecycle.at : "",
+          scopedId: scopedThreadId(this.environment.id, id),
+          scopedProjectId: scopedThreadId(this.environment.id, rawProjectId),
+          projectTitle: string(project.title) || "Project",
+          branch: string(thread.branch),
+          title: string(thread.title),
           pinRank: thread.pinnedAt != null ? 0 : -1,
           pinKey: typeof thread.pinOrderKey === "string" ? thread.pinOrderKey : null,
           activeOrderKey: string(thread.activeOrderKey),
-          createdAtMillis: timestamp(thread.createdAt),
-          activityAt,
-          returnAt,
-          sendAt,
-          settledAt,
-          statusStartedAt,
-          title: string(thread.title),
-          canRegenerateTitle: capabilities.threadTitleRegeneration === true,
-          canSetAutoSettle: this.configReady && capabilities.threadAutoSettleOptOut === true,
+          canMarkUnread: Boolean(thread.latestRunCompletedAt),
           followsAutoSettle: thread.autoSettleDisabledAt == null,
           regeneratingTitle: thread.titleRegeneration != null,
-          status: rowStatus,
-          visit: visitMetadata(thread),
-          updatedAt: relativeTime(activityAt, now),
-          rows,
-          toolViewKey: this.toolViewKey(id),
-          markdownRevision: this.transcripts.get(id)?.markdownRevision ?? 0,
-          history: this.history(id),
-          controls: this.controls(id),
+          defaultToolViewKey: JSON.stringify([this.environment.id, this.serial, id, -1]),
         };
-      })
-      .sort(
-        (left, right) =>
-          Number(left.settled) - Number(right.settled) ||
-          right.activityAt - left.activityAt ||
-          left.id.localeCompare(right.id),
+        this.threadStaticCache.set(id, cached);
+      }
+      const lifecycle = now > 0 && cached.hasSnooze ? threadLifecycleStatus(thread, now) : null;
+      const rowStatus =
+        now > 0 && cached.hasSnooze ? status(thread, now) : cached.baseStatus;
+      let isWorking = cached.rawWorking;
+      const graceEligible = !cached.settled && (rowStatus === "" || rowStatus === "Done");
+      if (cached.rawWorking) {
+        this.previouslyWorking.add(id);
+        this.workingExitGrace.delete(id);
+      } else if (this.previouslyWorking.has(id)) {
+        this.previouslyWorking.delete(id);
+        if (now > 0 && graceEligible) {
+          this.workingExitGrace.set(id, { exitedAt: clockNow, returnAt: clockNow });
+        } else {
+          this.workingExitGrace.delete(id);
+        }
+      }
+      const grace = this.workingExitGrace.get(id);
+      let graceReturnAt = 0;
+      if (grace) {
+        if (now > 0 && graceEligible && clockNow - grace.exitedAt < 2000) {
+          isWorking = true;
+        } else {
+          graceReturnAt = grace.returnAt;
+        }
+      }
+      const history = this.transcripts.get(id);
+      const rows = history
+        ? history.feed().map((row) => {
+            if (!row.message?.canFork) return row;
+            const sourceId = history.row(row.id)?.sourceThreadId;
+            const source =
+              sourceId && sourceId !== id ? this.transcripts.get(sourceId) : undefined;
+            return source && !history.forkPoint(row.id, source)
+              ? { ...row, message: { ...row.message, canFork: false } }
+              : row;
+          })
+        : [];
+      const statusStartedAt =
+        rowStatus === "Working" || rowStatus === "Goal"
+          ? cached.statusStartedWorkingAt
+          : rowStatus === "Waiting"
+            ? cached.statusStartedWaitingAt
+            : 0;
+      const returnAt = Math.max(
+        cached.activityAt,
+        cached.unsettledAt,
+        cached.createdAtMillis,
+        graceReturnAt,
       );
+      rowsOut.push({
+        id: cached.scopedId,
+        listed: cached.listed,
+        serverThreadId: id,
+        environmentId: this.environment.id,
+        project: cached.projectTitle,
+        projectId: cached.scopedProjectId,
+        branch: cached.branch,
+        machineSymbol: machine,
+        connectionBadge,
+        searchTerms: cached.search.searchTerms,
+        searchReferences: cached.search.searchReferences,
+        projectIconKind: cached.icon.projectIconKind,
+        projectIcon: cached.icon.projectIcon,
+        projectInitials: cached.icon.projectInitials,
+        projectIconColor: cached.icon.projectIconColor,
+        prBadgeNumber: cached.prBadge.prBadgeNumber,
+        prBadgeState: cached.prBadge.prBadgeState,
+        prBadgeUrl: cached.prBadge.prBadgeUrl,
+        prBadgeProjectId: cached.prBadge.prBadgeProjectId,
+        prBadgeCount: cached.prBadge.prBadgeCount,
+        provider: cached.provider,
+        handoffProviders: cached.handoffProviders,
+        model: cached.model,
+        modelRevision: cached.modelRevision,
+        lastError: cached.error.message,
+        lastErrorTime: cached.error.time,
+        settled: cached.settled,
+        canSettle,
+        canArchive: canLiveMutate,
+        canDelete: canLiveMutate,
+        canMarkUnread: canLiveMutate && cached.canMarkUnread,
+        isScratch: cached.isScratch,
+        working: isWorking,
+        wakeAt: supportsSnooze ? cached.wakeAt : 0,
+        wokeAt: lifecycle?.state === "woke" ? lifecycle.at : "",
+        pinRank: cached.pinRank,
+        pinKey: cached.pinKey,
+        activeOrderKey: cached.activeOrderKey,
+        createdAtMillis: cached.createdAtMillis,
+        activityAt: cached.activityAt,
+        returnAt,
+        sendAt: cached.sendAt,
+        settledAt: cached.settledAt,
+        statusStartedAt,
+        title: cached.title,
+        canRegenerateTitle,
+        canSetAutoSettle,
+        followsAutoSettle: cached.followsAutoSettle,
+        regeneratingTitle: cached.regeneratingTitle,
+        status: rowStatus,
+        visit: cached.visit,
+        updatedAt: relativeTime(cached.activityAt, now),
+        rows,
+        toolViewKey: history ? this.toolViewKey(id) : cached.defaultToolViewKey,
+        markdownRevision: history?.markdownRevision ?? 0,
+        history: history
+          ? history.summary()
+          : { ready: false, synchronized: false, hasMore: false, loading: false, error: "" },
+        controls:
+          history || hasControlOperations
+            ? this.controls(id)
+            : { ...emptyControls(), accessKey },
+      });
+    }
+    if (this.threadStaticCache.size > this.shells.size + 32) {
+      for (const cachedId of this.threadStaticCache.keys()) {
+        if (!this.shells.has(cachedId)) this.threadStaticCache.delete(cachedId);
+      }
+    }
+    return rowsOut.sort(
+      (left, right) =>
+        Number(left.settled) - Number(right.settled) ||
+        right.activityAt - left.activityAt ||
+        (left.id < right.id ? -1 : left.id > right.id ? 1 : 0),
+    );
   }
 }
