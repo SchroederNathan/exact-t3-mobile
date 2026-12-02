@@ -382,7 +382,19 @@ export function addProjectSources(boundary: AddProjectBoundary): Pick<
       const target = session(environmentId);
       const environment = environmentsOf(target ? [target.environment] : []).at(0) ?? null;
       const projects = (target?.projectRecords() ?? []).map((project) => ({ ...project, environmentId }));
-      const plan = planLocalFolder({ environment, pathText, projects, navigating: false, submitting: false });
+      let resolvedPathText = pathText;
+      const trimmedPath = pathText.trim();
+      if (trimmedPath === "~" || trimmedPath.startsWith("~/") || trimmedPath.startsWith("~\\")) {
+        try {
+          const liveForHome = boundary.sessionFor(environmentId);
+          const homeBrowse = await boundary.awaitReply(browseFilesystem(liveForHome.rpc, "~"), native);
+          if (homeBrowse.ok && homeBrowse.parentPath) {
+            const base = homeBrowse.parentPath.replace(/[\\/]+$/, "");
+            resolvedPathText = trimmedPath === "~" ? base : `${base}${trimmedPath.slice(1)}`;
+          }
+        } catch {}
+      }
+      const plan = planLocalFolder({ environment, pathText: resolvedPathText, projects, navigating: false, submitting: false });
       if (plan.kind === "ignore") return refused({});
       if (plan.kind === "error") return refused({ error: plan.message });
       if (plan.kind === "alert") return refused({ alertTitle: plan.alert.title, alertBody: plan.alert.message });
@@ -463,6 +475,26 @@ export function addProjectSources(boundary: AddProjectBoundary): Pick<
       if (plan.kind === "error") return refused({ error: plan.message });
       try {
         const live = boundary.sessionFor(environmentId);
+        const projects = (target?.projectRecords() ?? []).map((project) => ({ ...project, environmentId }));
+        const existingCheck = planLocalFolder({ environment, pathText: plan.destinationPath, projects, navigating: false, submitting: false });
+        if (existingCheck.kind === "existing") {
+          let unarchived = true;
+          if (existingCheck.unarchive) {
+            try {
+              await boundary.awaitReply(
+                unarchiveProject(live.rpc, { commandId: crypto.randomUUID(), projectId: existingCheck.project.id }),
+                native,
+              );
+            } catch {
+              unarchived = false;
+            }
+          }
+          const alert = projectExistsAlert(existingCheck.project.title, unarchived);
+          return opened(environmentId, existingCheck.project.id, false, nowMs, {
+            alertTitle: alert.title,
+            alertBody: alert.message,
+          });
+        }
         const started = await boundary.awaitReply(
           startProjectClone(live.rpc, {
             projectId: crypto.randomUUID(),

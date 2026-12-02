@@ -113,7 +113,7 @@ component RequestCard
     stop: action
   derive blocked = not allowed or busy or request.pending or request.unavailable != ""
   derive countLabel = `${request.questions.length} ${request.questions.length == 1 ? "question" : "questions"}`
-  derive optionWarning = match first(request.options.filter(option => option.description != "")) { case some(option) => option.description, case none => "" }
+  derive optionWarnings = request.options.filter(option => option.description != "")
   view
     column padding=(collapsed and request.kind == "question" ? "6px 6px 6px 16px" : "16px") gap=10 border-radius=(collapsed and request.kind == "question" ? 27 : 20) background-color="control-surface" border="1px solid var(--edge)" width="100%" box-sizing="border-box" min-width=0 min-height=0 flex-shrink=1 overflow="hidden" testId=`request-${request.id}`
       if request.kind == "question"
@@ -127,7 +127,7 @@ component RequestCard
               else
                 text request.title font-size=18 font-weight=700
             image (collapsed ? "symbol:sf/chevron.up" : "symbol:sf/chevron.down") width=11 height=11 color="muted"
-          if collapsed and request.kind == "question" and runId != ""
+          if request.kind == "question" and runId != ""
             button press=stop(threadId, accessKey, runId) disabled=(not allowed or stopping) appearance="none" aria-label=(stopping ? "Stopping turn" : "Stop turn") width=40 height=40 testId="question-stop"
               image "symbol:sf/stop.fill" width=14 height=14 color="danger"
       else
@@ -170,8 +170,8 @@ component RequestCard
                   for target in attachments.filter(target => target.key == request.key and target.questionId == question.id) key=target.draft.id
                     QuestionAttachments(target=target, uploads=uploads, blocked=(blocked or preparingAttachments), canAttach=canAttach, pick=pickAttachment, remove=removeAttachment, retry=retryAttachment, preview=previewAttachment)
             if request.kind == "approval"
-              if optionWarning != ""
-                text optionWarning font-size=12 color="status-warning"
+              for warnOpt in optionWarnings key=warnOpt.decision
+                text warnOpt.description font-size=12 color="status-warning"
               column gap=8 width="100%" box-sizing="border-box"
                 for option in request.options key=option.decision
                   button press=respond(threadId, accessKey, "approve", request.id, request.key, option.decision) disabled=blocked appearance="none" display="flex" align-items="center" justify-content="center" width="100%" box-sizing="border-box" min-height=44 padding="0 21px" border-radius=24 background-color=(blocked ? "send-disabled" : option.decision == "accept" ? "AccentColor" : option.decision == "decline" ? "control-danger-fill" : "control-secondary") aria-label=option.label testId=`approval-${option.decision}`

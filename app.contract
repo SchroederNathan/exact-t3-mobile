@@ -4,7 +4,7 @@ use MediaBatch, MediaImage from "./media-image.contract"
 use TurnReview, TurnReviewContent, ReviewRow from "./turn-review.contract"
 use ThreadDraft, threadDraft, DraftAttachment, PendingSend, DraftReceipt, SendReply, CleanupAttachment, ComposerAttachments, ComposerThumbnail, TaskStamp from "./attachments.contract"
 use NewTaskView, ProjectChoices, ProjectChoice, EnvironmentChoice, BranchChoices, BranchRow, HomeDraftRow, isDraftKey, launchOf, launching, launchText, launchTitle, launchStrategy, launchError, routeMode, DraftHero, DraftControls, PreparingThread, ProjectMark, InlineControl, EnvironmentControl, ProjectPicker, EnvironmentPicker, BranchPicker, HomeDraftRowContent from "./new-task.contract"
-use TurnChanges, TurnChangeStat, Message, BlockRef, CodeBatch, TableBatch, MarkdownLink, FilePreview, MarkdownMessage, MarkdownBlock, MarkdownBlockView, markdownPalette, syntaxColor from "./markdown.contract"
+use TurnChanges, TurnChangeStat, Message, BlockRef, CodeRun, CodeBatch, TableBatch, MarkdownLink, FilePreview, MarkdownMessage, MarkdownBlock, MarkdownBlockView, markdownPalette, syntaxColor from "./markdown.contract"
 use EmptyState from "exact:content"
 use UsageChart, UsageChartData, providerColor from "./usage-chart.contract"
 use ThreadControls, ControlAccess, ControlReply, QuestionDraft, ControlQuestion, RequestCard, noControls, questionDraft from "./controls.contract"
@@ -441,6 +441,7 @@ shape PullRow
   allLabels: PullLabel[]
   extraLabels: number
   initial: string
+  avatarUrl: string
   updatedMs: number
   addedText: string
   deletedText: string
@@ -572,6 +573,7 @@ shape PullDiffRow
   expanded: bool
   added: number
   deleted: number
+  runs: CodeRun[]
 
 shape FilePickerRow
   kind: string
@@ -735,6 +737,9 @@ shape TerminalAccess
   canRead: bool
   canOperate: bool
   error: string
+
+shape TerminalHostInfo
+  os: string
 
 shape Catalog
   networkOffline: bool
@@ -1032,7 +1037,7 @@ component T3Code
   mutation clearedCache as shape Reply refreshes settingsOverview then afterClearCache
   derive hasConnectedUsageEnv = catalog.environments.filter(env => env.enabled and env.status == "Connected" and (activeUsageEnvironment == "" or env.id == activeUsageEnvironment)).length > 0
   derive settingsNeedle = settingsQuery.trim().toLowerCase()
-  derive activeSettingsRoute = split ? top(select(settingsNav, "settingsDetail")).name : current.name
+  derive activeSettingsRoute = split ? top(settingsNav).name : current.name
   state gitCommitMessage = ""
   state gitExcludedFiles: string[] = []
   state gitConfirmAction = ""
@@ -1372,23 +1377,38 @@ component T3Code
         viewedPendingKey = ""
     viewedPendingPath = ""
   resource terminalAccess = loadTerminalAccess(activeThreadId) as shape TerminalAccess else empty()
+  resource terminalHostInfo = loadTerminalHost(activeThreadId) as shape TerminalHostInfo else empty()
   resource terminalMenu = loadTerminalMenu(activeThreadId, threadRoute.name == "terminal" ? threadRoute.params.terminalId : "", terminalAccess.canRead, terminalAccess.canOperate, terminalClock) as shape TerminalMenu else empty()
   resource terminal = loadTerminal(activeThreadId, threadRoute.name == "terminal" ? threadRoute.params.terminalId : "", terminalAccess.canRead, terminalAccess.canOperate, terminalClock) as shape TerminalView else empty()
-  derive terminalHost = terminalHostPlatform(catalog, activeThreadId)
+  derive terminalHost = terminalHostInfo.os != "" and terminalHostInfo.os != "unknown" ? terminalHostInfo.os : terminalHostPlatform(catalog, activeThreadId)
   state statusNow = 0
   state threadListClock = 0
+  state pullCommentDraft = ""
+  state pullActionError = ""
+  state pullActionNotice = ""
+  mutation pullCommentPosted as shape Reply refreshes pullRequestActivity then afterPullComment
+  mutation pullReviewSubmitted as shape Reply refreshes pullRequestDetail, pullRequestActivity then afterPullReview
+  mutation pullActionRan as shape Reply refreshes pullRequestDetail, pullRequests then afterPullAction
+  mutation terminalClosed as shape Reply refreshes terminalMenu then closeTerminal
   derive floatingStatus = match first(workingStatus) { case some(status) => status, case none => WorkingStatus(kind="", label="", symbol="", indicator="none", action="none", actionLabel="", actionPendingLabel="", ticking=false) }
   resource workingStatus = loadThreadStatus(activeThreadId, catalog, stopBusy, statusNow) with time.epochAtZero + statusNow as shape WorkingStatus[] else empty()
   task tickThreadStatus when workingStatus.filter(status => status.ticking).length > 0 key=`${activeThreadId}:${statusNow}`
     after(1000, updateStatusClock)
   action updateStatusClock
     statusNow = performanceNow()
-  task tickTerminal when visibleTab == "threads" and (threadRoute.name == "thread" or threadRoute.name == "terminal") key=`${activeThreadId}:${threadRoute.name}:${terminalClock}`
+  task tickTerminal when visibleTab == "threads" and threadRoute.name == "terminal" and terminal.status != "exited" key=`${activeThreadId}:${threadRoute.params.terminalId}:${terminalClock}`
     after(500, updateTerminalClock)
   action updateTerminalClock
     terminalClock = performanceNow()
-  task leaveExitedTerminal when threadRoute.name == "terminal" and terminal.status == "exited" and terminal.updatedAt != "" key=`${activeThreadId}:${threadRoute.params.terminalId}:${terminal.updatedAt}`
-    after(1, closeTerminal)
+  task autoScrollTerminal when threadRoute.name == "terminal" and terminal.output != "" key=`${terminal.terminalId}:${terminal.output.length}`
+    after(1, scrollTerminalEnd)
+  action scrollTerminalEnd
+    scrollIntoView("terminal-output-end", block="end", behavior="instant")
+  task resetGitDraftOnThreadSwitch when activeThreadId != "" key=activeThreadId
+    change(clearGitDraft)
+  action clearGitDraft
+    gitCommitMessage = ""
+    gitExcludedFiles = []
   action decreaseTerminalFont
     terminalFontSize = max(6, terminalFontSize - 0.5)
   action increaseTerminalFont
@@ -2180,13 +2200,20 @@ component T3Code
   action focusTerminalInput
     focus("terminal-input")
 
+  action closeTerminalNow
+    if threadRoute.name == "terminal"
+      send terminalClosed = closeTerminalSession(threadRoute.params.id, threadRoute.params.terminalId)
+
   action sendTerminalInput
-    if terminalInput != "" and threadRoute.name == "terminal"
-      send terminalWritten = writeTerminal(threadRoute.params.id, threadRoute.params.terminalId, `${terminalInput}\u{000D}`)
+    if threadRoute.name == "terminal" and terminalMenu.canOperate
+      let trimmed = terminalInput.trim().toLowerCase()
+      let payload = terminalModifier == "ctrl" and trimmed == "c" ? "\u{0003}" : terminalModifier == "ctrl" and trimmed == "d" ? "\u{0004}" : terminalModifier == "ctrl" and trimmed == "z" ? "\u{001A}" : terminalModifier == "ctrl" and trimmed == "l" ? "\u{000C}" : terminalModifier == "ctrl" and trimmed == "a" ? "\u{0001}" : terminalModifier == "ctrl" and trimmed == "e" ? "\u{0005}" : terminalModifier == "ctrl" and trimmed == "k" ? "\u{000B}" : terminalModifier == "ctrl" and trimmed == "u" ? "\u{0015}" : terminalModifier == "ctrl" and trimmed == "w" ? "\u{0017}" : terminalModifier == "ctrl" and trimmed == "r" ? "\u{0012}" : terminalModifier == "meta" and terminalInput != "" ? `\u{001B}${terminalInput}` : `${terminalInput}\u{000D}`
+      send terminalWritten = writeTerminal(threadRoute.params.id, threadRoute.params.terminalId, payload)
       terminalInput = ""
+      terminalModifier = ""
 
   action sendTerminalControl(data: string)
-    if threadRoute.name == "terminal"
+    if threadRoute.name == "terminal" and terminalMenu.canOperate
       let modified = terminalModifier == "ctrl" and data == "c" ? "\u{0003}" : terminalModifier == "ctrl" and data == "d" ? "\u{0004}" : terminalModifier == "ctrl" and data == "\u{001B}[A" ? "\u{001B}[1;5A" : terminalModifier == "ctrl" and data == "\u{001B}[B" ? "\u{001B}[1;5B" : terminalModifier == "ctrl" and data == "\u{001B}[C" ? "\u{001B}[1;5C" : terminalModifier == "ctrl" and data == "\u{001B}[D" ? "\u{001B}[1;5D" : terminalModifier == "meta" and data == "\u{001B}[A" ? "\u{001B}[1;3A" : terminalModifier == "meta" and data == "\u{001B}[B" ? "\u{001B}[1;3B" : terminalModifier == "meta" and data == "\u{001B}[C" ? "\u{001B}[1;3C" : terminalModifier == "meta" and data == "\u{001B}[D" ? "\u{001B}[1;3D" : terminalModifier == "meta" ? `\u{001B}${data}` : data
       send terminalWritten = writeTerminal(threadRoute.params.id, threadRoute.params.terminalId, modified)
       terminalModifier = ""
@@ -2482,11 +2509,20 @@ component T3Code
 
   action composerReturnKey(key: string, e: KeyboardEvent)
     if key == "Enter" and e.code != "" and not e.isComposing and not e.altKey
-      let modified = e.metaKey or e.ctrlKey
-      if (composerReturnBehavior == "send" and not e.shiftKey) or (composerReturnBehavior == "newline" and modified)
+      if composerMenuVisible and commandCatalog.items.length > 0
         preventDefault()
         if not e.repeat
-          sendMessage(composerReturnBehavior == "send" ? modified : e.shiftKey)
+          match first(commandCatalog.items)
+            case some(firstItem)
+              chooseComposerCommand(firstItem)
+            case none
+              composerQueueNotice = composerQueueNotice
+      else
+        let modified = e.metaKey or e.ctrlKey
+        if (composerReturnBehavior == "send" and not e.shiftKey) or (composerReturnBehavior == "newline" and modified)
+          preventDefault()
+          if not e.repeat
+            sendMessage(composerReturnBehavior == "send" ? modified : e.shiftKey)
 
   action manageEnvironment(id: string)
     expandedEnvironment = ""
@@ -2679,15 +2715,19 @@ component T3Code
     changeErrorDismissed = false
     send changed = command("toggle", id, enabled ? "true" : "false")
 
-  action editComposer(value: string)
+  action editComposerWithContext(value: string, nextContext: string)
     if draftsReady and activeComposerId != "" and (activeThreadId != "" or activeDraftKey != "")
+      composerQueueNotice = ""
       let previous = activeDraft
       let removedComposerAttachmentsAttachments = previous.attachments.filter(item => composerDocument.attachments.filter(ref => ref.attachmentId == item.localId or ref.attachmentId == item.id).length > 0 and composerDocument.attachments.filter(ref => (ref.attachmentId == item.localId or ref.attachmentId == item.id) and value.includes(ref.source)).length == 0)
       let revision = previous.revision + 1
-      persistDraft(ThreadDraft(previous, text=value, attachments=previous.attachments.filter(item => removedComposerAttachmentsAttachments.filter(entry => entry.localId == item.localId).length == 0), revision=revision))
+      persistDraft(ThreadDraft(previous, text=value, context=nextContext, attachments=previous.attachments.filter(item => removedComposerAttachmentsAttachments.filter(entry => entry.localId == item.localId).length == 0), revision=revision))
       transferSlots = transferSlots.filter(slot => slot.draftId != previous.id or removedComposerAttachmentsAttachments.filter(item => item.localId == slot.localId).length == 0)
       if previous.pendingSend == none
         attachmentCleanup = attachmentCleanup.concat(removedComposerAttachmentsAttachments.map(item => CleanupAttachment(threadId=attachmentThreadId, draftId=previous.id, accessKey=attachmentAccess.accessKey, attachmentId=item.id, path=item.path, revision=revision)))
+
+  action editComposer(value: string)
+    editComposerWithContext(value, activeDraft.context)
 
   action inputComposer(value: string, event: InputEvent)
     editComposer(value)
@@ -2709,7 +2749,7 @@ component T3Code
     storeComposerSession(ComposerSession(composerSession, focusSerial=composerSession.focusSerial + 1))
     focus("composer")
 
-  task composerFit when activeComposerId != "" key=`${threadRoute.id}:${composer}:${composerAttachments.length}:${composerFocus}:${split}:${sidebarHidden}`
+  task composerFit when activeComposerId != "" key=`${threadRoute.id}:${composer}:${composerAttachments.length}:${composerDocument.chipCount}:${composerFocus}:${voice.available}:${split}:${sidebarHidden}`
     after(1, fitComposer, wait=frame)
 
   action fitComposer
@@ -2719,8 +2759,10 @@ component T3Code
       let limit = surface.width >= 500 ? 3 : 1
       let shown = composerFocus ? 0 : min(composerAttachments.length, limit)
       let thumbnails = shown == 0 ? 0 : 4 + shown * 30 + (shown - 1) * 4 + (composerAttachments.length > limit ? 34 : 0)
+      let chrome = voice.available ? 190 : 146
+      let chipExtra = composerDocument.chipCount * 28
       composerThumbnailLimit = limit
-      composerWide = line.width > surface.width - 218 - thumbnails
+      composerWide = line.width + chipExtra > surface.width - chrome - thumbnails
 
   action inspect(kind: string)
     cancelForkNavigation()
@@ -2775,20 +2817,22 @@ component T3Code
 
   action requestGitAction(action: string, includesCommit: bool)
     if activeThreadId != "" and gitStatus.isRepo and gitWritable and not gitBusy
-      if gitStatus.isDefaultRef and (action == "push" or action == "create_pr" or action == "commit_push" or action == "commit_push_pr")
+      if gitStatus.isDefaultRef and (action == "commit" or action == "push" or action == "create_pr" or action == "commit_push" or action == "commit_push_pr")
         gitConfirmAction = action
         gitConfirmIncludesCommit = includesCommit
         nav = push(split ? threadNav : nav, path("gitConfirm", activeThreadId))
       else
-        runGit(action, gitCommitMessage, false, selectedGitFiles.map(file => file.path))
+        runGit(action, includesCommit ? gitCommitMessage : "", false, includesCommit ? selectedGitFiles.map(file => file.path) : [])
 
   action confirmGitAction(featureBranch: bool)
     nav = back(nav)
-    runGit(gitConfirmAction, gitCommitMessage, featureBranch, selectedGitFiles.map(file => file.path))
+    runGit(gitConfirmAction, gitConfirmIncludesCommit ? gitCommitMessage : "", featureBranch, gitConfirmIncludesCommit ? selectedGitFiles.map(file => file.path) : [])
+
+  action submitGitCommitAction(action: string, featureBranch: bool)
+    runGit(action, gitCommitMessage, featureBranch, selectedGitFiles.map(file => file.path))
 
   action submitGitCommit(featureBranch: bool)
-    nav = back(nav)
-    runGit("commit", gitCommitMessage, featureBranch, selectedGitFiles.map(file => file.path))
+    submitGitCommitAction("commit", featureBranch)
 
   action cancelGitRoute
     nav = back(nav)
@@ -2796,6 +2840,19 @@ component T3Code
   action afterGitAction
     if gitError.toLowerCase().includes("permission") or gitError.toLowerCase().includes("scope") or gitError.toLowerCase().includes("not authorized")
       gitReadOnly = true
+    if gitError == ""
+      gitCommitMessage = ""
+      gitExcludedFiles = []
+      if threadRoute.name == "gitCommit"
+        nav = back(nav)
+
+  action openLinkedPullRequest(url: string, number: number)
+    match first(pullRequests.items.filter(item => (number > 0 and item.number == number and (url == "" or item.url == url)) or (url != "" and item.url == url)))
+      case some(pr)
+        openPullRequest(pr.routeKey, pr.number)
+      case none
+        if url != ""
+          openURL(url)
 
   action runQuickGitAction
     let kind = gitQuickActionKind(gitStatus, gitBusy, gitWritable)
@@ -2804,7 +2861,7 @@ component T3Code
     else if kind == "open_pr"
       match gitStatus.pullRequest
         case some(pr)
-          openURL(pr.url)
+          openLinkedPullRequest(pr.url, pr.number)
         case none
           inspect("git")
     else if kind == "commit"
@@ -2836,20 +2893,79 @@ component T3Code
     if kind == "directory"
       inspectorPath = id
     else if kind == "file"
-      nav = push(split ? threadNav : nav, path("linkedFile", activeThreadId, id, "0", "0"))
+      nav = push(split ? threadNav : nav, path("linkedFile", activeComposerId != "" ? activeComposerId : activeThreadId, id, "0", "0"))
 
   action inspectParent
     inspectorPath = parentDirectory(inspectorPath)
 
-  action sendMessage(alternate: bool)
+  action editPullComment(value: string)
+    pullCommentDraft = value
+    pullActionError = ""
+
+  action postPullCommentAction
+    if pullCommentDraft.trim() != "" and pullRefs.length == 1
+      pullActionError = ""
+      pullActionNotice = ""
+      send pullCommentPosted = postPullRequestComment(pullRefs, pullCommentDraft.trim())
+
+  action afterPullComment
+    match pullCommentPosted
+      case some(reply)
+        if reply.ok
+          pullCommentDraft = ""
+          pullActionNotice = "Comment posted."
+        else
+          pullActionError = reply.error
+      case none
+        pullActionError = ""
+
+  action submitPullReviewAction(verdict: string)
+    if pullRefs.length == 1
+      pullActionError = ""
+      pullActionNotice = ""
+      send pullReviewSubmitted = submitPullRequestReview(pullRefs, verdict, pullCommentDraft.trim())
+
+  action afterPullReview
+    match pullReviewSubmitted
+      case some(reply)
+        if reply.ok
+          pullCommentDraft = ""
+          pullActionNotice = "Review submitted."
+        else
+          pullActionError = reply.error
+      case none
+        pullActionError = ""
+
+  action runPullActionNow(actionName: string, method: string)
+    if pullRefs.length == 1
+      pullActionError = ""
+      pullActionNotice = ""
+      send pullActionRan = runPullRequestAction(pullRefs, actionName, method)
+
+  action afterPullAction
+    match pullActionRan
+      case some(reply)
+        if reply.ok
+          pullActionNotice = "Pull request updated."
+        else
+          pullActionError = reply.error
+      case none
+        pullActionError = ""
+
+  action sendMessageMode(mode: string)
+    composerQueueNotice = ""
     if composerSession.editingQueueId != ""
       saveQueuedComposer()
     else if activeDraftKey != ""
       launchTask()
     else if canSend and activeThreadId != ""
       attachmentError = ""
-      let followUp = threadControls.stop.runId == "" ? "auto" : serverQueue.canSendNow ? (alternate ? "queue" : "steer") : "queue"
+      let followUp = threadControls.stop.runId == "" ? "auto" : (mode == "steer" and serverQueue.canSendNow ? "steer" : "queue")
       send preparedSend = prepareSend(activeDraft, composerSendScope, newTask, followUp)
+
+  action sendMessage(alternate: bool)
+    let preferred = followUpBehavior == "queue" ? (alternate ? "steer" : "queue") : (alternate ? "queue" : "steer")
+    sendMessageMode(preferred)
 
   action afterSend
     match sent
@@ -2958,8 +3074,8 @@ component T3Code
                       else
                         button press=restoreThreadAction buttonStyle="bordered" aria-label=`Undo ${undoKind}` testId=`undo-${undoKind}` min-height=36 padding="0 14px"
                           text "Undo"
-                  if device.overlay and device.kind != "web"
-                    workspace-tab-bar selected-tab=visibleTab shows-compose="false" compact="true" message=workspaceAction height=128 position="absolute" bottom="calc(0px - var(--exact-safe-area-inset-bottom))" left=8 right=8
+                  if (device.overlay or (not split and not device.rail)) and device.kind != "web"
+                    workspace-tab-bar selected-tab=visibleTab shows-compose=(not split ? "true" : "false") compact="true" message=workspaceAction height=128 position="absolute" bottom="calc(0px - env(safe-area-inset-bottom))" left=8 right=(not split ? 12 : 8)
               if e.name == "threadDetail"
                 column navigationKey=`${e.id}` navigationScroll="thread-empty" data-workspace-header="editor" data-sidebar=(sidebarHidden ? "hidden" : "shown") position="absolute" inset=0 display="flex" flex-direction="column" background-color="screen"
                   header
@@ -3588,27 +3704,28 @@ component T3Code
                                     case none
                                       match row.activity
                                         case some(tool)
-                                          column id=`thread-tool-${row.id}` padding-bottom=3.5 testId=`tool-${row.id}`
-                                            if tool.category == "run-fold"
-                                              row align-items="center" padding="0 7px" border-bottom="1px solid edge"
-                                                button press=toggleTool(e.params.id, row.id) appearance="none" display="flex" align-items="center" gap=7 min-width=0 min-height=38.5 flex=1 padding=0 color="muted" aria-label=`${tool.displayTitle}, ${tool.status}, ${toolAttempt(expandedTools, e.params.id, row.id) >= 0 ? "expanded" : "collapsed"}` aria-expanded=(toolAttempt(expandedTools, e.params.id, row.id) >= 0) testId=`tool-toggle-${row.id}`
-                                                  text tool.displayTitle font-size=14 font-weight=500 line-height="19px" line-clamp=1 text-overflow="ellipsis" font-variant-numeric="tabular-nums"
-                                                  image (toolAttempt(expandedTools, e.params.id, row.id) >= 0 ? "symbol:icon.disclose-down" : "symbol:forward-chevron") width=15 height=15
-                                                match row.changes
-                                                  case some(changes)
-                                                    TurnChangeStat(changes=changes, threadId=e.params.id, open=openTurnReview)
-                                                  case none
-                                                    view
-                                            else
-                                              ToolRow(tool=toolChild(tool), parentRowId="", rowId=row.id, threadId=e.params.id, batch=toolPanels, viewKey=threadToolViewKey(selectedThread(catalog, e.params.id)), expanded=expandedTools, disclosureOnly=(tool.groupedIds.length > 0), failedBatch=failed(toolPanels), toggle=toggleTool, retry=retryTool, copy=copyMessage, openImage=openToolImage, highlights=codeHighlights, layouts=tableLayouts, wrapped=wrappedCodes, seenBlock=observeBlock, toggleWrap=toggleCodeWrap, followLink=followMarkdownLink, media=mediaPreviews, seenMedia=observeMedia, retryMedia=retryMedia, openMedia=openMedia)
-                                            if tool.groupedIds.length > 0 and toolAttempt(expandedTools, e.params.id, row.id) >= 0
-                                              if reasoningOnly(tool)
-                                                scroll max-height=336 min-height=0 min-width=0 overflow-x="hidden" margin-left=24.5 padding-top=3.5 padding-bottom=3.5 testId=`tool-group-${row.id}`
-                                                  column gap=0
-                                                    for child in tool.grouped key=child.id
-                                                      ToolRow(tool=child, parentRowId=row.id, rowId=child.id, threadId=e.params.id, batch=toolPanels, viewKey=threadToolViewKey(selectedThread(catalog, e.params.id)), expanded=expandedTools, disclosureOnly=false, failedBatch=failed(toolPanels), toggle=toggleTool, retry=retryTool, copy=copyMessage, openImage=openToolImage, highlights=codeHighlights, layouts=tableLayouts, wrapped=wrappedCodes, seenBlock=observeBlock, toggleWrap=toggleCodeWrap, followLink=followMarkdownLink, media=mediaPreviews, seenMedia=observeMedia, retryMedia=retryMedia, openMedia=openMedia)
+                                          if toolCallsVisibility == "all" or (toolCallsVisibility == "hide-ok" and (tool.live or tool.status == "error" or tool.status == "failed"))
+                                            column id=`thread-tool-${row.id}` padding-bottom=3.5 testId=`tool-${row.id}`
+                                              if tool.category == "run-fold"
+                                                row align-items="center" padding="0 7px" border-bottom="1px solid edge"
+                                                  button press=toggleTool(e.params.id, row.id) appearance="none" display="flex" align-items="center" gap=7 min-width=0 min-height=38.5 flex=1 padding=0 color="muted" aria-label=`${tool.displayTitle}, ${tool.status}, ${toolAttempt(expandedTools, e.params.id, row.id) >= 0 ? "expanded" : "collapsed"}` aria-expanded=(toolAttempt(expandedTools, e.params.id, row.id) >= 0) testId=`tool-toggle-${row.id}`
+                                                    text tool.displayTitle font-size=14 font-weight=500 line-height="19px" line-clamp=1 text-overflow="ellipsis" font-variant-numeric="tabular-nums"
+                                                    image (toolAttempt(expandedTools, e.params.id, row.id) >= 0 ? "symbol:icon.disclose-down" : "symbol:forward-chevron") width=15 height=15
+                                                  match row.changes
+                                                    case some(changes)
+                                                      TurnChangeStat(changes=changes, threadId=e.params.id, open=openTurnReview)
+                                                    case none
+                                                      view
                                               else
-                                                ToolGroup(rows=tool.grouped, groupId=row.id, threadId=e.params.id, positions=toolGroupPositions, remember=rememberToolGroup, batch=toolPanels, viewKey=threadToolViewKey(selectedThread(catalog, e.params.id)), expanded=expandedTools, failedBatch=failed(toolPanels), toggle=toggleTool, retry=retryTool, copy=copyMessage, openImage=openToolImage, highlights=codeHighlights, layouts=tableLayouts, wrapped=wrappedCodes, seenBlock=observeBlock, toggleWrap=toggleCodeWrap, followLink=followMarkdownLink, media=mediaPreviews, seenMedia=observeMedia, retryMedia=retryMedia, openMedia=openMedia)
+                                                ToolRow(tool=toolChild(tool), parentRowId="", rowId=row.id, threadId=e.params.id, batch=toolPanels, viewKey=threadToolViewKey(selectedThread(catalog, e.params.id)), expanded=expandedTools, disclosureOnly=(tool.groupedIds.length > 0), failedBatch=failed(toolPanels), toggle=toggleTool, retry=retryTool, copy=copyMessage, openImage=openToolImage, highlights=codeHighlights, layouts=tableLayouts, wrapped=wrappedCodes, seenBlock=observeBlock, toggleWrap=toggleCodeWrap, followLink=followMarkdownLink, media=mediaPreviews, seenMedia=observeMedia, retryMedia=retryMedia, openMedia=openMedia)
+                                              if tool.groupedIds.length > 0 and toolAttempt(expandedTools, e.params.id, row.id) >= 0
+                                                if reasoningOnly(tool)
+                                                  scroll max-height=336 min-height=0 min-width=0 overflow-x="hidden" margin-left=24.5 padding-top=3.5 padding-bottom=3.5 testId=`tool-group-${row.id}`
+                                                    column gap=0
+                                                      for child in tool.grouped key=child.id
+                                                        ToolRow(tool=child, parentRowId=row.id, rowId=child.id, threadId=e.params.id, batch=toolPanels, viewKey=threadToolViewKey(selectedThread(catalog, e.params.id)), expanded=expandedTools, disclosureOnly=false, failedBatch=failed(toolPanels), toggle=toggleTool, retry=retryTool, copy=copyMessage, openImage=openToolImage, highlights=codeHighlights, layouts=tableLayouts, wrapped=wrappedCodes, seenBlock=observeBlock, toggleWrap=toggleCodeWrap, followLink=followMarkdownLink, media=mediaPreviews, seenMedia=observeMedia, retryMedia=retryMedia, openMedia=openMedia)
+                                                else
+                                                  ToolGroup(rows=tool.grouped, groupId=row.id, threadId=e.params.id, positions=toolGroupPositions, remember=rememberToolGroup, batch=toolPanels, viewKey=threadToolViewKey(selectedThread(catalog, e.params.id)), expanded=expandedTools, failedBatch=failed(toolPanels), toggle=toggleTool, retry=retryTool, copy=copyMessage, openImage=openToolImage, highlights=codeHighlights, layouts=tableLayouts, wrapped=wrappedCodes, seenBlock=observeBlock, toggleWrap=toggleCodeWrap, followLink=followMarkdownLink, media=mediaPreviews, seenMedia=observeMedia, retryMedia=retryMedia, openMedia=openMedia)
                                         case none
                                           view
                       workspace-thread-scroll target-test-id="thread-messages" observation-key=`${e.params.id}:${e.id}:${threadScrollRevision}` message=threadScrollObserved position="absolute" left=0 top=0 height=0 width=0
@@ -3764,9 +3881,9 @@ component T3Code
                                       row width=30 height=30 border-radius=15 background-color=(controlsAllowed and not stopBusy and threadControls.stop.state != "unresponsive" ? "control-danger-fill" : "send-disabled") color=(controlsAllowed and not stopBusy and threadControls.stop.state != "unresponsive" ? "danger" : "send-disabled-ink") align-items="center" justify-content="center"
                                         image "symbol:sf/stop.fill" font-size=12
                                   else
-                                    button press=sendMessage(false) disabled=(composerSession.editingQueueId != "" ? not canSaveQueuedComposer : not canSend) appearance="none" display="flex" align-items="center" justify-content="center" flex-shrink=0 retainFocus=true aria-label=(composerBlockedReason != "" ? composerBlockedReason : composerSession.editingQueueId != "" ? "Save queued message" : activeApproval != none and not hasQuestion ? "Send" : threadControls.stop.runId != "" and serverQueue.canSendNow ? "Steer now" : threadControls.stop.runId != "" ? "Queue message" : "Send") testId="send" width=44 height=44
+                                    button press=sendMessage(false) contextPopover=(threadControls.stop.runId != "" and composerSession.editingQueueId == "" ? "composer-send-menu" : "") disabled=(composerSession.editingQueueId != "" ? not canSaveQueuedComposer : not canSend) appearance="none" display="flex" align-items="center" justify-content="center" flex-shrink=0 retainFocus=true aria-label=(composerBlockedReason != "" ? composerBlockedReason : composerSession.editingQueueId != "" ? "Save queued message" : activeApproval != none and not hasQuestion ? "Send" : threadControls.stop.runId != "" and serverQueue.canSendNow and followUpBehavior != "queue" ? "Steer now" : threadControls.stop.runId != "" ? "Queue message" : "Send") testId="send" width=44 height=44
                                       row width=30 height=30 border-radius=15 background-color=((canSend or canSaveQueuedComposer) ? "AccentColor" : "send-disabled") color=((canSend or canSaveQueuedComposer) ? "white" : "send-disabled-ink") align-items="center" justify-content="center"
-                                        image (composerSession.editingQueueId != "" ? "symbol:checkmark" : threadControls.stop.runId != "" and serverQueue.canSendNow and (activeApproval == none or hasQuestion) ? "symbol:sf/arrow.turn.left.up" : threadControls.stop.runId != "" and (activeApproval == none or hasQuestion) ? "symbol:sf/list.number" : "symbol:sf/arrow.up") width=16 height=16 font-weight=600
+                                        image (composerSession.editingQueueId != "" ? "symbol:checkmark" : threadControls.stop.runId != "" and serverQueue.canSendNow and followUpBehavior != "queue" and (activeApproval == none or hasQuestion) ? "symbol:sf/arrow.turn.left.up" : threadControls.stop.runId != "" and (activeApproval == none or hasQuestion) ? "symbol:sf/list.number" : "symbol:sf/arrow.up") width=16 height=16 font-weight=600
 
               if e.name == "composerQueue"
                 column navigationKey=`${e.id}` navigationPresentation="modal" navigationDetent="medium large" navigationInitialDetent="medium" navigationGrabber="visible" navigationScroll="composer-queue-list" background-color="screen" position="absolute" inset=0
@@ -3821,11 +3938,27 @@ component T3Code
                       button press=openNewTerminal(e.params.id) buttonStyle="bordered-prominent" testId="terminal-retry"
                         text "Open new terminal"
                   else
+                    if not terminalMenu.canOperate
+                      row align-items="center" gap=8 padding="8px 14px" background-color="warning-fill" border-bottom="1px solid warning-edge" testId="terminal-readonly-banner"
+                        image "symbol:sf/lock" width=13 height=13 color="status-warning"
+                        text "Read-only terminal — this connection does not have operate permission." font-size=12 color="status-warning" flex=1 min-width=0
+                    if terminal.status == "exited"
+                      row align-items="center" gap=10 padding="10px 14px" background-color="card" border-bottom="1px solid edge" testId="terminal-exited-banner"
+                        text "Process exited" font-size=13 font-weight=600 color="muted" flex=1
+                        button press=openNewTerminal(e.params.id) disabled=(not terminalMenu.canOperate) appearance="none" padding="6px 12px" border-radius=10 background-color="AccentColor" color="white" font-size=13 font-weight=600 testId="terminal-restart"
+                          text "New terminal"
+                        button press=closeTerminalNow appearance="none" padding="6px 12px" border-radius=10 background-color="input-fill" border="1px solid input-edge" color="foreground" font-size=13 font-weight=600 testId="terminal-close-exited"
+                          text "Close"
                     scroll id="terminal-output" flex=1 min-height=0 padding="12px 14px" background-color="terminal-surface" paste=pasteTerminal testId="terminal-output"
                       text terminal.output user-select="text" white-space="pre-wrap" overflow-wrap="break-word" font-family="Menlo" font-size=terminalFontSize line-height="20px" color="terminal-foreground"
-                    if terminalKeyboardVisible
+                      view id="terminal-output-end" height=1
+                    if terminalMenu.canOperate and terminal.status != "exited" and terminalKeyboardVisible
                       scroll overflow-x="auto" overflow-y="hidden" flex-shrink=0 background-color="terminal-surface" testId="terminal-toolbar"
                         row gap=6 padding="6px 12px 0" flex-wrap="nowrap" align-items="center" min-width=0
+                          button press=sendTerminalControl("\u{0003}") aria-label="Control C interrupt" testId="terminal-key-ctrl-c" flex-shrink=0 min-width=44
+                            text "^C"
+                          button press=sendTerminalControl("\u{0004}") aria-label="Control D EOF" testId="terminal-key-ctrl-d" flex-shrink=0 min-width=44
+                            text "^D"
                           button press=sendTerminalControl("\u{001B}[A") aria-label="Arrow up" testId="terminal-key-up" flex-shrink=0 min-width=42
                             text "↑"
                           button press=sendTerminalControl("\u{001B}[B") aria-label="Arrow down" testId="terminal-key-down" flex-shrink=0 min-width=42
@@ -3858,12 +3991,12 @@ component T3Code
                             text "/"
                           button press=sendTerminalControl("-") aria-label="Dash" testId="terminal-key-dash" flex-shrink=0 min-width=42
                             text "-"
-                    if terminalKeyboardVisible
+                    if terminalMenu.canOperate and terminal.status != "exited" and terminalKeyboardVisible
                       row gap=8 padding="8px 12px calc(var(--exact-safe-area-inset-bottom) + 8px)" background-color="terminal-surface"
-                        input value=terminalInput input=editTerminalInput key=terminalKey submit=sendTerminalInput focusin=terminalFocused focusout=terminalBlurred autofocus=terminalKeyboardVisible placeholder="Send input to terminal" aria-label="Terminal input" testId="terminal-input" flex=1 min-width=0 min-height=42 padding="0 12px" border-radius=12 background-color="input-fill" font-family="Menlo" font-size=14
-                        button press=sendTerminalInput disabled=(terminalInput == "") appearance="none" display="flex" align-items="center" justify-content="center" padding=0 width=42 height=42 border-radius=12 background-color=(terminalInput == "" ? "send-disabled" : "AccentColor") color="white" aria-label="Send terminal input" testId="terminal-send"
-                          image "symbol:sf/arrow.up"
-                    else
+                        input value=terminalInput input=editTerminalInput key=terminalKey submit=sendTerminalInput focusin=terminalFocused focusout=terminalBlurred autofocus=terminalKeyboardVisible placeholder=(terminalModifier == "ctrl" ? "Ctrl + key (e.g. c, d, z)…" : terminalModifier == "meta" ? "Meta + key…" : "Send input or Return…") aria-label="Terminal input" testId="terminal-input" flex=1 min-width=0 min-height=42 padding="0 12px" border-radius=12 background-color="input-fill" font-family="Menlo" font-size=14
+                        button press=sendTerminalInput appearance="none" display="flex" align-items="center" justify-content="center" padding=0 width=42 height=42 border-radius=12 background-color="AccentColor" color="white" aria-label=(terminalInput == "" ? "Send Return" : "Send terminal input") testId="terminal-send"
+                          image (terminalInput == "" ? "symbol:sf/return" : "symbol:sf/arrow.up")
+                    else if terminalMenu.canOperate and terminal.status != "exited"
                       button press=focusTerminal aria-label="Show keyboard" testId="terminal-show-keyboard" position="absolute" right=16 bottom="calc(var(--exact-safe-area-inset-bottom) + 16px)" width=48 height=48 border-radius=24 background-color="terminal-surface" color="terminal-foreground"
                         image "symbol:sf/keyboard" font-size=20
               if e.name == "threadSettings"
@@ -4127,12 +4260,21 @@ component T3Code
                             column flex=1 min-width=0 gap=3
                               text ref.name line-clamp=1
                               text (ref.worktreePath != "" ? ref.worktreePath : ref.isDefault ? "Default branch" : "Local branch") font-size=13 color="muted" line-clamp=1
+                      if gitRefs.refs.filter(item => item.isRemote).length > 0
+                        section
+                          text "Remote branches" font-size=15 font-weight=700 padding-top=14 padding-bottom=4 color="muted"
+                          for ref in gitRefs.refs.filter(item => item.isRemote) key=`remote-${ref.name}`
+                            button press=switchGitRef(ref.name) disabled=(gitBusy or not gitWritable) appearance="none" display="flex" align-items="center" gap=10 padding="10px 0" width="100%" text-align="left" testId=`git-overview-remote-${ref.name}`
+                              image "symbol:sf/cloud" width=16 height=16 color="muted"
+                              column flex=1 min-width=0 gap=3
+                                text ref.name line-clamp=1
+                                text (ref.remoteName != "" ? `Remote · ${ref.remoteName}` : "Remote branch") font-size=13 color="muted" line-clamp=1
                       if gitStatus.pullRequest != none
                         section
                           text "Linked pull request" font-size=17 font-weight=700 padding-top=18 padding-bottom=4
                           match gitStatus.pullRequest
                             case some(pr)
-                              button press=openPullRequestUrl(pr.url) appearance="none" display="flex" align-items="center" gap=10 padding="12px 0" width="100%" text-align="left" testId="git-overview-linked-pr"
+                              button press=openLinkedPullRequest(pr.url, pr.number) appearance="none" display="flex" align-items="center" gap=10 padding="12px 0" width="100%" text-align="left" testId="git-overview-linked-pr"
                                 image "symbol:sf/arrow.up.right.square" width=18 height=18
                                 column flex=1 min-width=0 gap=3
                                   text `#${pr.number} ${pr.title}` line-clamp=2
@@ -4146,6 +4288,8 @@ component T3Code
                       image "symbol:close"
                     text "Commit changes" role="heading" aria-level=2
                   scroll id="git-commit-sheet" flex=1 min-height=0 padding=16
+                    if gitError != ""
+                      text gitError color="danger" padding-bottom=10 testId="git-commit-error"
                     if gitStatus.isDefaultRef
                       text "You’re on the default branch. You can create a new branch when committing." color="status-warning" padding-bottom=12 testId="git-default-branch"
                     text "Commit message" font-weight=500
@@ -4165,10 +4309,16 @@ component T3Code
                         text `+${file.insertions} −${file.deletions}` font-size=13 color="muted"
                     if gitStatus.workingFiles.length == 0
                       text "No changed files to commit." color="muted" padding="12px 0"
-                    button press=submitGitCommit(false) disabled=(gitBusy or not gitWritable or selectedGitFiles.length == 0) buttonStyle="filled" testId="git-commit-submit"
-                      text (gitBusy ? "Committing…" : "Commit changes")
-                    button press=submitGitCommit(true) disabled=(gitBusy or not gitWritable or selectedGitFiles.length == 0) appearance="none" padding=12 testId="git-commit-branch"
-                      text "Commit on a new branch"
+                    column gap=8 padding-top=8
+                      button press=submitGitCommitAction("commit", false) disabled=(gitBusy or not gitWritable or selectedGitFiles.length == 0) buttonStyle="filled" testId="git-commit-submit"
+                        text (gitBusy ? "Committing…" : "Commit changes")
+                      if gitStatus.hasPrimaryRemote
+                        button press=submitGitCommitAction("commit_push", false) disabled=(gitBusy or not gitWritable or selectedGitFiles.length == 0) appearance="none" min-height=44 border-radius=14 background-color="card" color="foreground" font-weight=600 testId="git-commit-push"
+                          text "Commit & push"
+                        button press=submitGitCommitAction("commit_push_pr", false) disabled=(gitBusy or not gitWritable or selectedGitFiles.length == 0) appearance="none" min-height=44 border-radius=14 background-color="card" color="foreground" font-weight=600 testId="git-commit-push-pr"
+                          text "Commit, push & create PR"
+                      button press=submitGitCommitAction("commit", true) disabled=(gitBusy or not gitWritable or selectedGitFiles.length == 0) appearance="none" padding=12 testId="git-commit-branch"
+                        text "Commit on a new branch"
               if e.name == "gitConfirm"
                 column navigationKey=`${e.id}` navigationPresentation="modal" navigationDetent="medium" navigationGrabber="visible" background-color="screen" position="absolute" inset=0 display="flex" flex-direction="column"
                   header
@@ -4234,8 +4384,11 @@ component T3Code
                               image "symbol:sf/exclamationmark.triangle.fill" width=10 height=10 position="absolute" bottom=-2 right=-3 color="status-warning" background-color="screen" border-radius=3
                           column min-width=0 flex=1 padding="8.75px 0" gap=3.5 border-bottom="1px solid border-subtle"
                             row align-items="center" gap=5.25 min-width=0
-                              column width=16 height=16 flex-shrink=0 border-radius=8 background-color="card" align-items="center" justify-content="center"
-                                text pull.row.initial font-size=7.2 line-height="10px" font-weight=500 color="muted"
+                              column width=16 height=16 flex-shrink=0 border-radius=8 overflow="hidden" background-color="card" align-items="center" justify-content="center"
+                                if pull.row.avatarUrl != ""
+                                  image pull.row.avatarUrl width=16 height=16 object-fit="cover" border-radius=8
+                                else
+                                  text pull.row.initial font-size=7.2 line-height="10px" font-weight=500 color="muted"
                               text `${pull.repository} #${pull.number}` flex=1 min-width=0 font-size=13 line-height="17px" color="muted" line-clamp=1
                               if pull.row.stackText != ""
                                 image "symbol:sf/square.3.layers.3d" width=12 height=12 color="muted"
@@ -4263,8 +4416,8 @@ component T3Code
                                     text pull.row.deletedText font-size=12 line-height="16px" font-weight=500 font-variant-numeric="tabular-nums" color="danger"
                       if pullRequests.hasMore
                         PullPageFooter(error=pullRequests.moreError, busy=pending(pullRequests), load=morePulls)
-                  if device.overlay and device.kind != "web"
-                    workspace-tab-bar selected-tab=visibleTab shows-compose="false" compact="true" message=workspaceAction height=128 position="absolute" bottom="calc(0px - var(--exact-safe-area-inset-bottom))" left=8 right=8
+                  if (device.overlay or (not split and not device.rail)) and device.kind != "web"
+                    workspace-tab-bar selected-tab=visibleTab shows-compose="false" compact="true" message=workspaceAction height=128 position="absolute" bottom="calc(0px - env(safe-area-inset-bottom))" left=8 right=(not split ? 76 : 8)
               if e.name == "pullRequestDetail"
                 column navigationKey=`${e.id}` navigationScroll="pull-empty" data-workspace-header="editor" data-sidebar=(sidebarHidden ? "hidden" : "shown") position="absolute" inset=0 display="flex" flex-direction="column" background-color="screen"
                   header
@@ -4394,6 +4547,20 @@ component T3Code
                                   text "No activity matches these filters." padding="21px 0" color="muted" testId="pull-request-activity-empty"
                                 if correctActivity and pullRequestActivity.truncated and activityKind != "Commits"
                                   text "More activity is available on the provider." font-size="0.8125rem" color="muted" testId="pull-activity-partial"
+                                column gap=8 padding-top=12
+                                  if pullActionError != ""
+                                    text pullActionError color="danger" font-size=13 testId="pull-action-error"
+                                  if pullActionNotice != ""
+                                    text pullActionNotice color="status-done" font-size=13 testId="pull-action-notice"
+                                  textarea value=pullCommentDraft input=editPullComment placeholder="Leave a comment or review…" aria-label="Pull request comment" rows=2 field-sizing="content" width="100%" box-sizing="border-box" padding="10px 12px" border-radius=14 background-color="card" border="1px solid border-subtle" font-size=15 testId="pull-comment-input"
+                                  row gap=8 flex-wrap="wrap"
+                                    button press=postPullCommentAction disabled=(pending(pullCommentPosted) or pullCommentDraft.trim() == "") appearance="none" padding="9px 14px" border-radius=12 background-color="AccentColor" color="white" font-size=14 font-weight=600 testId="pull-comment-submit"
+                                      text (pending(pullCommentPosted) ? "Posting…" : "Comment")
+                                    if pull.state == "open"
+                                      button press=submitPullReviewAction("approve") disabled=pending(pullReviewSubmitted) appearance="none" padding="9px 14px" border-radius=12 background-color="card" border="1px solid border-subtle" color="status-done" font-size=14 font-weight=600 testId="pull-review-approve"
+                                        text "Approve"
+                                      button press=submitPullReviewAction("request-changes") disabled=(pending(pullReviewSubmitted) or pullCommentDraft.trim() == "") appearance="none" padding="9px 14px" border-radius=12 background-color="card" border="1px solid border-subtle" color="danger" font-size=14 font-weight=600 testId="pull-review-changes"
+                                        text "Request changes"
                             if visiblePullSection == "Overview"
                               row align-items="center" min-height=60 gap=7
                                 column flex=1 min-width=0 gap=3.5
@@ -4588,7 +4755,13 @@ component T3Code
                         else
                           button press=selectDiffLine(line.key) aria-pressed=(selectedDiffVisit == diffVisit and selectedDiffLine == line.key) aria-label=`${line.path}, ${line.kind}, line ${line.newLine != "" ? line.newLine : line.oldLine}: ${line.text}` appearance="none" display="flex" width="100%" box-sizing="border-box" min-width=0 min-height=22 padding=0 border="0" border-left=(selectedDiffVisit == diffVisit and selectedDiffLine == line.key ? "3px solid AccentColor" : "3px solid transparent") align-items="stretch" text-align="left" background-color=(line.kind == "addition" ? "diff-add-fill" : line.kind == "deletion" ? "diff-remove-fill" : "transparent") testId=`pull-select-${line.key}`
                             text (line.newLine != "" ? line.newLine : line.oldLine) width=39 padding-right=7 box-sizing="border-box" text-align="right" color="muted" font-family="ui-monospace" font-size="0.6875rem" line-height="1.375rem" font-variant-numeric="tabular-nums" flex-shrink=0
-                            text `${line.prefix}${line.text == "" ? " " : line.text}` user-select="text" flex=1 min-width=0 font-family="ui-monospace" font-size="0.75rem" line-height="1.375rem" color="foreground" padding-right=7 white-space=(wrapPullDiff ? "pre-wrap" : "pre") overflow-wrap=(wrapPullDiff ? "anywhere" : "normal") overflow-x=(wrapPullDiff ? "visible" : "auto") testId=`pull-diff-${line.key}`
+                            text user-select="text" flex=1 min-width=0 font-family="ui-monospace" font-size="0.75rem" line-height="1.375rem" color="foreground" padding-right=7 white-space=(wrapPullDiff ? "pre-wrap" : "pre") overflow-wrap=(wrapPullDiff ? "anywhere" : "normal") overflow-x=(wrapPullDiff ? "visible" : "auto") testId=`pull-diff-${line.key}`
+                              text line.prefix color=(line.kind == "addition" ? "status-done" : line.kind == "deletion" ? "danger" : "muted")
+                              if line.runs.length > 0
+                                for run in line.runs key=run.id
+                                  text run.text color=syntaxColor(run.kind, "foreground")
+                              else
+                                text (line.text == "" ? " " : line.text)
                   if pullFiles.nextCursor != "" and diffFileFound
                     button press=retryPullFiles disabled=pending(rawPullFiles) min-height=44 testId="pull-diff-more"
                       text "Load more files"
@@ -4641,6 +4814,8 @@ component T3Code
                           text "Usage could not be loaded." padding="48px 0" color="muted" text-align="center" testId="usage-loading"
                         else
                           UsageCostDashboard(usage=usageReport, metric=usageView, days=usageDays, wide=usageWide, native=(device.kind != "web" and device.kind != ""), busy=pending(usageReport), accessBusy=pending(answeredUsageAccess), answerAccess=answerUsageAccessAction)
+                  if (device.overlay or (not split and not device.rail)) and device.kind != "web"
+                    workspace-tab-bar selected-tab=visibleTab shows-compose="false" compact="true" message=workspaceAction height=128 position="absolute" bottom="calc(0px - env(safe-area-inset-bottom))" left=8 right=(device.overlay ? 334 : 76)
               if e.name == "usageLimitAccount"
                 column navigationKey=`${e.id}` navigationScroll="limit-account-detail" data-workspace-header="page" position="absolute" inset=0 display="flex" flex-direction="column" background-color="screen"
                   header
@@ -4701,8 +4876,8 @@ component T3Code
                         column padding="48px 16px" align-items="center" gap=6 testId="settings-no-results"
                           text "No results" font-size=19 font-weight=700 text-align="center"
                           text `No settings match “${settingsQuery.trim()}”.` font-size=15 color="muted" text-align="center"
-                  if device.overlay and device.kind != "web"
-                    workspace-tab-bar selected-tab=visibleTab shows-compose="false" compact="true" message=workspaceAction height=128 position="absolute" bottom="calc(0px - var(--exact-safe-area-inset-bottom))" left=8 right=8
+                  if (device.overlay or (not split and not device.rail)) and device.kind != "web"
+                    workspace-tab-bar selected-tab=visibleTab shows-compose="false" compact="true" message=workspaceAction height=128 position="absolute" bottom="calc(0px - env(safe-area-inset-bottom))" left=8 right=(not split ? 76 : 8)
       if device.kind == "web" or device.kind == ""
         column id="environment-filter-menu" popover="auto" role="menu" aria-label="Filter threads by environment"
           button press=filterEnvironment("") role="menuitemradio" aria-checked=(selectedEnvironment == "") popovertarget="environment-filter-menu" popovertargetaction="hide" testId="filter-all"
@@ -4984,17 +5159,47 @@ component T3Code
           image "symbol:sf/plus"
           text "Open new terminal"
           text `Start another shell in ${terminalMenu.workspaceRoot == "" ? "this workspace" : terminalBasename(terminalMenu.workspaceRoot)}`
+      column id="composer-send-menu" popover="auto" role="menu" aria-label="Send options"
+        if serverQueue.canSendNow
+          button role="menuitem" press=sendMessageMode("steer") popovertarget="composer-send-menu" popovertargetaction="hide" testId="send-menu-steer"
+            image "symbol:sf/arrow.turn.left.up"
+            text "Steer now"
+        button role="menuitem" press=sendMessageMode("queue") popovertarget="composer-send-menu" popovertargetaction="hide" testId="send-menu-queue"
+          image "symbol:sf/list.number"
+          text "Queue message"
       column id="pull-link-menu" popover="auto" role="menu" aria-label="Pull request actions"
         match selectedPullRequest
           case some(pull)
-            if pullActive and activePullRoute.name == "pullRequest" and pull.url != ""
-              button role="menuitem" press=openPullRequestUrl(pull.url) popovertarget="pull-link-menu" popovertargetaction="hide" testId="pull-request-open-url"
-                text "Open in source control"
-              button role="menuitem" press=copyMessage(pull.url) popovertarget="pull-link-menu" popovertargetaction="hide" testId="pull-copy-link"
-                text "Copy link"
-              if shareSupport.canShare
-                button role="menuitem" press=sharePullLink(pull.title,pull.url) popovertarget="pull-link-menu" popovertargetaction="hide" testId="pull-share-link"
-                  text "Share…"
+            if pullActive and activePullRoute.name == "pullRequest"
+              if pull.state == "open"
+                button role="menuitem" press=submitPullReviewAction("approve") popovertarget="pull-link-menu" popovertargetaction="hide" testId="pull-action-approve"
+                  image "symbol:sf/checkmark.circle"
+                  text "Approve"
+                button role="menuitem" press=runPullActionNow("merge", "squash") popovertarget="pull-link-menu" popovertargetaction="hide" testId="pull-action-squash"
+                  image "symbol:sf/arrow.triangle.merge"
+                  text "Squash and merge"
+                button role="menuitem" press=runPullActionNow("merge", "merge") popovertarget="pull-link-menu" popovertargetaction="hide" testId="pull-action-merge"
+                  image "symbol:sf/arrow.triangle.merge"
+                  text "Create a merge commit"
+                if pull.isDraft
+                  button role="menuitem" press=runPullActionNow("ready", "") popovertarget="pull-link-menu" popovertargetaction="hide" testId="pull-action-ready"
+                    text "Ready for review"
+                else
+                  button role="menuitem" press=runPullActionNow("draft", "") popovertarget="pull-link-menu" popovertargetaction="hide" testId="pull-action-draft"
+                    text "Convert to draft"
+                button role="menuitem" destructive=true press=runPullActionNow("close", "") popovertarget="pull-link-menu" popovertargetaction="hide" testId="pull-action-close"
+                  text "Close pull request"
+              else if pull.state == "closed"
+                button role="menuitem" press=runPullActionNow("reopen", "") popovertarget="pull-link-menu" popovertargetaction="hide" testId="pull-action-reopen"
+                  text "Reopen pull request"
+              if pull.url != ""
+                button role="menuitem" press=openPullRequestUrl(pull.url) popovertarget="pull-link-menu" popovertargetaction="hide" testId="pull-request-open-url"
+                  text "Open in source control"
+                button role="menuitem" press=copyMessage(pull.url) popovertarget="pull-link-menu" popovertargetaction="hide" testId="pull-copy-link"
+                  text "Copy link"
+                if shareSupport.canShare
+                  button role="menuitem" press=sharePullLink(pull.title,pull.url) popovertarget="pull-link-menu" popovertargetaction="hide" testId="pull-share-link"
+                    text "Share…"
           case none
             box width=0
       column id="thread-header-more-menu" popover="auto" role="menu" aria-label="Thread tools"
@@ -5040,6 +5245,9 @@ component T3Code
         button role="menuitem" press=openNewTerminal(activeThreadId) popovertarget="terminal-options-menu" popovertargetaction="hide" disabled=(not terminalMenu.canOperate)
           image "symbol:sf/plus"
           text "Open new terminal"
+        button role="menuitem" destructive=true press=closeTerminalNow popovertarget="terminal-options-menu" popovertargetaction="hide" disabled=(not terminalMenu.canOperate) testId="terminal-option-close"
+          image "symbol:delete"
+          text "Close terminal"
       column id="terminal-text-size-menu" popover="auto" role="menu" aria-label="Text size"
         button role="menuitem" press=decreaseTerminalFont popovertarget="terminal-text-size-menu" popovertargetaction="hide" disabled=(terminalFontSize <= 6)
           text `A- ${max(6, terminalFontSize - 0.5)} pt`
@@ -5062,7 +5270,6 @@ component T3Code
           image "symbol:sf/ellipsis"
           text "More"
           text (not activeThreadHasMessage ? "Available after the first message" : "Branches, worktrees, links, and repository details")
-      workspace-tab-bar selected-tab=visibleTab shows-compose=(not split and visibleTab == "threads" ? "true" : "false") compact="true" tracks-transitions=(not split and not device.rail ? "true" : "false") root-visible=(atRoot ? "true" : "false") message=workspaceAction height=128 position="absolute" bottom="calc(0px - env(safe-area-inset-bottom))" left=8 right=(not split and visibleTab == "threads" ? 12 : 76) display=(((not split and not device.rail) or (device.overlay and visibleTab == "usage")) and device.kind != "web" ? "flex" : "none")
       row role="tablist" aria-label="Workspace" testId="tabs" padding-right=(device.kind == "web" ? 64 : 0) display=(device.rail or (atRoot and device.kind == "web") ? "flex" : "none")
         button role="tab" aria-label="Chats" aria-controls="panel-threads" aria-selected=(nav.tab == "threads") press=selectTab("threads") testId="tab-threads" flex=1 min-width=0
           image (device.kind == "web" ? "symbol:messages" : "symbol:sf/text.bubble")
@@ -5139,66 +5346,67 @@ component ThreadCardRow
     else
       archiveRow(thread.id, thread.controls.accessKey)
   view
-    scroll swipeContent=`swipe-body-${thread.id}` swipeTrailing=`swipe-snooze-${thread.id} swipe-primary-${thread.id}` display="flex" flex-direction="row" padding-right=0 overflow-x="scroll" overflow-y="hidden" scrollbar-width="none" scroll-snap-type="x mandatory"
-      row id=`swipe-body-${thread.id}` width="100%" flex-shrink=0 scroll-snap-align="start"
-        button press=openThreadAt(path("thread", thread.id), jumpMessageId) contextmenu=aimPin(thread.id, thread.controls.accessKey, thread.pinRank < 0) contextPopover="thread-row-menu" appearance="none" testId=`thread-${thread.id}` width=(sidebar ? "calc(100% - 16px)" : "100%") box-sizing="border-box" text-align="left" margin=(sidebar ? "0 8px" : "0") border-radius=(sidebar ? 12 : 0) background-color=(sidebar and selected ? "thread-selected" : "transparent")
-          column flex=1 min-width=0 gap=3.5 opacity=(thread.working and not selected ? 0.55 : 1) padding=(sidebar ? "10px 12px" : "8.75px 17.5px")
-            row align-items="flex-start" gap=7 color=(sidebar and not selected ? "sidebar-foreground" : "foreground")
-              row height=23 align-items="center" flex-shrink=0
-                ProjectIconView(kind=thread.projectIconKind, icon=thread.projectIcon, initials=thread.projectInitials, color=thread.projectIconColor, dimmed=false)
-              text thread.title aria-label=(thread.regeneratingTitle ? `${thread.title}, regenerating title` : thread.title) opacity=(thread.regeneratingTitle ? 0.55 : 1) font-size=16 line-height="23px" font-weight=(thread.working and not selected ? 400 : 500) flex=1 min-width=0 line-clamp=2
-              row align-items="center" gap=5.25 flex-shrink=0 min-height=23
-                if thread.pinRank >= 0
-                  column width=11 height=23 flex-shrink=0 justify-content="center" testId=`pin-${thread.id}` aria-label="Pinned"
-                    if nativeMenus
-                      image "symbol:pin" width=11 height=11 font-size=11 color=(sidebar and selected ? "muted" : sidebar ? "sidebar-muted" : "muted")
-                    else
-                      svg viewBox="0 0 16 16" width=11 height=11 fill="none" stroke=(sidebar and selected ? "muted" : sidebar ? "sidebar-muted" : "muted") stroke-width=1.5 stroke-linejoin="round" stroke-linecap="round" aria-hidden=true
-                        path d="m6 1 6 2-1 1-1.5 4 1 2-7-2 .9-1.6L6.5 6 8 2.8ZM6.9 9.2 5 14.5"
-                if thread.connectionBadge != ""
-                  row align-items="center" gap=3.5 min-height=23 color="muted"
-                    image "symbol:sf/wifi.slash" width=12 height=12
-                    text thread.connectionBadge font-size=12 line-height="16px" font-weight=500
-                else if thread.status == "Woke"
-                  button press=dismissWake(thread.id, thread.wokeAt) appearance="none" display="flex" align-items="center" gap=3.5 min-height=23 padding=0 color=(sidebar and selected ? "foreground" : "status-warning") aria-label="Dismiss wake badge" testId=`woke-${thread.id}`
-                    image "symbol:sf/bell.badge" width=13 height=13 font-weight=600
-                    text "Woke" font-size=13 line-height="17px" font-weight=700
-                else if thread.status != ""
-                  row align-items="center" gap=3.5 min-height=23 color=(sidebar and selected ? "foreground" : threadStatusColor(thread.status))
-                    image threadStatusSymbol(thread.status) width=13 height=13 font-weight=600
-                    text threadStatusLabel(thread.status, thread.statusStartedAt, now) font-size=13 line-height="17px" font-weight=700 font-variant-numeric="tabular-nums"
-                else
-                  text compactAge(thread.activityAt, now) testId=`age-${thread.id}` font-size=13 line-height="23px" color=(sidebar and selected ? "muted" : sidebar ? "sidebar-muted" : "muted") font-variant-numeric="tabular-nums"
-            row align-items="center" gap=7 min-height=17 padding-left=28
-              if contentOnly and searchHits.filter(hit => hit.id == thread.id).length > 0
-                SearchExcerpt(hits=searchHits, id=thread.id, sidebar=sidebar, selected=selected)
-              else if thread.lastError != ""
-                text thread.lastError font-size=13 line-height="17px" color=(sidebar and selected ? "muted" : thread.status == "Limited" ? "status-warning" : "danger") flex=1 min-width=0 line-clamp=1
-              else if catalog.environments.length > 1
-                image `symbol:sf/${thread.machineSymbol}` width=12 height=12 font-size=12 color=(sidebar and selected ? "muted" : sidebar ? "sidebar-muted" : "muted")
-                text environmentLabel(catalog, thread.environmentId) font-size=13 line-height="17px" color=(sidebar and selected ? "muted" : sidebar ? "sidebar-muted" : "muted") flex=1 min-width=0 line-clamp=1
-              else
-                view flex=1
-              if thread.prBadgeNumber > 0
-                button press=openRowPr(thread.prBadgeProjectId, thread.prBadgeNumber, thread.prBadgeUrl) appearance="none" display="flex" align-items="center" gap=3 padding=0 flex-shrink=0 color=(sidebar and selected ? "muted" : prBadgeColor(thread.prBadgeState)) aria-label=`Pull request #${thread.prBadgeNumber}` testId=`pr-badge-${thread.id}`
-                  if thread.prBadgeCount > 1
-                    image "symbol:sf/square.3.layers.3d" width=12 height=12 color=(sidebar and selected ? "muted" : prBadgeColor(thread.prBadgeState))
+    column overflow="hidden" width="100%"
+      scroll swipeContent=`swipe-body-${thread.id}` swipeTrailing=`swipe-snooze-${thread.id} swipe-primary-${thread.id}` display="flex" flex-direction="row" padding-right=0 overflow-x="scroll" overflow-y="hidden" scrollbar-width="none" scroll-snap-type="x mandatory"
+        row id=`swipe-body-${thread.id}` width="100%" flex-shrink=0 scroll-snap-align="start"
+          button press=openThreadAt(path("thread", thread.id), jumpMessageId) contextmenu=aimPin(thread.id, thread.controls.accessKey, thread.pinRank < 0) contextPopover="thread-row-menu" appearance="none" testId=`thread-${thread.id}` width=(sidebar ? "calc(100% - 16px)" : "100%") box-sizing="border-box" text-align="left" margin=(sidebar ? "0 8px" : "0") border-radius=(sidebar ? 12 : 0) background-color=(sidebar and selected ? "thread-selected" : "transparent")
+            column flex=1 min-width=0 gap=3.5 opacity=(thread.working and not selected ? 0.55 : 1) padding=(sidebar ? "10px 12px" : "8.75px 17.5px")
+              row align-items="flex-start" gap=7 color=(sidebar and not selected ? "sidebar-foreground" : "foreground")
+                row height=23 align-items="center" flex-shrink=0
+                  ProjectIconView(kind=thread.projectIconKind, icon=thread.projectIcon, initials=thread.projectInitials, color=thread.projectIconColor, dimmed=false)
+                text thread.title aria-label=(thread.regeneratingTitle ? `${thread.title}, regenerating title` : thread.title) opacity=(thread.regeneratingTitle ? 0.55 : 1) font-size=16 line-height="23px" font-weight=(thread.working and not selected ? 400 : 500) flex=1 min-width=0 line-clamp=2
+                row align-items="center" gap=5.25 flex-shrink=0 min-height=23
+                  if thread.pinRank >= 0
+                    column width=11 height=23 flex-shrink=0 justify-content="center" testId=`pin-${thread.id}` aria-label="Pinned"
+                      if nativeMenus
+                        image "symbol:pin" width=11 height=11 font-size=11 color=(sidebar and selected ? "muted" : sidebar ? "sidebar-muted" : "muted")
+                      else
+                        svg viewBox="0 0 16 16" width=11 height=11 fill="none" stroke=(sidebar and selected ? "muted" : sidebar ? "sidebar-muted" : "muted") stroke-width=1.5 stroke-linejoin="round" stroke-linecap="round" aria-hidden=true
+                          path d="m6 1 6 2-1 1-1.5 4 1 2-7-2 .9-1.6L6.5 6 8 2.8ZM6.9 9.2 5 14.5"
+                  if thread.connectionBadge != ""
+                    row align-items="center" gap=3.5 min-height=23 color="muted"
+                      image "symbol:sf/wifi.slash" width=12 height=12
+                      text thread.connectionBadge font-size=12 line-height="16px" font-weight=500
+                  else if thread.status == "Woke"
+                    button press=dismissWake(thread.id, thread.wokeAt) appearance="none" display="flex" align-items="center" gap=3.5 min-height=23 padding=0 color=(sidebar and selected ? "foreground" : "status-warning") aria-label="Dismiss wake badge" testId=`woke-${thread.id}`
+                      image "symbol:sf/bell.badge" width=13 height=13 font-weight=600
+                      text "Woke" font-size=13 line-height="17px" font-weight=700
+                  else if thread.status != ""
+                    row align-items="center" gap=3.5 min-height=23 color=(sidebar and selected ? "foreground" : threadStatusColor(thread.status))
+                      image threadStatusSymbol(thread.status) width=13 height=13 font-weight=600
+                      text threadStatusLabel(thread.status, thread.statusStartedAt, now) font-size=13 line-height="17px" font-weight=700 font-variant-numeric="tabular-nums"
                   else
-                    image "assets/pull-request.png" width=12 height=12 -exact-tint-color=(sidebar and selected ? "muted" : prBadgeColor(thread.prBadgeState))
-                  text (thread.prBadgeCount > 1 ? `${thread.prBadgeCount}` : `${thread.prBadgeNumber}`) font-family="Menlo" font-size=12 line-height="16px" font-weight=500 font-variant-numeric="tabular-nums"
-              row align-items="center" gap=2 flex-shrink=0
-                for prev in thread.handoffProviders key=prev
-                  row width=6 overflow="hidden" opacity=0.3
-                    ProviderIcon(provider=prev, size=14)
-                ProviderIcon(provider=thread.provider, size=14)
-      button id=`swipe-snooze-${thread.id}` press=aimSwipeSnooze(thread.id, thread.controls.accessKey) popovertarget="row-snooze-menu" appearance="none" width=58 flex-shrink=0 scroll-snap-align="start" display="flex" flex-direction="column" align-items="center" justify-content="center" gap=3 aria-label="Snooze" testId=`swipe-snooze-${thread.id}`
-        row width=36 height=36 border-radius=18 background-color="control-secondary" align-items="center" justify-content="center"
-          image "symbol:sf/clock" width=15 height=15 color="foreground"
-        text "Snooze" font-size=11 line-height="13px" font-weight=500 color="muted"
-      button id=`swipe-primary-${thread.id}` press=triggerPrimary appearance="none" width=58 flex-shrink=0 scroll-snap-align="start" display="flex" flex-direction="column" align-items="center" justify-content="center" gap=3 aria-label=(thread.canSettle ? "Settle" : "Archive") testId=`swipe-primary-${thread.id}`
-        row width=36 height=36 border-radius=18 background-color="AccentColor" align-items="center" justify-content="center"
-          image (thread.canSettle ? "symbol:checkmark" : "symbol:sf/archivebox") width=15 height=15 color="white"
-        text (thread.canSettle ? "Settle" : "Archive") font-size=11 line-height="13px" font-weight=500 color="muted"
+                    text compactAge(thread.activityAt, now) testId=`age-${thread.id}` font-size=13 line-height="23px" color=(sidebar and selected ? "muted" : sidebar ? "sidebar-muted" : "muted") font-variant-numeric="tabular-nums"
+              row align-items="center" gap=7 min-height=17 padding-left=28
+                if contentOnly and searchHits.filter(hit => hit.id == thread.id).length > 0
+                  SearchExcerpt(hits=searchHits, id=thread.id, sidebar=sidebar, selected=selected)
+                else if thread.lastError != ""
+                  text thread.lastError font-size=13 line-height="17px" color=(sidebar and selected ? "muted" : thread.status == "Limited" ? "status-warning" : "danger") flex=1 min-width=0 line-clamp=1
+                else if catalog.environments.length > 1
+                  image `symbol:sf/${thread.machineSymbol}` width=12 height=12 font-size=12 color=(sidebar and selected ? "muted" : sidebar ? "sidebar-muted" : "muted")
+                  text environmentLabel(catalog, thread.environmentId) font-size=13 line-height="17px" color=(sidebar and selected ? "muted" : sidebar ? "sidebar-muted" : "muted") flex=1 min-width=0 line-clamp=1
+                else
+                  view flex=1
+                if thread.prBadgeNumber > 0
+                  button press=openRowPr(thread.prBadgeProjectId, thread.prBadgeNumber, thread.prBadgeUrl) appearance="none" display="flex" align-items="center" gap=3 padding=0 flex-shrink=0 color=(sidebar and selected ? "muted" : prBadgeColor(thread.prBadgeState)) aria-label=`Pull request #${thread.prBadgeNumber}` testId=`pr-badge-${thread.id}`
+                    if thread.prBadgeCount > 1
+                      image "symbol:sf/square.3.layers.3d" width=12 height=12 color=(sidebar and selected ? "muted" : prBadgeColor(thread.prBadgeState))
+                    else
+                      image "assets/pull-request.png" width=12 height=12 -exact-tint-color=(sidebar and selected ? "muted" : prBadgeColor(thread.prBadgeState))
+                    text (thread.prBadgeCount > 1 ? `${thread.prBadgeCount}` : `${thread.prBadgeNumber}`) font-family="Menlo" font-size=12 line-height="16px" font-weight=500 font-variant-numeric="tabular-nums"
+                row align-items="center" gap=2 flex-shrink=0
+                  for prev in thread.handoffProviders key=prev
+                    row width=6 overflow="hidden" opacity=0.3
+                      ProviderIcon(provider=prev, size=14)
+                  ProviderIcon(provider=thread.provider, size=14)
+        button id=`swipe-snooze-${thread.id}` press=aimSwipeSnooze(thread.id, thread.controls.accessKey) popovertarget="row-snooze-menu" appearance="none" width=58 flex-shrink=0 scroll-snap-align="start" display="flex" flex-direction="column" align-items="center" justify-content="center" gap=3 aria-label="Snooze" testId=`swipe-snooze-${thread.id}`
+          row width=36 height=36 border-radius=18 background-color="control-secondary" align-items="center" justify-content="center"
+            image "symbol:sf/clock" width=15 height=15 color="foreground"
+          text "Snooze" font-size=11 line-height="13px" font-weight=500 color="muted"
+        button id=`swipe-primary-${thread.id}` press=triggerPrimary appearance="none" width=58 flex-shrink=0 scroll-snap-align="start" display="flex" flex-direction="column" align-items="center" justify-content="center" gap=3 aria-label=(thread.canSettle ? "Settle" : "Archive") testId=`swipe-primary-${thread.id}`
+          row width=36 height=36 border-radius=18 background-color="AccentColor" align-items="center" justify-content="center"
+            image (thread.canSettle ? "symbol:checkmark" : "symbol:sf/archivebox") width=15 height=15 color="white"
+          text (thread.canSettle ? "Settle" : "Archive") font-size=11 line-height="13px" font-weight=500 color="muted"
 
 component ThreadSlimRow
   props
@@ -5221,25 +5429,26 @@ component ThreadSlimRow
     else
       settleRow(thread.id, thread.controls.accessKey, "unsettle", "")
   view
-    scroll swipeContent=`swipe-body-${thread.id}` swipeTrailing=(snoozed ? `swipe-primary-${thread.id}` : `swipe-snooze-${thread.id} swipe-primary-${thread.id}`) display="flex" flex-direction="row" padding-right=0 overflow-x="scroll" overflow-y="hidden" scrollbar-width="none" scroll-snap-type="x mandatory"
-      row id=`swipe-body-${thread.id}` width="100%" flex-shrink=0 scroll-snap-align="start"
-        button press=openThreadAt(path("thread", thread.id), jumpMessageId) contextmenu=aimPin(thread.id, thread.controls.accessKey, thread.pinRank < 0) contextPopover="thread-row-menu" appearance="none" testId=`thread-${thread.id}` width=(sidebar ? "calc(100% - 16px)" : "100%") box-sizing="border-box" text-align="left" margin=(sidebar ? "0 8px" : "0") border-radius=(sidebar ? 12 : 0) background-color=(sidebar and selected ? "thread-selected" : "transparent")
-          row flex=1 min-width=0 min-height=44 box-sizing="border-box" align-items="center" gap=7 padding=(sidebar ? "7px 10.5px" : "7px 17.5px")
-            ProjectIconView(kind=thread.projectIconKind, icon=thread.projectIcon, initials=thread.projectInitials, color=thread.projectIconColor, dimmed=true)
-            column flex=1 min-width=0
-              text thread.title aria-label=(thread.regeneratingTitle ? `${thread.title}, regenerating title` : thread.title) opacity=(thread.regeneratingTitle ? 0.55 : 1) font-size=16 line-height="23px" font-weight=400 line-clamp=1 color=(sidebar and selected ? "foreground" : sidebar ? "sidebar-muted" : "muted")
-              if contentOnly
-                SearchExcerpt(hits=searchHits, id=thread.id, sidebar=sidebar, selected=selected)
-            text (snoozed ? wakeLabelAt(thread.wakeAt, now) : compactAge(thread.activityAt, now)) testId=`${snoozed ? "wake" : "age"}-${thread.id}` font-family="Menlo" font-size="0.875rem" line-height="1.1875rem" color=(sidebar and selected ? "muted" : sidebar ? "sidebar-muted" : "foreground-tertiary") font-variant-numeric="tabular-nums"
-      if not snoozed
-        button id=`swipe-snooze-${thread.id}` press=aimSwipeSnooze(thread.id, thread.controls.accessKey) popovertarget="row-snooze-menu" appearance="none" width=58 flex-shrink=0 scroll-snap-align="start" display="flex" flex-direction="column" align-items="center" justify-content="center" gap=2 aria-label="Snooze" testId=`swipe-snooze-${thread.id}`
-          row width=28 height=28 border-radius=14 background-color="control-secondary" align-items="center" justify-content="center"
-            image "symbol:sf/clock" width=13 height=13 color="foreground"
-          text "Snooze" font-size=11 line-height="13px" font-weight=500 color="muted"
-      button id=`swipe-primary-${thread.id}` press=triggerPrimary appearance="none" width=58 flex-shrink=0 scroll-snap-align="start" display="flex" flex-direction="column" align-items="center" justify-content="center" gap=2 aria-label=(snoozed ? "Wake" : "Un-settle") testId=`swipe-primary-${thread.id}`
-        row width=28 height=28 border-radius=14 background-color="AccentColor" align-items="center" justify-content="center"
-          image (snoozed ? "symbol:sf/clock" : "symbol:sf/arrow.uturn.backward") width=13 height=13 color="white"
-        text (snoozed ? "Wake" : "Un-settle") font-size=11 line-height="13px" font-weight=500 color="muted"
+    column overflow="hidden" width="100%"
+      scroll swipeContent=`swipe-body-${thread.id}` swipeTrailing=(snoozed ? `swipe-primary-${thread.id}` : `swipe-snooze-${thread.id} swipe-primary-${thread.id}`) display="flex" flex-direction="row" padding-right=0 overflow-x="scroll" overflow-y="hidden" scrollbar-width="none" scroll-snap-type="x mandatory"
+        row id=`swipe-body-${thread.id}` width="100%" flex-shrink=0 scroll-snap-align="start"
+          button press=openThreadAt(path("thread", thread.id), jumpMessageId) contextmenu=aimPin(thread.id, thread.controls.accessKey, thread.pinRank < 0) contextPopover="thread-row-menu" appearance="none" testId=`thread-${thread.id}` width=(sidebar ? "calc(100% - 16px)" : "100%") box-sizing="border-box" text-align="left" margin=(sidebar ? "0 8px" : "0") border-radius=(sidebar ? 12 : 0) background-color=(sidebar and selected ? "thread-selected" : "transparent")
+            row flex=1 min-width=0 min-height=44 box-sizing="border-box" align-items="center" gap=7 padding=(sidebar ? "7px 10.5px" : "7px 17.5px")
+              ProjectIconView(kind=thread.projectIconKind, icon=thread.projectIcon, initials=thread.projectInitials, color=thread.projectIconColor, dimmed=true)
+              column flex=1 min-width=0
+                text thread.title aria-label=(thread.regeneratingTitle ? `${thread.title}, regenerating title` : thread.title) opacity=(thread.regeneratingTitle ? 0.55 : 1) font-size=16 line-height="23px" font-weight=400 line-clamp=1 color=(sidebar and selected ? "foreground" : sidebar ? "sidebar-muted" : "muted")
+                if contentOnly
+                  SearchExcerpt(hits=searchHits, id=thread.id, sidebar=sidebar, selected=selected)
+              text (snoozed ? wakeLabelAt(thread.wakeAt, now) : compactAge(thread.activityAt, now)) testId=`${snoozed ? "wake" : "age"}-${thread.id}` font-family="Menlo" font-size="0.875rem" line-height="1.1875rem" color=(sidebar and selected ? "muted" : sidebar ? "sidebar-muted" : "foreground-tertiary") font-variant-numeric="tabular-nums"
+        if not snoozed
+          button id=`swipe-snooze-${thread.id}` press=aimSwipeSnooze(thread.id, thread.controls.accessKey) popovertarget="row-snooze-menu" appearance="none" width=58 flex-shrink=0 scroll-snap-align="start" display="flex" flex-direction="column" align-items="center" justify-content="center" gap=2 aria-label="Snooze" testId=`swipe-snooze-${thread.id}`
+            row width=28 height=28 border-radius=14 background-color="control-secondary" align-items="center" justify-content="center"
+              image "symbol:sf/clock" width=13 height=13 color="foreground"
+            text "Snooze" font-size=11 line-height="13px" font-weight=500 color="muted"
+        button id=`swipe-primary-${thread.id}` press=triggerPrimary appearance="none" width=58 flex-shrink=0 scroll-snap-align="start" display="flex" flex-direction="column" align-items="center" justify-content="center" gap=2 aria-label=(snoozed ? "Wake" : "Un-settle") testId=`swipe-primary-${thread.id}`
+          row width=28 height=28 border-radius=14 background-color="AccentColor" align-items="center" justify-content="center"
+            image (snoozed ? "symbol:sf/clock" : "symbol:sf/arrow.uturn.backward") width=13 height=13 color="white"
+          text (snoozed ? "Wake" : "Un-settle") font-size=11 line-height="13px" font-weight=500 color="muted"
 
 component ThreadList
   props
@@ -5309,14 +5518,15 @@ component ThreadList
               text "Unsent" font-size=13 line-height="17px" font-weight=500 color="foreground-tertiary"
               view flex=1 height=1 background-color=(sidebar ? "drawer-border" : "edge")
           for draft, index in drafts key=draft.key
-            scroll swipeContent=`swipe-draft-${draft.key}` swipeTrailing=`swipe-draft-discard-${draft.key}` display="flex" flex-direction="row" padding-right=0 overflow-x="scroll" overflow-y="hidden" scrollbar-width="none" scroll-snap-type="x mandatory"
-              row id=`swipe-draft-${draft.key}` width="100%" flex-shrink=0 scroll-snap-align="start"
-                row press=openDraft(draft.key, draft.kind, draft.threadId) contextmenu=aimDraft(draft.key, draft.kind) contextPopover="draft-menu" role="button" width=(sidebar ? "calc(100% - 16px)" : "100%") box-sizing="border-box" margin=(sidebar ? "0 8px" : "0") border-radius=(sidebar ? 12 : 0) background-color=(sidebar and selectedId == draft.key ? "thread-selected" : "transparent") aria-label=draft.title testId=`home-draft-${draft.key}`
-                  HomeDraftRowContent(draft=draft, sidebar=sidebar, selected=(sidebar and selectedId == draft.key), showEnvironment=(catalog.environments.length > 1), last=(index == drafts.length - 1), hasFollowingThread=(activeThreads.length > 0))
-              button id=`swipe-draft-discard-${draft.key}` press=discardDraft(draft.key, draft.kind) appearance="none" width=58 flex-shrink=0 scroll-snap-align="start" display="flex" flex-direction="column" align-items="center" justify-content="center" gap=3 aria-label=(draft.kind == "unsent" ? "Delete" : "Discard") testId=`home-draft-${draft.key}-discard`
-                row width=36 height=36 border-radius=18 background-color="danger" align-items="center" justify-content="center"
-                  image "symbol:delete" width=15 height=15 color="white"
-                text (draft.kind == "unsent" ? "Delete" : "Discard") font-size=11 line-height="13px" font-weight=500 color="danger"
+            column overflow="hidden" width="100%"
+              scroll swipeContent=`swipe-draft-${draft.key}` swipeTrailing=`swipe-draft-discard-${draft.key}` display="flex" flex-direction="row" padding-right=0 overflow-x="scroll" overflow-y="hidden" scrollbar-width="none" scroll-snap-type="x mandatory"
+                row id=`swipe-draft-${draft.key}` width="100%" flex-shrink=0 scroll-snap-align="start"
+                  row press=openDraft(draft.key, draft.kind, draft.threadId) contextmenu=aimDraft(draft.key, draft.kind) contextPopover="draft-menu" role="button" width=(sidebar ? "calc(100% - 16px)" : "100%") box-sizing="border-box" margin=(sidebar ? "0 8px" : "0") border-radius=(sidebar ? 12 : 0) background-color=(sidebar and selectedId == draft.key ? "thread-selected" : "transparent") aria-label=draft.title testId=`home-draft-${draft.key}`
+                    HomeDraftRowContent(draft=draft, sidebar=sidebar, selected=(sidebar and selectedId == draft.key), showEnvironment=(catalog.environments.length > 1), last=(index == drafts.length - 1), hasFollowingThread=(activeThreads.length > 0))
+                button id=`swipe-draft-discard-${draft.key}` press=discardDraft(draft.key, draft.kind) appearance="none" width=58 flex-shrink=0 scroll-snap-align="start" display="flex" flex-direction="column" align-items="center" justify-content="center" gap=3 aria-label=(draft.kind == "unsent" ? "Delete" : "Discard") testId=`home-draft-${draft.key}-discard`
+                  row width=36 height=36 border-radius=18 background-color="danger" align-items="center" justify-content="center"
+                    image "symbol:delete" width=15 height=15 color="white"
+                  text (draft.kind == "unsent" ? "Delete" : "Discard") font-size=11 line-height="13px" font-weight=500 color="danger"
       section
         if searching and searchIncomplete
           text "Some environments could not search messages." font="-exact-footnote" color="muted" text-align="center"
@@ -5447,8 +5657,11 @@ component PullIdentity
           text detail.counts.files color="muted" font-size="0.75rem" testId="pull-request-change-counts"
       text pull.title role="heading" aria-level=2 user-select="text" font-size="1.25rem" line-height="1.75rem" font-weight=700 overflow-wrap="break-word" testId="pull-identity-title"
       row align-items="center" gap=7 min-width=0
-        column width=20 height=20 border-radius=10 background-color="card" align-items="center" justify-content="center" flex-shrink=0 aria-hidden=true
-          text pull.row.initial font-size=9 font-weight=500 color="muted"
+        column width=20 height=20 border-radius=10 overflow="hidden" background-color="card" align-items="center" justify-content="center" flex-shrink=0 aria-hidden=true
+          if pull.row.avatarUrl != ""
+            image pull.row.avatarUrl width=20 height=20 object-fit="cover" border-radius=10
+          else
+            text pull.row.initial font-size=9 font-weight=500 color="muted"
         text (author != "" ? author : "Unknown author") flex=1 min-width=0 font-size="0.8125rem" font-weight=500 line-clamp=1 testId="pull-identity-author"
         if pull.row.updatedMs > 0
           text `Updated ${compactAge(pull.row.updatedMs, now)} ago` min-width=0 max-width="55%" text-align="right" color="muted" font-size="0.75rem" line-clamp=1 testId="pull-identity-updated"

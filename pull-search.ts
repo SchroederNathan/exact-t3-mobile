@@ -67,8 +67,14 @@ export function pullListPredicate(page: Record<string, unknown>, state: string, 
       if (!actor || actor !== (requested === "me" ? viewer : requested)) return false;
     }
     if ((filters.draft === "only" && !entry.isDraft) || (filters.draft === "hide" && entry.isDraft)) return false;
-    if (filters.review && entry.reviewDecision && entry.reviewDecision !== filters.review) return false;
-    if (filters.checks && entry.checksState && entry.checksState !== filters.checks) return false;
+    if (filters.review && entry.reviewDecision !== undefined) {
+      const decision = typeof entry.reviewDecision === "string" && entry.reviewDecision ? entry.reviewDecision : "none";
+      if (decision !== filters.review) return false;
+    }
+    if (filters.checks && entry.checksState !== undefined) {
+      const checksState = typeof entry.checksState === "string" ? entry.checksState : "";
+      if (checksState !== filters.checks) return false;
+    }
     const labels = (Array.isArray(entry.labels) ? entry.labels : []).map(label => lower(record(label).name));
     if (filters.labels?.some(group => !group.some(name => labels.includes(lower(name)))) || filters.excludedLabels?.some(name => labels.includes(lower(name)))) return false;
     if (!local.has(entry.host) || !words.length) return true;

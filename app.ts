@@ -2322,7 +2322,10 @@ const sources: Sources = {
   switchGitRef: async ([id, refName], _store, _storage, native) => {
     try {
       const identity = threadIdentity(id);
-      await awaitReply(sessionFor(identity.environmentId).switchGitRef(identity.threadId, refName), native);
+      const session = sessionFor(identity.environmentId);
+      const result = await awaitReply(session.switchGitRef(identity.threadId, refName), native);
+      const branch = string(object(result).refName) || refName.replace(/^origin\//, "");
+      await awaitReply(session.updateThreadMetadata(identity.threadId, { branch }), native).catch(() => {});
       return { ok: true, error: "" };
     } catch (error) {
       return { ok: false, error: error instanceof Error ? error.message : "The branch could not be switched." };
@@ -2472,15 +2475,43 @@ const sources: Sources = {
     const scope = project ? threadIdentity(project) : null;
     const responses = await Promise.all(ids.filter(id=>!scope || scope.environmentId===id).map(async environmentId => {
       try {
-        const {page, hasMore, moreError} = await readPullRequestData(environmentId, store, native, session => {
+        const {page, hasMore, moreError, statsByKey} = await readPullRequestData(environmentId, store, native, async session => {
           const pages = pullPages.get(session) ?? new PullPages();
           pullPages.set(session, pages);
-          return pages.read(JSON.stringify([session.controlAccessKey(), state, involvement, search, project, labels, author]), index, request => session.listPullRequests(state, involvement, search, request, scope?.threadId,labels,author));
+          const result = await pages.read(JSON.stringify([session.controlAccessKey(), state, involvement, search, project, labels, author]), index, request => session.listPullRequests(state, involvement, search, request, scope?.threadId,labels,author));
+          const statsByKey = new Map<string, { additions: number; deletions: number }>();
+          const rawEntries = Array.isArray(result.page.entries) ? result.page.entries : [];
+          const refsNeedingStats = rawEntries
+            .map((entry: unknown) => object(entry))
+            .filter((raw) => Number(raw.additions ?? 0) === 0 && Number(raw.deletions ?? 0) === 0 && string(raw.projectId) && string(raw.repository) && Number(raw.number) > 0)
+            .map((raw) => ({
+              projectId: string(raw.projectId),
+              ...(string(raw.host) ? { host: string(raw.host) } : {}),
+              repository: string(raw.repository),
+              number: Number(raw.number),
+            }));
+          if (refsNeedingStats.length > 0) {
+            try {
+              const statResult = await session.listPullRequestStats(refsNeedingStats);
+              for (const rawStat of Array.isArray(statResult.stats) ? statResult.stats : []) {
+                const stat = object(rawStat);
+                const key = `${string(stat.projectId)}:${string(stat.repository)}:${Number(stat.number)}`;
+                statsByKey.set(key, {
+                  additions: Number(stat.additions ?? 0),
+                  deletions: Number(stat.deletions ?? 0),
+                });
+              }
+            } catch {}
+          }
+          return { ...result, statsByKey };
         });
         const matches = pullListPredicate(page, state, involvement, search,labels,author);
         const items = (Array.isArray(page.entries) ? page.entries : []).flatMap((entry: unknown) => {
             const raw = object(entry);
-            return (!scope || raw.projectId === scope.threadId) && matches(raw) ? projectPull(raw, environmentId) : [];
+            const statKey = `${string(raw.projectId)}:${string(raw.repository)}:${Number(raw.number)}`;
+            const stat = statsByKey.get(statKey);
+            const enriched = stat ? { ...raw, additions: stat.additions, deletions: stat.deletions } : raw;
+            return (!scope || raw.projectId === scope.threadId) && matches(enriched) ? projectPull(enriched, environmentId) : [];
         });
         const errors = (Array.isArray(page.errors) ? page.errors : []).map((failure: unknown) => {
           const raw = object(failure);
@@ -2494,6 +2525,54 @@ const sources: Sources = {
     const items = responses.flatMap(result => result.items).sort((left, right) =>
       (Date.parse(right.updatedAt) || 0) - (Date.parse(left.updatedAt) || 0) || left.routeKey.localeCompare(right.routeKey) || right.number - left.number);
     return {ready: true, error: responses.flatMap(result => result.errors).join("\n"), items, hasMore:responses.some(result => result.hasMore), moreError:responses.map(result => result.moreError).filter(Boolean).join("\n")};
+  },
+  postPullRequestComment: async ([matches, body], store, _storage, native) => {
+    const ref = matches[0];
+    if (!ref || !body.trim()) return { ok: false, error: "Write a comment before posting." };
+    try {
+      await readPullRequestData(ref.environmentId, store, native, async (session, _token, auth) => {
+        if (!sessionScope(auth, "source-control:write")) throw new Error("This connection cannot comment on pull requests.");
+        return session.commentPullRequest(ref.projectId, ref.repository, ref.number, body.trim(), ref.host);
+      });
+      return { ok: true, error: "" };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : "Could not post comment." };
+    }
+  },
+  submitPullRequestReview: async ([matches, verdict, body], store, _storage, native) => {
+    const ref = matches[0];
+    if (!ref) return { ok: false, error: "Pull request unavailable." };
+    const normalized = verdict === "approve" || verdict === "request-changes" ? verdict : "comment";
+    if (normalized !== "approve" && !body.trim()) {
+      return { ok: false, error: "Add a review comment before submitting." };
+    }
+    try {
+      await readPullRequestData(ref.environmentId, store, native, async (session, _token, auth) => {
+        if (!sessionScope(auth, "source-control:write")) throw new Error("This connection cannot submit reviews.");
+        return session.submitPullRequestReview(ref.projectId, ref.repository, ref.number, normalized, body.trim(), ref.host);
+      });
+      return { ok: true, error: "" };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : "Could not submit review." };
+    }
+  },
+  runPullRequestAction: async ([matches, action, mergeMethod], store, _storage, native) => {
+    const ref = matches[0];
+    if (!ref) return { ok: false, error: "Pull request unavailable." };
+    const validAction = ["merge", "ready", "draft", "close", "reopen", "delete-branch", "update-branch"].includes(action)
+      ? (action as "merge" | "ready" | "draft" | "close" | "reopen" | "delete-branch" | "update-branch")
+      : null;
+    if (!validAction) return { ok: false, error: "Unsupported pull request action." };
+    const method = mergeMethod === "squash" || mergeMethod === "rebase" || mergeMethod === "merge" ? mergeMethod : undefined;
+    try {
+      await readPullRequestData(ref.environmentId, store, native, async (session, _token, auth) => {
+        if (!sessionScope(auth, "source-control:write")) throw new Error("This connection cannot change pull requests.");
+        return session.runPullRequestAction(ref.projectId, ref.repository, ref.number, validAction, ref.host, method);
+      });
+      return { ok: true, error: "" };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : "Pull request action failed." };
+    }
   },
   parsePullLink: ([key, number]) => {
     const ref = decodePullRoute(key, number);
@@ -2729,6 +2808,25 @@ const sources: Sources = {
     } catch (error) {
       return { ok: false, error: error instanceof Error ? error.message : "Could not clear terminal." };
     }
+  },
+  closeTerminalSession: async ([id, terminalId], _store, _storage, native) => {
+    try {
+      const identity = threadIdentity(id);
+      return await awaitReply(sessionFor(identity.environmentId).closeTerminal(identity.threadId, terminalId), native);
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : "Could not close terminal." };
+    }
+  },
+  loadTerminalHost: ([id]) => {
+    if (!id) return { os: "unknown" };
+    try {
+      const identity = threadIdentity(id);
+      const os = sessionFor(identity.environmentId).serverOverview().os.toLowerCase();
+      if (os.includes("darwin") || os.includes("mac")) return { os: "mac" };
+      if (os.includes("win")) return { os: "windows" };
+      if (os) return { os: "linux" };
+    } catch {}
+    return { os: "unknown" };
   },
   runTerminalScript: async ([id, scriptId], _store, _storage, native) => {
     try {
