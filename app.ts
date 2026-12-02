@@ -1,6 +1,6 @@
 import type { Answer, NativeModule, Result, Sources, Storage, Store } from "./app.contract.d.ts";
 import { TableLayouts } from "./table-layout";
-import { usageWindow } from "./usage";
+import { emptyMergedUsage, mergeEnvironmentUsage, usageWindow } from "./usage";
 import { poolLimitReports } from "./limit-pools";
 import { pullCounts, pullRow } from "./pull-row";
 import { activityEvents, activityTimeline } from "./pull-activity";
@@ -1978,39 +1978,248 @@ const sources: Sources = {
     return { ...catalog, modelDraftRevision };
   },
 
-  loadUsage: async ([environments, days, refresh, now], store, _storage, native) => {
-    if (!environments.length) return [];
-    const window = usageWindow(days === 1 || days === 7 || days === 90 ? days : 30,
-      new Date(now), Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC");
+  loadUsage: async ([environments, environmentFilter, days, refresh, now], store, _storage, native) => {
     const tokens = credentials(store);
-    return Promise.all(environments.map(async ({ id, label, enabled, status }) => {
-      const row = { id, label, cost: "", tokens: "", sessions: "", note: "", error: "",
-        chart: { periods: [], legend: [], nativeSeries: "[]", startLabel: "", endLabel: "", hasActivity: false, notice: "" } };
-      if (!enabled || status !== "Connected" || !tokens[id])
-        return { ...row, error: enabled ? "Waiting for connection…" : "Environment disabled." };
+    const selected = environments.filter(
+      (env) => env.enabled && (environmentFilter === "" || env.id === environmentFilter),
+    );
+    if (!selected.length) return emptyMergedUsage();
+    const connected = selected.filter((env) => env.status === "Connected" && Boolean(tokens[env.id]));
+    if (!connected.length) {
+      return emptyMergedUsage("Waiting for connection…");
+    }
+    const window = usageWindow(
+      days === 1 || days === 7 || days === 90 ? days : 30,
+      new Date(now),
+      Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+    );
+    const entries = await Promise.all(
+      connected.map(async ({ id, label }) => {
+        try {
+          const session = sessionFor(id);
+          const generation = session.controlAccessKey();
+          const auth = await readJson(`${session.environment.url}/api/auth/session`, {
+            headers: { Authorization: `Bearer ${tokens[id]}` },
+          });
+          if (!sessionScope(auth, "diagnostics:read")) {
+            return {
+              environmentId: id,
+              label,
+              error: "This connection does not have permission to read usage.",
+            };
+          }
+          if (!generation || generation !== session.controlAccessKey() || session !== sessionFor(id)) {
+            return {
+              environmentId: id,
+              label,
+              error: "The environment connection changed. Refresh usage.",
+            };
+          }
+          const summary = await awaitReply(session.readUsageRaw(window, refresh > 0), native);
+          if (generation !== session.controlAccessKey() || session !== sessionFor(id)) {
+            return {
+              environmentId: id,
+              label,
+              error: "The environment connection changed. Refresh usage.",
+            };
+          }
+          return { environmentId: id, label, summary };
+        } catch (error) {
+          return {
+            environmentId: id,
+            label,
+            error: error instanceof Error ? error.message : "This environment could not report usage.",
+          };
+        }
+      }),
+    );
+    let nativeChart = false;
+    if (entries.some((entry) => !entry.error)) {
       try {
-        const session = sessionFor(id);
-        const generation = session.controlAccessKey();
-        const auth = await readJson(`${session.environment.url}/api/auth/session`, {
-          headers: { Authorization: `Bearer ${tokens[id]}` },
-        });
-        if (!sessionScope(auth, "diagnostics:read"))
-          return { ...row, error: "This connection does not have permission to read usage." };
-        if (!generation || generation !== session.controlAccessKey() || session !== sessionFor(id))
-          return { ...row, error: "The environment connection changed. Refresh usage." };
-        const result = await awaitReply(session.readUsage(window, refresh > 0), native);
-        if (generation !== session.controlAccessKey() || session !== sessionFor(id))
-          return { ...row, error: "The environment connection changed. Refresh usage." };
-        return {
-          ...row, chart: { ...result.chart, nativeSeries: native?.available ? JSON.stringify(result.chart.periods) : "[]" }, cost: result.priced ? `$${result.cost.toFixed(2)}` : "Unpriced",
-          tokens: result.tokens.toLocaleString(), sessions: `Across ${result.sessions.toLocaleString()} ${result.sessions === 1 ? "session" : "sessions"}`,
-          note: [result.partial ? "Some sources could not report complete usage." : "",
-            result.unpriced > 0 ? "Some records have no known price." : ""].filter(Boolean).join(" "),
-        };
-      } catch (error) {
-        return { ...row, error: error instanceof Error ? error.message : "This environment could not report usage." };
+        nativeChart = Boolean(native?.available);
+      } catch {
+        nativeChart = false;
       }
-    }));
+    }
+    return mergeEnvironmentUsage(entries, window, nativeChart);
+  },
+
+  loadLimitPools: ([environmentFilter, _refresh, _catalog, now]) => {
+    const active = allSessions().filter(
+      (session) => environmentFilter === "" || session.environment.id === environmentFilter,
+    );
+    return poolLimitReports(
+      active.flatMap((session) => session.subscriptionLimits()),
+      now,
+    );
+  },
+
+  refreshUsageLimits: async ([environments, environmentFilter], _store, _storage, native) => {
+    const targets = environments.filter(
+      (env) => env.enabled && env.status === "Connected" && (environmentFilter === "" || env.id === environmentFilter),
+    );
+    if (!targets.length) return { ok: true, error: "" };
+    const failures: string[] = [];
+    await Promise.all(
+      targets.map(async (env) => {
+        try {
+          await awaitReply(sessionFor(env.id).refreshUsageLimits(), native);
+        } catch (error) {
+          failures.push(
+            targets.length > 1
+              ? `${env.label}: ${error instanceof Error ? error.message : "Refresh failed"}`
+              : error instanceof Error
+                ? error.message
+                : "Could not refresh subscription limits.",
+          );
+        }
+      }),
+    );
+    return { ok: failures.length === 0, error: failures.join("\n") };
+  },
+
+  answerUsageAccess: async ([environmentId, instanceId, driver, allow], _store, _storage, native) => {
+    try {
+      await awaitReply(
+        sessionFor(environmentId).grantUsageAccess(instanceId, driver, allow ? "allowed" : "denied"),
+        native,
+      );
+      return { ok: true, error: "" };
+    } catch (error) {
+      return {
+        ok: false,
+        error: error instanceof Error ? error.message : "Could not save usage access.",
+      };
+    }
+  },
+
+  loadArchivedThreads: async ([environmentIds, query, sortOrder, _revision], _store, _storage, native) => {
+    if (!environmentIds.length) {
+      return { groups: [], totalCount: 0, error: "" };
+    }
+    const errors: string[] = [];
+    const results = await Promise.all(
+      environmentIds.map(async (envId) => {
+        try {
+          return await awaitReply(sessionFor(envId).listArchivedThreads(), native);
+        } catch (error) {
+          errors.push(error instanceof Error ? error.message : "Could not load archived threads.");
+          return [];
+        }
+      }),
+    );
+    const needle = query.trim().toLowerCase();
+    const filtered = results.flat().filter((row) => {
+      if (!needle) return true;
+      return (
+        row.title.toLowerCase().includes(needle) ||
+        row.projectTitle.toLowerCase().includes(needle) ||
+        row.branch.toLowerCase().includes(needle) ||
+        row.environmentLabel.toLowerCase().includes(needle)
+      );
+    });
+    filtered.sort((left, right) => {
+      const diff =
+        sortOrder === "oldest"
+          ? left.archivedAt - right.archivedAt
+          : right.archivedAt - left.archivedAt;
+      return diff || left.id.localeCompare(right.id);
+    });
+    const byProject = new Map<
+      string,
+      {
+        key: string;
+        projectId: string;
+        projectTitle: string;
+        projectIconKind: string;
+        projectIconValue: string;
+        projectIconColor: string;
+        projectFavicon: string;
+        environmentId: string;
+        environmentLabel: string;
+        machineSymbol: string;
+        threads: typeof filtered;
+      }
+    >();
+    for (const row of filtered) {
+      const key = `${row.environmentId}:${row.projectId}`;
+      const existing = byProject.get(key);
+      if (existing) {
+        existing.threads.push(row);
+      } else {
+        byProject.set(key, {
+          key,
+          projectId: row.projectId,
+          projectTitle: row.projectTitle,
+          projectIconKind: row.projectIconKind,
+          projectIconValue: row.projectIconValue,
+          projectIconColor: row.projectIconColor,
+          projectFavicon: row.projectFavicon,
+          environmentId: row.environmentId,
+          environmentLabel: row.environmentLabel,
+          machineSymbol: row.machineSymbol,
+          threads: [row],
+        });
+      }
+    }
+    return {
+      groups: [...byProject.values()],
+      totalCount: filtered.length,
+      error: errors.join("\n"),
+    };
+  },
+
+  unarchiveRowThread: async ([id, key], store, _storage, native) => {
+    try {
+      const { session, threadId, auth } = await authorizeRow(id, key, store);
+      await awaitReply(session.unarchiveThread(threadId, key, auth), native);
+      return { ok: true, error: "" };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : "Could not unarchive thread." };
+    }
+  },
+
+  loadSettingsOverview: ([environmentFilter, _revision, _catalog]) => {
+    const active = allSessions().filter(
+      (session) => environmentFilter === "" || session.environment.id === environmentFilter,
+    );
+    const servers = active.map((session) => session.serverOverview());
+    const providers = servers.flatMap((server) => server.providers);
+    return {
+      servers,
+      providers,
+      cachedEnvironments: Object.keys(shellCacheByEnvironment).length,
+      cachedShellSizeBytes: JSON.stringify(shellCacheByEnvironment).length,
+    };
+  },
+
+  updateEnvironmentSetting: async ([environmentId, field, value], _store, _storage, native) => {
+    try {
+      const session = sessionFor(environmentId);
+      let patch: Record<string, unknown> = {};
+      if (field === "pullRequestRouting") patch = { pullRequestRouting: value };
+      else if (field === "defaultRuntimeMode") patch = { defaultRuntimeMode: value };
+      else if (field === "defaultWorkspaceMode") patch = { defaultWorkspaceMode: value };
+      else if (field === "linkedEnvironmentsEnabled") patch = { linkedEnvironmentsEnabled: value === "true" };
+      else if (field === "ghqCloneLayout") patch = { ghqCloneLayout: value === "true" };
+      else if (field === "worktreeBranchPrefix") patch = { worktreeBranchPrefix: value };
+      else return { ok: false, error: "Unsupported setting." };
+      await awaitReply(session.updateServerSettings(patch), native);
+      return { ok: true, error: "" };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : "Could not update setting." };
+    }
+  },
+
+  clearClientCache: async (_args, _store, storage) => {
+    try {
+      shellCacheByEnvironment = {};
+      savedShellRevisions.clear();
+      queueShellCacheWrite(storage);
+      return { ok: true, error: "" };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : "Could not clear cached data." };
+    }
   },
 
   loadGitStatus: async ([id, _revision, draftEnvironmentId, draftCwd], _store, _storage, native) => {
@@ -2113,7 +2322,10 @@ const sources: Sources = {
   switchGitRef: async ([id, refName], _store, _storage, native) => {
     try {
       const identity = threadIdentity(id);
-      await awaitReply(sessionFor(identity.environmentId).switchGitRef(identity.threadId, refName), native);
+      const session = sessionFor(identity.environmentId);
+      const result = await awaitReply(session.switchGitRef(identity.threadId, refName), native);
+      const branch = string(object(result).refName) || refName.replace(/^origin\//, "");
+      await awaitReply(session.updateThreadMetadata(identity.threadId, { branch }), native).catch(() => {});
       return { ok: true, error: "" };
     } catch (error) {
       return { ok: false, error: error instanceof Error ? error.message : "The branch could not be switched." };
@@ -2263,15 +2475,43 @@ const sources: Sources = {
     const scope = project ? threadIdentity(project) : null;
     const responses = await Promise.all(ids.filter(id=>!scope || scope.environmentId===id).map(async environmentId => {
       try {
-        const {page, hasMore, moreError} = await readPullRequestData(environmentId, store, native, session => {
+        const {page, hasMore, moreError, statsByKey} = await readPullRequestData(environmentId, store, native, async session => {
           const pages = pullPages.get(session) ?? new PullPages();
           pullPages.set(session, pages);
-          return pages.read(JSON.stringify([session.controlAccessKey(), state, involvement, search, project, labels, author]), index, request => session.listPullRequests(state, involvement, search, request, scope?.threadId,labels,author));
+          const result = await pages.read(JSON.stringify([session.controlAccessKey(), state, involvement, search, project, labels, author]), index, request => session.listPullRequests(state, involvement, search, request, scope?.threadId,labels,author));
+          const statsByKey = new Map<string, { additions: number; deletions: number }>();
+          const rawEntries = Array.isArray(result.page.entries) ? result.page.entries : [];
+          const refsNeedingStats = rawEntries
+            .map((entry: unknown) => object(entry))
+            .filter((raw) => Number(raw.additions ?? 0) === 0 && Number(raw.deletions ?? 0) === 0 && string(raw.projectId) && string(raw.repository) && Number(raw.number) > 0)
+            .map((raw) => ({
+              projectId: string(raw.projectId),
+              ...(string(raw.host) ? { host: string(raw.host) } : {}),
+              repository: string(raw.repository),
+              number: Number(raw.number),
+            }));
+          if (refsNeedingStats.length > 0) {
+            try {
+              const statResult = await session.listPullRequestStats(refsNeedingStats);
+              for (const rawStat of Array.isArray(statResult.stats) ? statResult.stats : []) {
+                const stat = object(rawStat);
+                const key = `${string(stat.projectId)}:${string(stat.repository)}:${Number(stat.number)}`;
+                statsByKey.set(key, {
+                  additions: Number(stat.additions ?? 0),
+                  deletions: Number(stat.deletions ?? 0),
+                });
+              }
+            } catch {}
+          }
+          return { ...result, statsByKey };
         });
         const matches = pullListPredicate(page, state, involvement, search,labels,author);
         const items = (Array.isArray(page.entries) ? page.entries : []).flatMap((entry: unknown) => {
             const raw = object(entry);
-            return (!scope || raw.projectId === scope.threadId) && matches(raw) ? projectPull(raw, environmentId) : [];
+            const statKey = `${string(raw.projectId)}:${string(raw.repository)}:${Number(raw.number)}`;
+            const stat = statsByKey.get(statKey);
+            const enriched = stat ? { ...raw, additions: stat.additions, deletions: stat.deletions } : raw;
+            return (!scope || raw.projectId === scope.threadId) && matches(enriched) ? projectPull(enriched, environmentId) : [];
         });
         const errors = (Array.isArray(page.errors) ? page.errors : []).map((failure: unknown) => {
           const raw = object(failure);
@@ -2285,6 +2525,54 @@ const sources: Sources = {
     const items = responses.flatMap(result => result.items).sort((left, right) =>
       (Date.parse(right.updatedAt) || 0) - (Date.parse(left.updatedAt) || 0) || left.routeKey.localeCompare(right.routeKey) || right.number - left.number);
     return {ready: true, error: responses.flatMap(result => result.errors).join("\n"), items, hasMore:responses.some(result => result.hasMore), moreError:responses.map(result => result.moreError).filter(Boolean).join("\n")};
+  },
+  postPullRequestComment: async ([matches, body], store, _storage, native) => {
+    const ref = matches[0];
+    if (!ref || !body.trim()) return { ok: false, error: "Write a comment before posting." };
+    try {
+      await readPullRequestData(ref.environmentId, store, native, async (session, _token, auth) => {
+        if (!sessionScope(auth, "source-control:write")) throw new Error("This connection cannot comment on pull requests.");
+        return session.commentPullRequest(ref.projectId, ref.repository, ref.number, body.trim(), ref.host);
+      });
+      return { ok: true, error: "" };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : "Could not post comment." };
+    }
+  },
+  submitPullRequestReview: async ([matches, verdict, body], store, _storage, native) => {
+    const ref = matches[0];
+    if (!ref) return { ok: false, error: "Pull request unavailable." };
+    const normalized = verdict === "approve" || verdict === "request-changes" ? verdict : "comment";
+    if (normalized !== "approve" && !body.trim()) {
+      return { ok: false, error: "Add a review comment before submitting." };
+    }
+    try {
+      await readPullRequestData(ref.environmentId, store, native, async (session, _token, auth) => {
+        if (!sessionScope(auth, "source-control:write")) throw new Error("This connection cannot submit reviews.");
+        return session.submitPullRequestReview(ref.projectId, ref.repository, ref.number, normalized, body.trim(), ref.host);
+      });
+      return { ok: true, error: "" };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : "Could not submit review." };
+    }
+  },
+  runPullRequestAction: async ([matches, action, mergeMethod], store, _storage, native) => {
+    const ref = matches[0];
+    if (!ref) return { ok: false, error: "Pull request unavailable." };
+    const validAction = ["merge", "ready", "draft", "close", "reopen", "delete-branch", "update-branch"].includes(action)
+      ? (action as "merge" | "ready" | "draft" | "close" | "reopen" | "delete-branch" | "update-branch")
+      : null;
+    if (!validAction) return { ok: false, error: "Unsupported pull request action." };
+    const method = mergeMethod === "squash" || mergeMethod === "rebase" || mergeMethod === "merge" ? mergeMethod : undefined;
+    try {
+      await readPullRequestData(ref.environmentId, store, native, async (session, _token, auth) => {
+        if (!sessionScope(auth, "source-control:write")) throw new Error("This connection cannot change pull requests.");
+        return session.runPullRequestAction(ref.projectId, ref.repository, ref.number, validAction, ref.host, method);
+      });
+      return { ok: true, error: "" };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : "Pull request action failed." };
+    }
   },
   parsePullLink: ([key, number]) => {
     const ref = decodePullRoute(key, number);
@@ -2520,6 +2808,25 @@ const sources: Sources = {
     } catch (error) {
       return { ok: false, error: error instanceof Error ? error.message : "Could not clear terminal." };
     }
+  },
+  closeTerminalSession: async ([id, terminalId], _store, _storage, native) => {
+    try {
+      const identity = threadIdentity(id);
+      return await awaitReply(sessionFor(identity.environmentId).closeTerminal(identity.threadId, terminalId), native);
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : "Could not close terminal." };
+    }
+  },
+  loadTerminalHost: ([id]) => {
+    if (!id) return { os: "unknown" };
+    try {
+      const identity = threadIdentity(id);
+      const os = sessionFor(identity.environmentId).serverOverview().os.toLowerCase();
+      if (os.includes("darwin") || os.includes("mac")) return { os: "mac" };
+      if (os.includes("win")) return { os: "windows" };
+      if (os) return { os: "linux" };
+    } catch {}
+    return { os: "unknown" };
   },
   runTerminalScript: async ([id, scriptId], _store, _storage, native) => {
     try {

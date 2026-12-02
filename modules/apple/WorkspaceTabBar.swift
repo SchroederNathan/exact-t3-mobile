@@ -38,13 +38,6 @@ final class T3SidebarTabBarView: UIView, UITabBarDelegate {
   private let composeButton = UIButton(type: .system)
   private lazy var tabBarTrailing = tabBar.trailingAnchor.constraint(equalTo: trailingAnchor)
   private var itemsByTab: [String: UITabBarItem] = [:]
-  var tracksTransitions = false
-  var rootVisible = true {
-    didSet {
-      guard !tracksTransitions || window == nil else { return }
-      applyVisibility(rootVisible)
-    }
-  }
   var tabs = ["threads", "pullRequests", "usage", "settings"] {
     didSet { if tabs != oldValue { updateItems() } }
   }
@@ -100,28 +93,6 @@ final class T3SidebarTabBarView: UIView, UITabBarDelegate {
 
   required init?(coder: NSCoder) { fatalError("init(coder:) is unavailable") }
 
-  func applyVisibility(_ visible: Bool) {
-    alpha = visible ? 1 : 0
-    transform = visible ? .identity : CGAffineTransform(translationX: 0, y: 24)
-    isUserInteractionEnabled = visible
-  }
-
-  func followTransition(toRoot: Bool, coordinator: UIViewControllerTransitionCoordinator?) {
-    guard tracksTransitions else { return }
-    guard let coordinator else {
-      applyVisibility(toRoot)
-      return
-    }
-    if toRoot { isUserInteractionEnabled = true }
-    coordinator.animate(alongsideTransition: { _ in
-      self.alpha = toRoot ? 1 : 0
-      self.transform = toRoot ? .identity : CGAffineTransform(translationX: 0, y: 24)
-    }, completion: { context in
-      let finalVisible = context.isCancelled ? !toRoot : toRoot
-      self.applyVisibility(finalVisible)
-    })
-  }
-
   private func configureCompose() {
     var configuration: UIButton.Configuration
     if #available(iOS 26.0, *) {
@@ -167,7 +138,6 @@ final class T3SidebarTabBarView: UIView, UITabBarDelegate {
   }
 
   override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
-    guard alpha > 0.05, isUserInteractionEnabled else { return nil }
     if showsCompose, let target = composeButton.hitTest(convert(point, to: composeButton), with: event) {
       return target
     }
@@ -177,7 +147,6 @@ final class T3SidebarTabBarView: UIView, UITabBarDelegate {
   override func didMoveToWindow() {
     super.didMoveToWindow()
     updateSelection()
-    if !tracksTransitions { applyVisibility(rootVisible) }
   }
 
   private func tabIcon(_ image: UIImage?) -> UIImage? {
@@ -207,7 +176,8 @@ final class T3NativeModule: ExactModule {
   private var device = DeviceTraits(kind: "phone", rail: false, split: false, overlay: false, railEdge: "none")
   private weak var container: WorkspaceContainer?
   private var tabBars = NSHashTable<WorkspaceTabBarInstance>.weakObjects()
-  private var backGuards: [ObjectIdentifier: NSKeyValueObservation] = [:]
+  private var hiddenBackControllers = NSHashTable<UIViewController>.weakObjects()
+  private var backGuards: [ObjectIdentifier: [NSKeyValueObservation]] = [:]
   private lazy var attachmentPreview = MainActor.assumeIsolated { AttachmentPreview(context: context) }
   private lazy var voice = MainActor.assumeIsolated { ComposerVoice(context: context, changed: { [weak self] in self?.context.changed("voice") }) }
   private lazy var connections = WorkspaceConnections { [weak self] in
@@ -246,8 +216,9 @@ final class T3NativeModule: ExactModule {
       attachmentPreview.end()
       voice.cancel()
       connections.destroy()
-      backGuards.values.forEach { $0.invalidate() }
+      backGuards.values.flatMap { $0 }.forEach { $0.invalidate() }
       backGuards.removeAll()
+      hiddenBackControllers.removeAllObjects()
     }
   }
 
@@ -291,11 +262,12 @@ final class T3NativeModule: ExactModule {
     }
   }
 
-  fileprivate func followNavigationTransition(toRoot: Bool, coordinator: UIViewControllerTransitionCoordinator?) {
-    guard !device.split && !device.rail else { return }
-    for bar in tabBars.allObjects {
-      bar.followTransition(toRoot: toRoot, coordinator: coordinator)
-    }
+  fileprivate func enforceHiddenBack(on controller: UIViewController) {
+    guard hiddenBackControllers.contains(controller) else { return }
+    let item = controller.navigationItem
+    if !item.hidesBackButton { item.setHidesBackButton(true, animated: false) }
+    if item.leftItemsSupplementBackButton { item.leftItemsSupplementBackButton = false }
+    if item.backAction != nil { item.backAction = nil }
   }
 
   fileprivate var currentDevice: DeviceTraits { device }
@@ -333,21 +305,29 @@ final class T3NativeModule: ExactModule {
 
   private func installBackGuard(on controller: UIViewController, hidesBack: Bool) {
     let key = ObjectIdentifier(controller)
-    backGuards.removeValue(forKey: key)?.invalidate()
+    backGuards.removeValue(forKey: key)?.forEach { $0.invalidate() }
     let item = controller.navigationItem
-    item.hidesBackButton = hidesBack
     if hidesBack {
-      item.leftItemsSupplementBackButton = false
-      // Exact's NavigationBarIOS re-writes hidesBackButton on every sync without re-running routeHatch.
-      // Guard it on split detail roots so a rogue Back button never appears on the Duo rail.
-      let observation = item.observe(\.hidesBackButton, options: [.new]) { item, change in
-        if change.newValue == false {
-          item.hidesBackButton = true
-          item.leftItemsSupplementBackButton = false
-        }
+      hiddenBackControllers.add(controller)
+      enforceHiddenBack(on: controller)
+      DispatchQueue.main.async { [weak self, weak controller] in
+        guard let controller else { return }
+        self?.enforceHiddenBack(on: controller)
       }
-      backGuards[key] = observation
+      // Exact's NavigationBarIOS re-writes hidesBackButton and backAction on projectHeader without re-running routeHatch.
+      // Re-enforce whenever Exact mutates bar items or title on a guarded split-detail root.
+      let enforce: (UINavigationItem, Any) -> Void = { [weak self, weak controller] _, _ in
+        guard let controller else { return }
+        self?.enforceHiddenBack(on: controller)
+      }
+      backGuards[key] = [
+        item.observe(\.leftBarButtonItems, options: [.new], changeHandler: enforce),
+        item.observe(\.rightBarButtonItems, options: [.new], changeHandler: enforce),
+        item.observe(\.title, options: [.new], changeHandler: enforce),
+      ]
     } else {
+      hiddenBackControllers.remove(controller)
+      item.setHidesBackButton(false, animated: false)
       item.leftItemsSupplementBackButton = true
     }
   }
@@ -384,7 +364,6 @@ final class T3NativeModule: ExactModule {
         if #available(iOS 27.2, *) { item.titleAlignment = .leading }
       }
       let toolbarSearch = route.data[.searchPlacement] == "toolbar"
-      let buttonSearch = route.data[.searchPlacement] == "button"
       if style == "brand" {
         let title = item.titleView as? WorkspaceBrandTitleView ?? WorkspaceBrandTitleView(frame: .zero)
         let searchButtonCount = item.searchController != nil && route.data[.searchPlacement] != "integrated" ? 1 : 0
@@ -436,31 +415,6 @@ final class T3NativeModule: ExactModule {
             }
           } else if integrated {
             toolbar.append(placement)
-          }
-          // On folded Duo, place a dedicated glass magnifyingglass button on the vertical rail to activate search.
-          if buttonSearch && self.device.kind == "duo-folded" {
-            search.searchBar.showsCancelButton = false
-            var right = (item.rightBarButtonItems ?? []).filter { $0.accessibilityIdentifier != "workspace-folded-search" }
-            let trigger = UIBarButtonItem(
-              image: UIImage(systemName: "magnifyingglass"),
-              primaryAction: UIAction { [weak search] _ in
-                guard let search else { return }
-                if search.isActive {
-                  search.isActive = false
-                } else {
-                  search.isActive = true
-                  DispatchQueue.main.async {
-                    search.searchBar.searchTextField.becomeFirstResponder()
-                  }
-                }
-              }
-            )
-            trigger.accessibilityIdentifier = "workspace-folded-search"
-            trigger.accessibilityLabel = search.searchBar.placeholder ?? "Search"
-            right.append(trigger)
-            item.rightBarButtonItems = right
-          } else if let right = item.rightBarButtonItems, right.contains(where: { $0.accessibilityIdentifier == "workspace-folded-search" }) {
-            item.rightBarButtonItems = right.filter { $0.accessibilityIdentifier != "workspace-folded-search" }
           }
           route.controller.toolbarItems = toolbar.isEmpty ? nil : toolbar
           if let navigation = route.navigation?.controller ?? route.controller.navigationController,
@@ -534,16 +488,10 @@ final class WorkspaceTabBarInstance: ExactNativeInstance {
     events.message(hidden ? "sidebar:hidden" : "sidebar:shown")
   }
 
-  func followTransition(toRoot: Bool, coordinator: UIViewControllerTransitionCoordinator?) {
-    bar.followTransition(toRoot: toRoot, coordinator: coordinator)
-  }
-
   private func apply(_ props: [String: String]) {
     bar.selectedTab = props["selected-tab"] ?? "threads"
     bar.compact = props["compact"] == "true"
     bar.showsCompose = props["shows-compose"] == "true"
-    bar.tracksTransitions = props["tracks-transitions"] == "true"
-    bar.rootVisible = props["root-visible"] != "false"
     bar.appearance = props["appearance"] ?? "system"
     if let hex = props["selected-color"]?.replacingOccurrences(of: "#", with: ""),
        let rgb = UInt32(hex, radix: 16) {
@@ -646,19 +594,38 @@ private final class ToolbarFollower: NSObject, UINavigationControllerDelegate {
     self.module = module
     super.init()
     observers = [
-      NotificationCenter.default.addObserver(forName: UIResponder.keyboardWillShowNotification, object: nil, queue: .main) { [weak self] _ in
-        self?.keyboardVisible = true
-        self?.updateKeyboardDismissItems()
+      NotificationCenter.default.addObserver(forName: UIResponder.keyboardWillShowNotification, object: nil, queue: .main) { [weak self] note in
+        self?.handleKeyboard(note, showing: true)
       },
-      NotificationCenter.default.addObserver(forName: UIResponder.keyboardWillHideNotification, object: nil, queue: .main) { [weak self] _ in
-        self?.keyboardVisible = false
-        self?.updateKeyboardDismissItems()
+      NotificationCenter.default.addObserver(forName: UIResponder.keyboardWillChangeFrameNotification, object: nil, queue: .main) { [weak self] note in
+        self?.handleKeyboard(note, showing: true)
+      },
+      NotificationCenter.default.addObserver(forName: UIResponder.keyboardWillHideNotification, object: nil, queue: .main) { [weak self] note in
+        self?.handleKeyboard(note, showing: false)
       },
     ]
   }
 
   deinit {
     observers.forEach(NotificationCenter.default.removeObserver)
+  }
+
+  private func handleKeyboard(_ note: Notification, showing: Bool) {
+    guard showing,
+          let frame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect,
+          let screenHeight = activeController?.viewIfLoaded?.window?.windowScene?.screen.bounds.height
+            ?? activeController?.viewIfLoaded?.window?.bounds.height else {
+      if keyboardVisible {
+        keyboardVisible = false
+        updateKeyboardDismissItems()
+      }
+      return
+    }
+    let visible = frame.height > 80 && frame.minY < screenHeight - 20
+    if keyboardVisible != visible {
+      keyboardVisible = visible
+      updateKeyboardDismissItems()
+    }
   }
 
   func track(_ controller: UIViewController) {
@@ -701,12 +668,20 @@ private final class ToolbarFollower: NSObject, UINavigationControllerDelegate {
 
   func navigationController(_ navigationController: UINavigationController, willShow viewController: UIViewController, animated: Bool) {
     activeController = viewController
+    module?.enforceHiddenBack(on: viewController)
+    DispatchQueue.main.async { [weak self, weak viewController] in
+      guard let viewController else { return }
+      self?.module?.enforceHiddenBack(on: viewController)
+    }
     let hidden = viewController.toolbarItems?.isEmpty ?? true
     if navigationController.isToolbarHidden != hidden {
       navigationController.setToolbarHidden(hidden, animated: animated)
     }
-    let isRoot = navigationController.viewControllers.first === viewController
-    module?.followNavigationTransition(toRoot: isRoot, coordinator: navigationController.transitionCoordinator)
     applyKeyboardDismiss(on: viewController)
+  }
+
+  func navigationController(_ navigationController: UINavigationController, didShow viewController: UIViewController, animated: Bool) {
+    activeController = viewController
+    module?.enforceHiddenBack(on: viewController)
   }
 }

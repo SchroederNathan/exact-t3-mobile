@@ -24,6 +24,11 @@ shape ComposerDocument
   tokens: string
   displayText: string
   attachments: ComposerInlineAttachment[]
+  chipCount: number
+
+shape ComposerContextRemoved
+  text: string
+  context: string
 
 shape ComposerInlineAttachment
   source: string
@@ -150,6 +155,9 @@ members T3Code
   mutation composerQueueChanged as shape ComposerReply refreshes serverQueue, catalog then afterComposerQueueChange
   mutation composerVoiceChanged as shape ComposerVoice refreshes voice
   mutation composerAttachmentsInserted as shape ComposerAttachmentInsertion queue then afterComposerAttachmentsInserted
+  mutation composerContextRemoved as shape ComposerContextRemoved then afterContextRemoved
+  task autoDismissEmptyQueue when threadRoute.name == "composerQueue" and not pending(serverQueue) and serverQueue.ready and serverQueue.items.length == 0 key=`${activeThreadId}:${threadRoute.id}`
+    after(1, closeComposerPanel)
   state composerAttachmentStart = -1
   state composerAttachmentEnd = -1
   state composerAttachmentRevision = -1
@@ -187,7 +195,7 @@ members T3Code
         if event.key == composerEditingDraftId and event.revision >= composerSession.nativeRevision
           if event.kind == "edit" or event.kind == "paste" or event.kind == "selection"
             if event.kind == "paste"
-              persistDraft(ThreadDraft(activeDraft, text=event.text, context=event.context, revision=activeDraft.revision + 1))
+              editComposerWithContext(event.text, event.context)
             else if event.kind == "edit" and composer != event.text
               editComposer(event.text)
             storeComposerSession(ComposerSession(composerSession, cursor=event.start, selectionEnd=event.end, nativeRevision=event.revision, dismissedTrigger=""))
@@ -196,7 +204,14 @@ members T3Code
           else if event.kind == "blur"
             composerBlurred()
           else if event.kind == "submit"
-            sendMessage(event.alternate)
+            if composerMenuVisible and commandCatalog.items.length > 0
+              match first(commandCatalog.items)
+                case some(firstItem)
+                  chooseComposerCommand(firstItem)
+                case none
+                  sendMessage(event.alternate)
+            else
+              sendMessage(event.alternate)
           else if event.kind == "context"
             match first(composerDocument.attachments.filter(ref => ref.source == event.source))
               case some(ref)
@@ -298,14 +313,21 @@ members T3Code
       followMarkdownLink(activeComposerId, href)
 
   action removeSelectedContext
-    editComposer(composer.replaceAll(composerContextSource, ""))
+    send composerContextRemoved = removeComposerContext(composer, composerContextSource, activeDraft.context)
     nav = back(nav)
+
+  action afterContextRemoved
+    match composerContextRemoved
+      case some(removed)
+        editComposerWithContext(removed.text, removed.context)
+      case none
+        composerQueueNotice = composerQueueNotice
 
   action toggleComposerQueue
     nav = push(split ? threadNav : nav, path("composerQueue", activeComposerId))
 
   action editQueuedComposer(id: string)
-    if serverQueue.allowed and composerSession.editingQueueId == "" and not pending(composerQueueChanged) and not composerVoiceBusy
+    if serverQueue.allowed and not hasQuestion and composerSession.editingQueueId == "" and not pending(composerQueueChanged) and not composerVoiceBusy
       match first(serverQueue.items.filter(item => item.id == id))
         case some(item)
           let edit = threadDraft(savedDrafts, draftEdits, `composer-edit:${encodeURIComponent(activeComposerId)}:${id}`)
