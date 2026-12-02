@@ -417,6 +417,8 @@ export function newTaskSources(boundary: NewTaskBoundary): Pick<
           kind: row.kind,
           title: row.title,
           threadId: row.threadId,
+          environmentId: row.environmentId,
+          projectId: row.projectId,
           branch: row.branch,
           environmentLabel: environment?.label ?? "",
           machineSymbol: environment?.machineSymbol || "server.rack",

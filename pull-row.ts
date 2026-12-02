@@ -8,7 +8,15 @@ export function pullCounts(raw: Record<string, unknown>) {
 
 export function pullRow(value: unknown) {
   const raw = object(value);
-  const author = string(object(raw.author).login) || string(raw.author);
+  const authorRecord = object(raw.author);
+  const author = string(authorRecord.login) || string(raw.author);
+  const rawAvatar = string(authorRecord.avatarUrl);
+  const host = string(raw.host);
+  const avatarUrl = /^https?:\/\//i.test(rawAvatar)
+    ? rawAvatar
+    : author && (host === "github.com" || string(raw.provider) === "github")
+      ? `https://github.com/${encodeURIComponent(author)}.png?size=64`
+      : "";
   const status = raw.state === "merged" ? "Merged" : raw.state === "closed" ? "Closed" : raw.isDraft === true ? "Draft" : "Open";
   const labels = (Array.isArray(raw.labels) ? raw.labels : []).flatMap((entry: unknown) => {
     const label = object(entry);
@@ -25,7 +33,7 @@ export function pullRow(value: unknown) {
   const deletions = Number(raw.deletions ?? 0);
   return {
     status, conflict, checks, review, stackText, labels: labels.slice(0, 2), allLabels:labels, extraLabels: Math.max(0, labels.length - 2),
-    initial: Array.from(author)[0]?.toUpperCase() || "?", updatedMs: Date.parse(string(raw.updatedAt)) || 0,
+    initial: Array.from(author)[0]?.toUpperCase() || "?", avatarUrl, updatedMs: Date.parse(string(raw.updatedAt)) || 0,
     addedText: additions > 0 ? `+${additions.toLocaleString()}` : "", deletedText: deletions > 0 ? `−${deletions.toLocaleString()}` : "",
     accessible: [ `${raw.provider === "gitlab" ? "Merge request" : "Pull request"} ${raw.number}`, string(raw.title), status,
       conflict ? (raw.baseBranch ? `conflicts with ${raw.baseBranch}` : "has conflicts") : "", `by ${author || "unknown author"}`, review,

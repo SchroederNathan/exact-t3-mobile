@@ -8,11 +8,12 @@ type Entry = Router["tabs"][number]["stack"][number];
 function navigation(tab = "threads"): Router {
   return {
     tab,
-    next: 6,
+    next: 7,
     tabs: [
       ["threads", "/"],
       ["threadDetail", "/detail"],
       ["pullRequests", "/pulls"],
+      ["pullRequestDetail", "/pulls/detail"],
       ["usage", "/usage"],
       ["settings", "/settings"],
       ["settingsDetail", "/settings/detail"],
@@ -83,9 +84,21 @@ test("folding transfers thread inspectors and inactive environment edits without
   ]);
   expect(stack(folded.after, "threadDetail").map(({ name }) => name)).toEqual(["threadDetail"]);
   expect(stack(folded.after, "settingsDetail").map(({ name }) => name)).toEqual(["settingsDetail"]);
-  expect(folded.after.next).toBe(10);
+  expect(folded.after.next).toBe(11);
   expect(regroupNavigation(folded.after, true).after).toEqual(snapshot);
   expect(regroupNavigation(folded.after, false).after).toEqual(folded.after);
+});
+
+test("folding and unfolding transfers pull request detail routes cleanly", () => {
+  const before = navigation("pullRequests");
+  const pr = visit(before, "pullRequests", "pullRequest", "/pulls/repo/193", { id: "", kind: "" });
+  const unfolded = regroupNavigation(before, true).after;
+  expect(unfolded.tab).toBe("pullRequestDetail");
+  expect(stack(unfolded, "pullRequestDetail").slice(1)).toEqual([{ ...pr, tab: "pullRequestDetail" }]);
+  expect(stack(unfolded, "pullRequests").map(({ name }) => name)).toEqual(["pullRequests"]);
+  const folded = regroupNavigation(unfolded, false).after;
+  expect(folded.tab).toBe("pullRequests");
+  expect(stack(folded, "pullRequests").slice(1)).toEqual([{ ...pr, tab: "pullRequests" }]);
 });
 
 test("regrouping every inactive group keeps the selected independent tab and form routes", () => {
@@ -111,9 +124,9 @@ test("normalizing cold-start declared detail routes gives compact tabs their com
   const after = regroupNavigation(before, false).after;
   expect(after.tab).toBe("settings");
   expect(stack(after, "settings").map(({ id, name, url }) => ({ id, name, url }))).toEqual([
-    { id: 4, name: "settings", url: "/settings" },
-    { id: 6, name: "environments", url: "/environments" },
-    { id: 7, name: "environmentDetail", url: "/environments/server" },
+    { id: 5, name: "settings", url: "/settings" },
+    { id: 7, name: "environments", url: "/environments" },
+    { id: 8, name: "environmentDetail", url: "/environments/server" },
   ]);
 });
 
@@ -129,7 +142,7 @@ test("normalizing previously split history retains the selected stack without st
         .slice(1)
         .map(({ id, url }) => ({ id, url })),
     ).toEqual(
-      selected === "threads" ? [{ id: 6, url: "/threads/a" }] : [{ id: 7, url: "/threads/b" }],
+      selected === "threads" ? [{ id: 7, url: "/threads/a" }] : [{ id: 8, url: "/threads/b" }],
     );
     expect(stack(after, "threads").map(({ name }) => name)).toEqual(["threads"]);
     expect(regroupNavigation(after, true).after).toEqual(after);
@@ -150,7 +163,7 @@ test("an inactive group keeps its newest final visit and clears the obsolete alt
       stack(after, "threadDetail")
         .slice(1)
         .map(({ id, url }) => ({ id, url })),
-    ).toEqual([{ id: 7, url: "/threads/new" }]);
+    ).toEqual([{ id: 8, url: "/threads/new" }]);
     expect(stack(after, "threads").length).toBe(1);
     expect(regroupNavigation(after, true).after).toEqual(after);
   }

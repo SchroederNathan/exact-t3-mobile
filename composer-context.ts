@@ -183,7 +183,15 @@ export function composerDocument(value: string, serializedContext = "") {
       ? [{ source: text(token.source), attachmentId: text(entry.attachmentId) }]
       : [];
   });
-  return { tokens, displayText, attachments };
+  return { tokens, displayText, attachments, chipCount: parsed.length };
+}
+
+export function removeComposerContextOnce(value: string, source: string, serializedContext = "") {
+  if (!source) return { text: value, context: serializedContext };
+  const idx = value.indexOf(source);
+  const nextText = idx >= 0 ? `${value.slice(0, idx)}${value.slice(idx + source.length)}` : value;
+  const nextContext = pruneComposerContext(nextText, serializedContext);
+  return { text: nextText, context: nextContext };
 }
 
 export interface ComposerSelectionItem extends RecordValue {

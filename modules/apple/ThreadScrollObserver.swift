@@ -234,7 +234,12 @@ private final class ThreadScrollObserverView: UIView {
     case .settled:
       stopFrames()
       publish(geometry, cause: "settled", settled: true)
-    case .exhausted, .inactive:
+    case .exhausted:
+      stopFrames()
+      if !scroll.isTracking && !geometry.userScrolling {
+        publish(geometry, cause: "settled", settled: true)
+      }
+    case .inactive:
       stopFrames()
     }
   }
