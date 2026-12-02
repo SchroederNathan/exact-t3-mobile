@@ -1,4 +1,4 @@
-use threadDraft from "./attachments.contract"
+use threadDraft, ThreadDraft from "./attachments.contract"
 use stampProject from "./new-task.contract"
 use AddProjectRow, AddFlow, AddFacts, AddProjectView, RepositoryReply, FolderReply, AddProjectReply, AppAccessReply, CloneActionReply from "./add-project.contract"
 
@@ -136,7 +136,9 @@ members T3Code
         else if reply.remoteUrl != ""
           send appAccessChecked = checkAddAppAccess(reply.environmentId, reply.remoteUrl)
         if reply.ok
-          persistDraft(reply.draft)
+          let currentDraft = threadDraft(savedDrafts, draftEdits, addFlow.draftKey)
+          let mergedDraft = ThreadDraft(reply.draft, text=(currentDraft.text != "" ? currentDraft.text : reply.draft.text), context=(currentDraft.context != "" ? currentDraft.context : reply.draft.context), freshContext=(currentDraft.freshContext or reply.draft.freshContext), attachments=(currentDraft.attachments.length > 0 ? currentDraft.attachments : reply.draft.attachments))
+          persistDraft(mergedDraft)
           send taskPrefsSaved = rememberTaskProject(reply.environmentId, reply.projectId)
           if here
             blur()

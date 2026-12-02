@@ -1,5 +1,6 @@
 import type { PendingControl, ThreadControls } from "./thread-controls";
 import type { HistorySummary } from "./thread-history";
+import { formatSnoozeWakeLabel, isIndefiniteSnooze } from "./snooze";
 
 export type ThreadLifecycleStatus =
   | { state: "settled" }
@@ -92,12 +93,19 @@ export function listWakeTime(shell: Record<string, unknown>): number {
   return until && !snoozeInterruption(shell).raisedHand ? Date.parse(until) : 0;
 }
 
+export function backgroundWorkHoldsCompletion(shell: Record<string, unknown>): boolean {
+  if (shell.status === "failed" || !Array.isArray(shell.pendingBackgroundTasks)) return false;
+  return shell.pendingBackgroundTasks.some((entry) => {
+    const task = record(entry);
+    return task.awaited === true || task.kind === "subagent" || task.kind === "background_task";
+  });
+}
+
 export function threadLifecycleStatus(
   shell: Record<string, unknown>,
   nowMs: number,
 ): ThreadLifecycleStatus | null {
-  if (Array.isArray(shell.pendingBackgroundTasks) && shell.pendingBackgroundTasks.length > 0)
-    return null;
+  if (backgroundWorkHoldsCompletion(shell)) return null;
   const settled = shell.settledOverride === "settled";
   const until = validDate(shell.snoozedUntil);
   if (until === null || !Number.isFinite(nowMs)) return settled ? { state: "settled" } : null;
@@ -124,11 +132,7 @@ export function threadLifecycleStatus(
 }
 
 function snoozeWakeLabel(until: string, nowMs: number): string {
-  const remaining = Date.parse(until) - nowMs;
-  if (!Number.isFinite(remaining) || remaining <= 0) return "now";
-  if (remaining < 3_600_000) return `${Math.max(1, Math.ceil(remaining / 60_000))}m`;
-  if (remaining < 86_400_000) return `${Math.ceil(remaining / 3_600_000)}h`;
-  return `${Math.ceil(remaining / 86_400_000)}d`;
+  return formatSnoozeWakeLabel(Date.parse(until), nowMs);
 }
 
 export function threadWorkStartedAt(shell: Record<string, unknown>): string | null {
@@ -242,15 +246,18 @@ export function projectThreadStatus(input: ThreadStatusInput): ThreadStatus | nu
   const lifecycle = input.lifecycle;
   if (!lifecycle) return null;
   if (lifecycle.state === "snoozed") {
+    const indefinite = isIndefiniteSnooze(Date.parse(lifecycle.until));
     return {
       kind: "lifecycle",
-      label: `Snoozed, wakes in ${snoozeWakeLabel(lifecycle.until, input.nowMs)}`,
+      label: indefinite
+        ? "Snoozed indefinitely"
+        : `Snoozed, wakes in ${snoozeWakeLabel(lifecycle.until, input.nowMs)}`,
       symbol: "clock",
       indicator: "none",
       action: "wake",
       actionLabel: "Wake now",
       actionPendingLabel: "Waking...",
-      ticking: true,
+      ticking: !indefinite,
     };
   }
   return lifecycle.state === "settled"
