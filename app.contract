@@ -1037,7 +1037,7 @@ component T3Code
   mutation clearedCache as shape Reply refreshes settingsOverview then afterClearCache
   derive hasConnectedUsageEnv = catalog.environments.filter(env => env.enabled and env.status == "Connected" and (activeUsageEnvironment == "" or env.id == activeUsageEnvironment)).length > 0
   derive settingsNeedle = settingsQuery.trim().toLowerCase()
-  derive activeSettingsRoute = split ? top(select(settingsNav, "settingsDetail")).name : current.name
+  derive activeSettingsRoute = split ? top(settingsNav).name : current.name
   state gitCommitMessage = ""
   state gitExcludedFiles: string[] = []
   state gitConfirmAction = ""
@@ -3074,8 +3074,8 @@ component T3Code
                       else
                         button press=restoreThreadAction buttonStyle="bordered" aria-label=`Undo ${undoKind}` testId=`undo-${undoKind}` min-height=36 padding="0 14px"
                           text "Undo"
-                  if device.overlay and device.kind != "web"
-                    workspace-tab-bar selected-tab=visibleTab shows-compose="false" compact="true" message=workspaceAction height=128 position="absolute" bottom="calc(0px - var(--exact-safe-area-inset-bottom))" left=8 right=8
+                  if (device.overlay or (not split and not device.rail)) and device.kind != "web"
+                    workspace-tab-bar selected-tab=visibleTab shows-compose=(not split ? "true" : "false") compact="true" message=workspaceAction height=128 position="absolute" bottom="calc(0px - env(safe-area-inset-bottom))" left=8 right=(not split ? 12 : 8)
               if e.name == "threadDetail"
                 column navigationKey=`${e.id}` navigationScroll="thread-empty" data-workspace-header="editor" data-sidebar=(sidebarHidden ? "hidden" : "shown") position="absolute" inset=0 display="flex" flex-direction="column" background-color="screen"
                   header
@@ -4416,8 +4416,8 @@ component T3Code
                                     text pull.row.deletedText font-size=12 line-height="16px" font-weight=500 font-variant-numeric="tabular-nums" color="danger"
                       if pullRequests.hasMore
                         PullPageFooter(error=pullRequests.moreError, busy=pending(pullRequests), load=morePulls)
-                  if device.overlay and device.kind != "web"
-                    workspace-tab-bar selected-tab=visibleTab shows-compose="false" compact="true" message=workspaceAction height=128 position="absolute" bottom="calc(0px - var(--exact-safe-area-inset-bottom))" left=8 right=8
+                  if (device.overlay or (not split and not device.rail)) and device.kind != "web"
+                    workspace-tab-bar selected-tab=visibleTab shows-compose="false" compact="true" message=workspaceAction height=128 position="absolute" bottom="calc(0px - env(safe-area-inset-bottom))" left=8 right=(not split ? 76 : 8)
               if e.name == "pullRequestDetail"
                 column navigationKey=`${e.id}` navigationScroll="pull-empty" data-workspace-header="editor" data-sidebar=(sidebarHidden ? "hidden" : "shown") position="absolute" inset=0 display="flex" flex-direction="column" background-color="screen"
                   header
@@ -4814,6 +4814,8 @@ component T3Code
                           text "Usage could not be loaded." padding="48px 0" color="muted" text-align="center" testId="usage-loading"
                         else
                           UsageCostDashboard(usage=usageReport, metric=usageView, days=usageDays, wide=usageWide, native=(device.kind != "web" and device.kind != ""), busy=pending(usageReport), accessBusy=pending(answeredUsageAccess), answerAccess=answerUsageAccessAction)
+                  if (device.overlay or (not split and not device.rail)) and device.kind != "web"
+                    workspace-tab-bar selected-tab=visibleTab shows-compose="false" compact="true" message=workspaceAction height=128 position="absolute" bottom="calc(0px - env(safe-area-inset-bottom))" left=8 right=(device.overlay ? 334 : 76)
               if e.name == "usageLimitAccount"
                 column navigationKey=`${e.id}` navigationScroll="limit-account-detail" data-workspace-header="page" position="absolute" inset=0 display="flex" flex-direction="column" background-color="screen"
                   header
@@ -4874,8 +4876,8 @@ component T3Code
                         column padding="48px 16px" align-items="center" gap=6 testId="settings-no-results"
                           text "No results" font-size=19 font-weight=700 text-align="center"
                           text `No settings match “${settingsQuery.trim()}”.` font-size=15 color="muted" text-align="center"
-                  if device.overlay and device.kind != "web"
-                    workspace-tab-bar selected-tab=visibleTab shows-compose="false" compact="true" message=workspaceAction height=128 position="absolute" bottom="calc(0px - var(--exact-safe-area-inset-bottom))" left=8 right=8
+                  if (device.overlay or (not split and not device.rail)) and device.kind != "web"
+                    workspace-tab-bar selected-tab=visibleTab shows-compose="false" compact="true" message=workspaceAction height=128 position="absolute" bottom="calc(0px - env(safe-area-inset-bottom))" left=8 right=(not split ? 76 : 8)
       if device.kind == "web" or device.kind == ""
         column id="environment-filter-menu" popover="auto" role="menu" aria-label="Filter threads by environment"
           button press=filterEnvironment("") role="menuitemradio" aria-checked=(selectedEnvironment == "") popovertarget="environment-filter-menu" popovertargetaction="hide" testId="filter-all"
@@ -5268,7 +5270,6 @@ component T3Code
           image "symbol:sf/ellipsis"
           text "More"
           text (not activeThreadHasMessage ? "Available after the first message" : "Branches, worktrees, links, and repository details")
-      workspace-tab-bar selected-tab=visibleTab shows-compose=(not split and visibleTab == "threads" ? "true" : "false") compact="true" tracks-transitions=(not split and not device.rail ? "true" : "false") root-visible=(atRoot ? "true" : "false") message=workspaceAction height=128 position="absolute" bottom="calc(0px - env(safe-area-inset-bottom))" left=8 right=(not split and visibleTab == "threads" ? 12 : 76) display=(((not split and not device.rail) or (device.overlay and visibleTab == "usage")) and device.kind != "web" ? "flex" : "none")
       row role="tablist" aria-label="Workspace" testId="tabs" padding-right=(device.kind == "web" ? 64 : 0) display=(device.rail or (atRoot and device.kind == "web") ? "flex" : "none")
         button role="tab" aria-label="Chats" aria-controls="panel-threads" aria-selected=(nav.tab == "threads") press=selectTab("threads") testId="tab-threads" flex=1 min-width=0
           image (device.kind == "web" ? "symbol:messages" : "symbol:sf/text.bubble")
@@ -5345,66 +5346,67 @@ component ThreadCardRow
     else
       archiveRow(thread.id, thread.controls.accessKey)
   view
-    scroll swipeContent=`swipe-body-${thread.id}` swipeTrailing=`swipe-snooze-${thread.id} swipe-primary-${thread.id}` display="flex" flex-direction="row" padding-right=0 overflow-x="scroll" overflow-y="hidden" scrollbar-width="none" scroll-snap-type="x mandatory"
-      row id=`swipe-body-${thread.id}` width="100%" flex-shrink=0 scroll-snap-align="start"
-        button press=openThreadAt(path("thread", thread.id), jumpMessageId) contextmenu=aimPin(thread.id, thread.controls.accessKey, thread.pinRank < 0) contextPopover="thread-row-menu" appearance="none" testId=`thread-${thread.id}` width=(sidebar ? "calc(100% - 16px)" : "100%") box-sizing="border-box" text-align="left" margin=(sidebar ? "0 8px" : "0") border-radius=(sidebar ? 12 : 0) background-color=(sidebar and selected ? "thread-selected" : "transparent")
-          column flex=1 min-width=0 gap=3.5 opacity=(thread.working and not selected ? 0.55 : 1) padding=(sidebar ? "10px 12px" : "8.75px 17.5px")
-            row align-items="flex-start" gap=7 color=(sidebar and not selected ? "sidebar-foreground" : "foreground")
-              row height=23 align-items="center" flex-shrink=0
-                ProjectIconView(kind=thread.projectIconKind, icon=thread.projectIcon, initials=thread.projectInitials, color=thread.projectIconColor, dimmed=false)
-              text thread.title aria-label=(thread.regeneratingTitle ? `${thread.title}, regenerating title` : thread.title) opacity=(thread.regeneratingTitle ? 0.55 : 1) font-size=16 line-height="23px" font-weight=(thread.working and not selected ? 400 : 500) flex=1 min-width=0 line-clamp=2
-              row align-items="center" gap=5.25 flex-shrink=0 min-height=23
-                if thread.pinRank >= 0
-                  column width=11 height=23 flex-shrink=0 justify-content="center" testId=`pin-${thread.id}` aria-label="Pinned"
-                    if nativeMenus
-                      image "symbol:pin" width=11 height=11 font-size=11 color=(sidebar and selected ? "muted" : sidebar ? "sidebar-muted" : "muted")
-                    else
-                      svg viewBox="0 0 16 16" width=11 height=11 fill="none" stroke=(sidebar and selected ? "muted" : sidebar ? "sidebar-muted" : "muted") stroke-width=1.5 stroke-linejoin="round" stroke-linecap="round" aria-hidden=true
-                        path d="m6 1 6 2-1 1-1.5 4 1 2-7-2 .9-1.6L6.5 6 8 2.8ZM6.9 9.2 5 14.5"
-                if thread.connectionBadge != ""
-                  row align-items="center" gap=3.5 min-height=23 color="muted"
-                    image "symbol:sf/wifi.slash" width=12 height=12
-                    text thread.connectionBadge font-size=12 line-height="16px" font-weight=500
-                else if thread.status == "Woke"
-                  button press=dismissWake(thread.id, thread.wokeAt) appearance="none" display="flex" align-items="center" gap=3.5 min-height=23 padding=0 color=(sidebar and selected ? "foreground" : "status-warning") aria-label="Dismiss wake badge" testId=`woke-${thread.id}`
-                    image "symbol:sf/bell.badge" width=13 height=13 font-weight=600
-                    text "Woke" font-size=13 line-height="17px" font-weight=700
-                else if thread.status != ""
-                  row align-items="center" gap=3.5 min-height=23 color=(sidebar and selected ? "foreground" : threadStatusColor(thread.status))
-                    image threadStatusSymbol(thread.status) width=13 height=13 font-weight=600
-                    text threadStatusLabel(thread.status, thread.statusStartedAt, now) font-size=13 line-height="17px" font-weight=700 font-variant-numeric="tabular-nums"
-                else
-                  text compactAge(thread.activityAt, now) testId=`age-${thread.id}` font-size=13 line-height="23px" color=(sidebar and selected ? "muted" : sidebar ? "sidebar-muted" : "muted") font-variant-numeric="tabular-nums"
-            row align-items="center" gap=7 min-height=17 padding-left=28
-              if contentOnly and searchHits.filter(hit => hit.id == thread.id).length > 0
-                SearchExcerpt(hits=searchHits, id=thread.id, sidebar=sidebar, selected=selected)
-              else if thread.lastError != ""
-                text thread.lastError font-size=13 line-height="17px" color=(sidebar and selected ? "muted" : thread.status == "Limited" ? "status-warning" : "danger") flex=1 min-width=0 line-clamp=1
-              else if catalog.environments.length > 1
-                image `symbol:sf/${thread.machineSymbol}` width=12 height=12 font-size=12 color=(sidebar and selected ? "muted" : sidebar ? "sidebar-muted" : "muted")
-                text environmentLabel(catalog, thread.environmentId) font-size=13 line-height="17px" color=(sidebar and selected ? "muted" : sidebar ? "sidebar-muted" : "muted") flex=1 min-width=0 line-clamp=1
-              else
-                view flex=1
-              if thread.prBadgeNumber > 0
-                button press=openRowPr(thread.prBadgeProjectId, thread.prBadgeNumber, thread.prBadgeUrl) appearance="none" display="flex" align-items="center" gap=3 padding=0 flex-shrink=0 color=(sidebar and selected ? "muted" : prBadgeColor(thread.prBadgeState)) aria-label=`Pull request #${thread.prBadgeNumber}` testId=`pr-badge-${thread.id}`
-                  if thread.prBadgeCount > 1
-                    image "symbol:sf/square.3.layers.3d" width=12 height=12 color=(sidebar and selected ? "muted" : prBadgeColor(thread.prBadgeState))
+    column overflow="hidden" width="100%"
+      scroll swipeContent=`swipe-body-${thread.id}` swipeTrailing=`swipe-snooze-${thread.id} swipe-primary-${thread.id}` display="flex" flex-direction="row" padding-right=0 overflow-x="scroll" overflow-y="hidden" scrollbar-width="none" scroll-snap-type="x mandatory"
+        row id=`swipe-body-${thread.id}` width="100%" flex-shrink=0 scroll-snap-align="start"
+          button press=openThreadAt(path("thread", thread.id), jumpMessageId) contextmenu=aimPin(thread.id, thread.controls.accessKey, thread.pinRank < 0) contextPopover="thread-row-menu" appearance="none" testId=`thread-${thread.id}` width=(sidebar ? "calc(100% - 16px)" : "100%") box-sizing="border-box" text-align="left" margin=(sidebar ? "0 8px" : "0") border-radius=(sidebar ? 12 : 0) background-color=(sidebar and selected ? "thread-selected" : "transparent")
+            column flex=1 min-width=0 gap=3.5 opacity=(thread.working and not selected ? 0.55 : 1) padding=(sidebar ? "10px 12px" : "8.75px 17.5px")
+              row align-items="flex-start" gap=7 color=(sidebar and not selected ? "sidebar-foreground" : "foreground")
+                row height=23 align-items="center" flex-shrink=0
+                  ProjectIconView(kind=thread.projectIconKind, icon=thread.projectIcon, initials=thread.projectInitials, color=thread.projectIconColor, dimmed=false)
+                text thread.title aria-label=(thread.regeneratingTitle ? `${thread.title}, regenerating title` : thread.title) opacity=(thread.regeneratingTitle ? 0.55 : 1) font-size=16 line-height="23px" font-weight=(thread.working and not selected ? 400 : 500) flex=1 min-width=0 line-clamp=2
+                row align-items="center" gap=5.25 flex-shrink=0 min-height=23
+                  if thread.pinRank >= 0
+                    column width=11 height=23 flex-shrink=0 justify-content="center" testId=`pin-${thread.id}` aria-label="Pinned"
+                      if nativeMenus
+                        image "symbol:pin" width=11 height=11 font-size=11 color=(sidebar and selected ? "muted" : sidebar ? "sidebar-muted" : "muted")
+                      else
+                        svg viewBox="0 0 16 16" width=11 height=11 fill="none" stroke=(sidebar and selected ? "muted" : sidebar ? "sidebar-muted" : "muted") stroke-width=1.5 stroke-linejoin="round" stroke-linecap="round" aria-hidden=true
+                          path d="m6 1 6 2-1 1-1.5 4 1 2-7-2 .9-1.6L6.5 6 8 2.8ZM6.9 9.2 5 14.5"
+                  if thread.connectionBadge != ""
+                    row align-items="center" gap=3.5 min-height=23 color="muted"
+                      image "symbol:sf/wifi.slash" width=12 height=12
+                      text thread.connectionBadge font-size=12 line-height="16px" font-weight=500
+                  else if thread.status == "Woke"
+                    button press=dismissWake(thread.id, thread.wokeAt) appearance="none" display="flex" align-items="center" gap=3.5 min-height=23 padding=0 color=(sidebar and selected ? "foreground" : "status-warning") aria-label="Dismiss wake badge" testId=`woke-${thread.id}`
+                      image "symbol:sf/bell.badge" width=13 height=13 font-weight=600
+                      text "Woke" font-size=13 line-height="17px" font-weight=700
+                  else if thread.status != ""
+                    row align-items="center" gap=3.5 min-height=23 color=(sidebar and selected ? "foreground" : threadStatusColor(thread.status))
+                      image threadStatusSymbol(thread.status) width=13 height=13 font-weight=600
+                      text threadStatusLabel(thread.status, thread.statusStartedAt, now) font-size=13 line-height="17px" font-weight=700 font-variant-numeric="tabular-nums"
                   else
-                    image "assets/pull-request.png" width=12 height=12 -exact-tint-color=(sidebar and selected ? "muted" : prBadgeColor(thread.prBadgeState))
-                  text (thread.prBadgeCount > 1 ? `${thread.prBadgeCount}` : `${thread.prBadgeNumber}`) font-family="Menlo" font-size=12 line-height="16px" font-weight=500 font-variant-numeric="tabular-nums"
-              row align-items="center" gap=2 flex-shrink=0
-                for prev in thread.handoffProviders key=prev
-                  row width=6 overflow="hidden" opacity=0.3
-                    ProviderIcon(provider=prev, size=14)
-                ProviderIcon(provider=thread.provider, size=14)
-      button id=`swipe-snooze-${thread.id}` press=aimSwipeSnooze(thread.id, thread.controls.accessKey) popovertarget="row-snooze-menu" appearance="none" width=58 flex-shrink=0 scroll-snap-align="start" display="flex" flex-direction="column" align-items="center" justify-content="center" gap=3 aria-label="Snooze" testId=`swipe-snooze-${thread.id}`
-        row width=36 height=36 border-radius=18 background-color="control-secondary" align-items="center" justify-content="center"
-          image "symbol:sf/clock" width=15 height=15 color="foreground"
-        text "Snooze" font-size=11 line-height="13px" font-weight=500 color="muted"
-      button id=`swipe-primary-${thread.id}` press=triggerPrimary appearance="none" width=58 flex-shrink=0 scroll-snap-align="start" display="flex" flex-direction="column" align-items="center" justify-content="center" gap=3 aria-label=(thread.canSettle ? "Settle" : "Archive") testId=`swipe-primary-${thread.id}`
-        row width=36 height=36 border-radius=18 background-color="AccentColor" align-items="center" justify-content="center"
-          image (thread.canSettle ? "symbol:checkmark" : "symbol:sf/archivebox") width=15 height=15 color="white"
-        text (thread.canSettle ? "Settle" : "Archive") font-size=11 line-height="13px" font-weight=500 color="muted"
+                    text compactAge(thread.activityAt, now) testId=`age-${thread.id}` font-size=13 line-height="23px" color=(sidebar and selected ? "muted" : sidebar ? "sidebar-muted" : "muted") font-variant-numeric="tabular-nums"
+              row align-items="center" gap=7 min-height=17 padding-left=28
+                if contentOnly and searchHits.filter(hit => hit.id == thread.id).length > 0
+                  SearchExcerpt(hits=searchHits, id=thread.id, sidebar=sidebar, selected=selected)
+                else if thread.lastError != ""
+                  text thread.lastError font-size=13 line-height="17px" color=(sidebar and selected ? "muted" : thread.status == "Limited" ? "status-warning" : "danger") flex=1 min-width=0 line-clamp=1
+                else if catalog.environments.length > 1
+                  image `symbol:sf/${thread.machineSymbol}` width=12 height=12 font-size=12 color=(sidebar and selected ? "muted" : sidebar ? "sidebar-muted" : "muted")
+                  text environmentLabel(catalog, thread.environmentId) font-size=13 line-height="17px" color=(sidebar and selected ? "muted" : sidebar ? "sidebar-muted" : "muted") flex=1 min-width=0 line-clamp=1
+                else
+                  view flex=1
+                if thread.prBadgeNumber > 0
+                  button press=openRowPr(thread.prBadgeProjectId, thread.prBadgeNumber, thread.prBadgeUrl) appearance="none" display="flex" align-items="center" gap=3 padding=0 flex-shrink=0 color=(sidebar and selected ? "muted" : prBadgeColor(thread.prBadgeState)) aria-label=`Pull request #${thread.prBadgeNumber}` testId=`pr-badge-${thread.id}`
+                    if thread.prBadgeCount > 1
+                      image "symbol:sf/square.3.layers.3d" width=12 height=12 color=(sidebar and selected ? "muted" : prBadgeColor(thread.prBadgeState))
+                    else
+                      image "assets/pull-request.png" width=12 height=12 -exact-tint-color=(sidebar and selected ? "muted" : prBadgeColor(thread.prBadgeState))
+                    text (thread.prBadgeCount > 1 ? `${thread.prBadgeCount}` : `${thread.prBadgeNumber}`) font-family="Menlo" font-size=12 line-height="16px" font-weight=500 font-variant-numeric="tabular-nums"
+                row align-items="center" gap=2 flex-shrink=0
+                  for prev in thread.handoffProviders key=prev
+                    row width=6 overflow="hidden" opacity=0.3
+                      ProviderIcon(provider=prev, size=14)
+                  ProviderIcon(provider=thread.provider, size=14)
+        button id=`swipe-snooze-${thread.id}` press=aimSwipeSnooze(thread.id, thread.controls.accessKey) popovertarget="row-snooze-menu" appearance="none" width=58 flex-shrink=0 scroll-snap-align="start" display="flex" flex-direction="column" align-items="center" justify-content="center" gap=3 aria-label="Snooze" testId=`swipe-snooze-${thread.id}`
+          row width=36 height=36 border-radius=18 background-color="control-secondary" align-items="center" justify-content="center"
+            image "symbol:sf/clock" width=15 height=15 color="foreground"
+          text "Snooze" font-size=11 line-height="13px" font-weight=500 color="muted"
+        button id=`swipe-primary-${thread.id}` press=triggerPrimary appearance="none" width=58 flex-shrink=0 scroll-snap-align="start" display="flex" flex-direction="column" align-items="center" justify-content="center" gap=3 aria-label=(thread.canSettle ? "Settle" : "Archive") testId=`swipe-primary-${thread.id}`
+          row width=36 height=36 border-radius=18 background-color="AccentColor" align-items="center" justify-content="center"
+            image (thread.canSettle ? "symbol:checkmark" : "symbol:sf/archivebox") width=15 height=15 color="white"
+          text (thread.canSettle ? "Settle" : "Archive") font-size=11 line-height="13px" font-weight=500 color="muted"
 
 component ThreadSlimRow
   props
@@ -5427,25 +5429,26 @@ component ThreadSlimRow
     else
       settleRow(thread.id, thread.controls.accessKey, "unsettle", "")
   view
-    scroll swipeContent=`swipe-body-${thread.id}` swipeTrailing=(snoozed ? `swipe-primary-${thread.id}` : `swipe-snooze-${thread.id} swipe-primary-${thread.id}`) display="flex" flex-direction="row" padding-right=0 overflow-x="scroll" overflow-y="hidden" scrollbar-width="none" scroll-snap-type="x mandatory"
-      row id=`swipe-body-${thread.id}` width="100%" flex-shrink=0 scroll-snap-align="start"
-        button press=openThreadAt(path("thread", thread.id), jumpMessageId) contextmenu=aimPin(thread.id, thread.controls.accessKey, thread.pinRank < 0) contextPopover="thread-row-menu" appearance="none" testId=`thread-${thread.id}` width=(sidebar ? "calc(100% - 16px)" : "100%") box-sizing="border-box" text-align="left" margin=(sidebar ? "0 8px" : "0") border-radius=(sidebar ? 12 : 0) background-color=(sidebar and selected ? "thread-selected" : "transparent")
-          row flex=1 min-width=0 min-height=44 box-sizing="border-box" align-items="center" gap=7 padding=(sidebar ? "7px 10.5px" : "7px 17.5px")
-            ProjectIconView(kind=thread.projectIconKind, icon=thread.projectIcon, initials=thread.projectInitials, color=thread.projectIconColor, dimmed=true)
-            column flex=1 min-width=0
-              text thread.title aria-label=(thread.regeneratingTitle ? `${thread.title}, regenerating title` : thread.title) opacity=(thread.regeneratingTitle ? 0.55 : 1) font-size=16 line-height="23px" font-weight=400 line-clamp=1 color=(sidebar and selected ? "foreground" : sidebar ? "sidebar-muted" : "muted")
-              if contentOnly
-                SearchExcerpt(hits=searchHits, id=thread.id, sidebar=sidebar, selected=selected)
-            text (snoozed ? wakeLabelAt(thread.wakeAt, now) : compactAge(thread.activityAt, now)) testId=`${snoozed ? "wake" : "age"}-${thread.id}` font-family="Menlo" font-size="0.875rem" line-height="1.1875rem" color=(sidebar and selected ? "muted" : sidebar ? "sidebar-muted" : "foreground-tertiary") font-variant-numeric="tabular-nums"
-      if not snoozed
-        button id=`swipe-snooze-${thread.id}` press=aimSwipeSnooze(thread.id, thread.controls.accessKey) popovertarget="row-snooze-menu" appearance="none" width=58 flex-shrink=0 scroll-snap-align="start" display="flex" flex-direction="column" align-items="center" justify-content="center" gap=2 aria-label="Snooze" testId=`swipe-snooze-${thread.id}`
-          row width=28 height=28 border-radius=14 background-color="control-secondary" align-items="center" justify-content="center"
-            image "symbol:sf/clock" width=13 height=13 color="foreground"
-          text "Snooze" font-size=11 line-height="13px" font-weight=500 color="muted"
-      button id=`swipe-primary-${thread.id}` press=triggerPrimary appearance="none" width=58 flex-shrink=0 scroll-snap-align="start" display="flex" flex-direction="column" align-items="center" justify-content="center" gap=2 aria-label=(snoozed ? "Wake" : "Un-settle") testId=`swipe-primary-${thread.id}`
-        row width=28 height=28 border-radius=14 background-color="AccentColor" align-items="center" justify-content="center"
-          image (snoozed ? "symbol:sf/clock" : "symbol:sf/arrow.uturn.backward") width=13 height=13 color="white"
-        text (snoozed ? "Wake" : "Un-settle") font-size=11 line-height="13px" font-weight=500 color="muted"
+    column overflow="hidden" width="100%"
+      scroll swipeContent=`swipe-body-${thread.id}` swipeTrailing=(snoozed ? `swipe-primary-${thread.id}` : `swipe-snooze-${thread.id} swipe-primary-${thread.id}`) display="flex" flex-direction="row" padding-right=0 overflow-x="scroll" overflow-y="hidden" scrollbar-width="none" scroll-snap-type="x mandatory"
+        row id=`swipe-body-${thread.id}` width="100%" flex-shrink=0 scroll-snap-align="start"
+          button press=openThreadAt(path("thread", thread.id), jumpMessageId) contextmenu=aimPin(thread.id, thread.controls.accessKey, thread.pinRank < 0) contextPopover="thread-row-menu" appearance="none" testId=`thread-${thread.id}` width=(sidebar ? "calc(100% - 16px)" : "100%") box-sizing="border-box" text-align="left" margin=(sidebar ? "0 8px" : "0") border-radius=(sidebar ? 12 : 0) background-color=(sidebar and selected ? "thread-selected" : "transparent")
+            row flex=1 min-width=0 min-height=44 box-sizing="border-box" align-items="center" gap=7 padding=(sidebar ? "7px 10.5px" : "7px 17.5px")
+              ProjectIconView(kind=thread.projectIconKind, icon=thread.projectIcon, initials=thread.projectInitials, color=thread.projectIconColor, dimmed=true)
+              column flex=1 min-width=0
+                text thread.title aria-label=(thread.regeneratingTitle ? `${thread.title}, regenerating title` : thread.title) opacity=(thread.regeneratingTitle ? 0.55 : 1) font-size=16 line-height="23px" font-weight=400 line-clamp=1 color=(sidebar and selected ? "foreground" : sidebar ? "sidebar-muted" : "muted")
+                if contentOnly
+                  SearchExcerpt(hits=searchHits, id=thread.id, sidebar=sidebar, selected=selected)
+              text (snoozed ? wakeLabelAt(thread.wakeAt, now) : compactAge(thread.activityAt, now)) testId=`${snoozed ? "wake" : "age"}-${thread.id}` font-family="Menlo" font-size="0.875rem" line-height="1.1875rem" color=(sidebar and selected ? "muted" : sidebar ? "sidebar-muted" : "foreground-tertiary") font-variant-numeric="tabular-nums"
+        if not snoozed
+          button id=`swipe-snooze-${thread.id}` press=aimSwipeSnooze(thread.id, thread.controls.accessKey) popovertarget="row-snooze-menu" appearance="none" width=58 flex-shrink=0 scroll-snap-align="start" display="flex" flex-direction="column" align-items="center" justify-content="center" gap=2 aria-label="Snooze" testId=`swipe-snooze-${thread.id}`
+            row width=28 height=28 border-radius=14 background-color="control-secondary" align-items="center" justify-content="center"
+              image "symbol:sf/clock" width=13 height=13 color="foreground"
+            text "Snooze" font-size=11 line-height="13px" font-weight=500 color="muted"
+        button id=`swipe-primary-${thread.id}` press=triggerPrimary appearance="none" width=58 flex-shrink=0 scroll-snap-align="start" display="flex" flex-direction="column" align-items="center" justify-content="center" gap=2 aria-label=(snoozed ? "Wake" : "Un-settle") testId=`swipe-primary-${thread.id}`
+          row width=28 height=28 border-radius=14 background-color="AccentColor" align-items="center" justify-content="center"
+            image (snoozed ? "symbol:sf/clock" : "symbol:sf/arrow.uturn.backward") width=13 height=13 color="white"
+          text (snoozed ? "Wake" : "Un-settle") font-size=11 line-height="13px" font-weight=500 color="muted"
 
 component ThreadList
   props
@@ -5515,14 +5518,15 @@ component ThreadList
               text "Unsent" font-size=13 line-height="17px" font-weight=500 color="foreground-tertiary"
               view flex=1 height=1 background-color=(sidebar ? "drawer-border" : "edge")
           for draft, index in drafts key=draft.key
-            scroll swipeContent=`swipe-draft-${draft.key}` swipeTrailing=`swipe-draft-discard-${draft.key}` display="flex" flex-direction="row" padding-right=0 overflow-x="scroll" overflow-y="hidden" scrollbar-width="none" scroll-snap-type="x mandatory"
-              row id=`swipe-draft-${draft.key}` width="100%" flex-shrink=0 scroll-snap-align="start"
-                row press=openDraft(draft.key, draft.kind, draft.threadId) contextmenu=aimDraft(draft.key, draft.kind) contextPopover="draft-menu" role="button" width=(sidebar ? "calc(100% - 16px)" : "100%") box-sizing="border-box" margin=(sidebar ? "0 8px" : "0") border-radius=(sidebar ? 12 : 0) background-color=(sidebar and selectedId == draft.key ? "thread-selected" : "transparent") aria-label=draft.title testId=`home-draft-${draft.key}`
-                  HomeDraftRowContent(draft=draft, sidebar=sidebar, selected=(sidebar and selectedId == draft.key), showEnvironment=(catalog.environments.length > 1), last=(index == drafts.length - 1), hasFollowingThread=(activeThreads.length > 0))
-              button id=`swipe-draft-discard-${draft.key}` press=discardDraft(draft.key, draft.kind) appearance="none" width=58 flex-shrink=0 scroll-snap-align="start" display="flex" flex-direction="column" align-items="center" justify-content="center" gap=3 aria-label=(draft.kind == "unsent" ? "Delete" : "Discard") testId=`home-draft-${draft.key}-discard`
-                row width=36 height=36 border-radius=18 background-color="danger" align-items="center" justify-content="center"
-                  image "symbol:delete" width=15 height=15 color="white"
-                text (draft.kind == "unsent" ? "Delete" : "Discard") font-size=11 line-height="13px" font-weight=500 color="danger"
+            column overflow="hidden" width="100%"
+              scroll swipeContent=`swipe-draft-${draft.key}` swipeTrailing=`swipe-draft-discard-${draft.key}` display="flex" flex-direction="row" padding-right=0 overflow-x="scroll" overflow-y="hidden" scrollbar-width="none" scroll-snap-type="x mandatory"
+                row id=`swipe-draft-${draft.key}` width="100%" flex-shrink=0 scroll-snap-align="start"
+                  row press=openDraft(draft.key, draft.kind, draft.threadId) contextmenu=aimDraft(draft.key, draft.kind) contextPopover="draft-menu" role="button" width=(sidebar ? "calc(100% - 16px)" : "100%") box-sizing="border-box" margin=(sidebar ? "0 8px" : "0") border-radius=(sidebar ? 12 : 0) background-color=(sidebar and selectedId == draft.key ? "thread-selected" : "transparent") aria-label=draft.title testId=`home-draft-${draft.key}`
+                    HomeDraftRowContent(draft=draft, sidebar=sidebar, selected=(sidebar and selectedId == draft.key), showEnvironment=(catalog.environments.length > 1), last=(index == drafts.length - 1), hasFollowingThread=(activeThreads.length > 0))
+                button id=`swipe-draft-discard-${draft.key}` press=discardDraft(draft.key, draft.kind) appearance="none" width=58 flex-shrink=0 scroll-snap-align="start" display="flex" flex-direction="column" align-items="center" justify-content="center" gap=3 aria-label=(draft.kind == "unsent" ? "Delete" : "Discard") testId=`home-draft-${draft.key}-discard`
+                  row width=36 height=36 border-radius=18 background-color="danger" align-items="center" justify-content="center"
+                    image "symbol:delete" width=15 height=15 color="white"
+                  text (draft.kind == "unsent" ? "Delete" : "Discard") font-size=11 line-height="13px" font-weight=500 color="danger"
       section
         if searching and searchIncomplete
           text "Some environments could not search messages." font="-exact-footnote" color="muted" text-align="center"
