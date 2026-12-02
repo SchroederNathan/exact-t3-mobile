@@ -1,10 +1,15 @@
 import UIKit
 
-func configureWorkspacePageTitle(_ item: UINavigationItem, bar: UINavigationBar?) {
+func configureWorkspacePageTitle(_ item: UINavigationItem, bar: UINavigationBar?, isPage: Bool = false) {
   func appearance(_ base: UINavigationBarAppearance?, transparent: Bool = false) -> UINavigationBarAppearance {
     let result = base?.copy() as? UINavigationBarAppearance ?? UINavigationBarAppearance()
-    if base == nil && transparent { result.configureWithTransparentBackground() }
-    result.titleTextAttributes[.font] = UIFont.systemFont(ofSize: 18, weight: .heavy)
+    if transparent {
+      result.configureWithTransparentBackground()
+      result.shadowColor = .clear
+    }
+    if isPage {
+      result.titleTextAttributes[.font] = UIFont.systemFont(ofSize: 20, weight: .bold)
+    }
     return result
   }
   item.standardAppearance = appearance(item.standardAppearance ?? bar?.standardAppearance)
@@ -19,16 +24,25 @@ final class WorkspaceBrandTitleView: UIView {
   private let badge = UIView()
   private let stage = UILabel()
   var preferredWidth: CGFloat = 242 {
-    didSet { invalidateIntrinsicContentSize() }
+    didSet {
+      guard abs(preferredWidth - oldValue) >= 1 else { return }
+      invalidateIntrinsicContentSize()
+      setNeedsLayout()
+    }
   }
   var stageName = "DEV" {
     didSet { updateTypography() }
+  }
+  var sectionTitle = "Chats" {
+    didSet {
+      accessibilityLabel = "T3 Code, \(sectionTitle)"
+    }
   }
 
   override init(frame: CGRect) {
     super.init(frame: frame)
     isAccessibilityElement = true
-    accessibilityLabel = "T3 Code, Threads"
+    accessibilityLabel = "T3 Code, Chats"
     accessibilityTraits = .header
     addSubview(wordmark)
     addSubview(code)
@@ -37,19 +51,15 @@ final class WorkspaceBrandTitleView: UIView {
     badge.backgroundColor = UIColor { $0.userInterfaceStyle == .dark
       ? UIColor(red: 17 / 255, green: 17 / 255, blue: 17 / 255, alpha: 1)
       : UIColor(red: 250 / 255, green: 250 / 255, blue: 250 / 255, alpha: 1) }
+    registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (view: WorkspaceBrandTitleView, _: UITraitCollection) in
+      view.updateTypography()
+    }
     updateTypography()
   }
 
   required init?(coder: NSCoder) { fatalError("init(coder:) is unavailable") }
 
   override var intrinsicContentSize: CGSize { CGSize(width: preferredWidth, height: 32) }
-
-  override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
-    super.traitCollectionDidChange(previousTraitCollection)
-    if previousTraitCollection?.preferredContentSizeCategory != traitCollection.preferredContentSizeCategory {
-      updateTypography()
-    }
-  }
 
   private func updateTypography() {
     let scale = min(1.4, UIFontMetrics(forTextStyle: .body).scaledValue(for: 21) / 21)
@@ -64,6 +74,7 @@ final class WorkspaceBrandTitleView: UIView {
       .font: UIFont(name: "DMSans-Bold", size: 9 * scale) ?? UIFont.boldSystemFont(ofSize: 9 * scale),
       .kern: 0.9, .foregroundColor: muted,
     ])
+    badge.isHidden = stageName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     setNeedsLayout()
   }
 
@@ -79,7 +90,7 @@ final class WorkspaceBrandTitleView: UIView {
     badge.frame = CGRect(x: code.frame.maxX + gap, y: (bounds.height - badgeSize.height) / 2, width: badgeSize.width, height: badgeSize.height)
     stage.frame = CGRect(x: 5.25, y: 1.75, width: stageSize.width, height: stageSize.height)
     badge.layer.cornerRadius = badgeSize.height / 2
-    badge.isHidden = badge.frame.maxX > bounds.width
+    badge.isHidden = stageName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || badge.frame.maxX > bounds.width
   }
 }
 
@@ -88,14 +99,12 @@ private final class WorkspaceWordmarkView: UIView {
     super.init(frame: frame)
     isOpaque = false
     contentMode = .redraw
+    registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (view: WorkspaceWordmarkView, _: UITraitCollection) in
+      view.setNeedsDisplay()
+    }
   }
 
   required init?(coder: NSCoder) { fatalError("init(coder:) is unavailable") }
-
-  override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
-    super.traitCollectionDidChange(previousTraitCollection)
-    setNeedsDisplay()
-  }
 
   override func draw(_ rect: CGRect) {
     guard let context = UIGraphicsGetCurrentContext() else { return }

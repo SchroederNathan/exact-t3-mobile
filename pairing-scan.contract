@@ -19,7 +19,10 @@ members T3Code
   mutation scanOpened as shape MediaStream then useScanCamera
   mutation scanStopped as shape MediaStreamTrack
   mutation scanFields as shape PairingScanFields then fillScannedPairing
-  derive scanMessage = scanRoute == pairingRoute and scanRoute != "" and failed(scanOpened) ? "Camera unavailable. Check camera access in Settings or enter the address and code below." : scanNotice
+  derive scanDenied = scanRoute == pairingRoute and scanRoute != "" and failed(scanOpened)
+  derive scanMessage = scanDenied ? "Camera access was denied for this app. Open Settings to enable it." : scanNotice
+  action openPairingSettings
+    openURL("app-settings:")
   action startPairingScan
     if pairingRoute != "" and not pending(scanOpened) and not pending(scanFields)
       if scanFormats.tracks and scanFormats.formats.includes("qr_code")
@@ -62,5 +65,9 @@ members T3Code
           if fields.error == ""
             address = fields.address
             code = fields.code
+            haptic("success")
+          else
+            haptic("error")
       case none
         scanNotice = "Could not read that pairing code. Try again or enter it below."
+        haptic("error")

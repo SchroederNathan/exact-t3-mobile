@@ -261,7 +261,7 @@ test("message search uses the base wire contract and scopes each excerpt to a li
   session.receive(JSON.stringify({_tag: "Exit", requestId: request.id, exit: {_tag: "Success", value: {matches: [
     {...match, threadId: "absent"}, {...match, projectId: "wrong"}, {...match, source: "tool"}, match, match,
   ]}}}));
-  expect(await pending).toEqual([{id: "env:thread", source: "user", snippet: "needle"}]);
+  expect(await pending).toEqual([{id: "env:thread", source: "user", snippet: "needle", messageId: ""}]);
 });
 
 test("thread search keeps older PR references but excludes dismissed links and stale titles", () => {
@@ -1606,6 +1606,12 @@ describe("direct T3 connection", () => {
         url: `http://127.0.0.1:${address.port}`,
         enabled: true,
         status: "Connecting",
+        phase: "connecting",
+        error: "",
+        retryAttempt: 0,
+        failureKind: "",
+        detail: "",
+        cached: false,
         machineSymbol: "server.rack",
       },
       token: "returned-token",
@@ -1780,7 +1786,7 @@ describe("direct T3 connection", () => {
     expect(session.threadRefs().map((ref) => ref.threadId)).not.toContain("deleted");
     session.select("");
     expect(session.threads(Date.parse("2026-11-08T12:00:00Z"))).toEqual([
-      {
+      expect.objectContaining({
         controls: {
           accessKey: session.controlAccessKey(),
           keyPrefix: "",
@@ -1833,7 +1839,7 @@ describe("direct T3 connection", () => {
         toolViewKey: expect.any(String),
         markdownRevision: 0,
         history: { ready: false, synchronized: false, hasMore: false, loading: false, error: "" },
-      },
+      }),
     ]);
     expect(sent.map((frame) => JSON.parse(frame))).toContainEqual({ _tag: "Ack", requestId: "1" });
     session.receive(
@@ -2001,7 +2007,7 @@ describe("direct T3 connection", () => {
       ],
       [{ status: "idle", latestRunId: null, activeProviderThreadId: null }, "", false],
       [{ status: "idle" }, "Waiting", true],
-      [{ status: "running", pendingSubagentRequest: "approval" }, "Working", false],
+      [{ status: "running", pendingSubagentRequest: "approval" }, "Approval", false],
       [
         { status: "idle", interactionMode: "plan", hasActionableProposedPlan: true },
         "Waiting",

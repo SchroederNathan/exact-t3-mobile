@@ -1,0 +1,516 @@
+use ProviderIcon from "./provider-icon.contract"
+use UsageChart, UsageChartData, providerColor from "./usage-chart.contract"
+
+shape LimitColumn
+  id: string
+  accountId: string
+  name: string
+  origin: string
+  plan: string
+  credits: number
+  number: number
+  color: string
+  reported: bool
+  remaining: number
+  refillPercent: number
+  pace: number
+  resetCompact: string
+  resetFull: string
+
+shape LimitWindow
+  id: string
+  label: string
+  remaining: number
+  paceStatus: string
+  paceLabel: string
+  pacePercent: number
+  nextRefillLabel: string
+  columns: LimitColumn[]
+
+shape LimitProvider
+  id: string
+  environment: string
+  provider: string
+  notice: string
+  windows: LimitWindow[]
+
+shape UsageAccessPrompt
+  key: string
+  environmentId: string
+  environmentLabel: string
+  instanceId: string
+  driver: string
+  provider: string
+  providerLabel: string
+  detail: string
+
+shape UsageProviderRow
+  id: string
+  label: string
+  value: string
+  detail: string
+  percent: number
+
+shape UsageTotalCell
+  id: string
+  label: string
+  value: string
+  detail: string
+
+shape UsageMixSegment
+  id: string
+  label: string
+  value: string
+  color: string
+  percent: number
+
+shape UsageModelRow
+  key: string
+  provider: string
+  model: string
+  value: string
+  detail: string
+
+shape MergedUsage
+  hasData: bool
+  error: string
+  cost: string
+  priced: bool
+  tokens: string
+  sessions: string
+  duplicateSourcesNote: string
+  sourceMessages: string[]
+  chart: UsageChartData
+  accessRequests: UsageAccessPrompt[]
+  providersByCost: UsageProviderRow[]
+  providersByTokens: UsageProviderRow[]
+  totals: UsageTotalCell[]
+  costByType: UsageMixSegment[]
+  costBySpeed: UsageMixSegment[]
+  speedPremium: string
+  modelsByCost: UsageModelRow[]
+  modelsByTokens: UsageModelRow[]
+
+shape ArchivedThreadRow
+  id: string
+  serverThreadId: string
+  environmentId: string
+  environmentLabel: string
+  machineSymbol: string
+  projectId: string
+  projectTitle: string
+  projectIconKind: string
+  projectIconValue: string
+  projectIconColor: string
+  projectFavicon: string
+  title: string
+  branch: string
+  archivedAt: number
+  updatedAt: number
+  accessKey: string
+
+shape ArchivedThreadGroup
+  key: string
+  projectId: string
+  projectTitle: string
+  projectIconKind: string
+  projectIconValue: string
+  projectIconColor: string
+  projectFavicon: string
+  environmentId: string
+  environmentLabel: string
+  machineSymbol: string
+  threads: ArchivedThreadRow[]
+
+shape ArchivedThreadsView
+  groups: ArchivedThreadGroup[]
+  totalCount: number
+  error: string
+
+shape ServerProviderInfo
+  environmentId: string
+  environmentLabel: string
+  instanceId: string
+  driver: string
+  displayName: string
+  enabled: bool
+  installed: bool
+  availability: string
+  version: string
+  plan: string
+  accentColor: string
+
+shape ServerOverviewRow
+  environmentId: string
+  environmentLabel: string
+  machineSymbol: string
+  connected: bool
+  serverVersion: string
+  os: string
+  defaultRuntimeMode: string
+  defaultWorkspaceMode: string
+  pullRequestRouting: string
+  linkedEnvironmentsEnabled: bool
+  autoSettleMerged: bool
+  autoSettleInactiveDays: number
+  worktreeStartFromRemote: bool
+  worktreeBranchPrefix: string
+  newProjectsRoot: string
+  ghqCloneLayout: bool
+  providers: ServerProviderInfo[]
+
+shape SettingsOverview
+  servers: ServerOverviewRow[]
+  providers: ServerProviderInfo[]
+  cachedEnvironments: number
+  cachedShellSizeBytes: number
+
+fn limitProviderColor(providerId: string, customColor: string): string = customColor != "" ? customColor : providerColor(providerId == "claudeAgent" ? "claude" : providerId)
+fn archiveAgeLabel(at: number, now: number): string = at == 0 or now - at < 60000 ? "<1m" : now - at < 3600000 ? `${floor((now - at) / 60000)}m` : now - at < 86400000 ? `${floor((now - at) / 3600000)}h` : `${floor((now - at) / 86400000)}d`
+
+component SettingsNavRow
+  props
+    symbol: string
+    label: string
+    value: string
+    selected: bool
+    sidebar: bool
+    divider: bool
+    disabled: bool
+    rowTestId: string
+    pressAction: action
+  view
+    button press=pressAction disabled=disabled appearance="none" width="100%" box-sizing="border-box" display="flex" flex-direction="row" align-items="center" gap=12 min-height=56 padding=(sidebar ? "10px 14px" : "12px 16px") border-radius=(sidebar ? 16 : 0) background-color=(sidebar and selected ? "thread-selected" : "transparent") border-bottom=(divider and not sidebar ? "1px solid row-separator" : "none") opacity=(disabled ? 0.45 : 1) color="foreground" text-align="left" aria-label=label testId=rowTestId
+      image `symbol:sf/${symbol}` width=20 height=20 color=(sidebar and selected ? "foreground" : "icon") flex-shrink=0
+      text label flex=1 min-width=0 font-size=16 line-height="22px" font-weight=(sidebar and selected ? 600 : 500) line-clamp=1
+      if value != ""
+        text value font-size=15 line-height="20px" color="-exact-secondary-label" font-variant-numeric="tabular-nums" flex-shrink=0 line-clamp=1 max-width=140
+      if not sidebar
+        image "symbol:icon.disclose-forward" width=12 height=12 color="chevron" flex-shrink=0
+
+component SettingsChoiceRow
+  props
+    title: string
+    subtitle: string
+    selected: bool
+    divider: bool
+    disabled: bool
+    rowTestId: string
+    choose: action
+  view
+    button press=choose disabled=disabled role="radio" aria-checked=selected appearance="none" width="100%" box-sizing="border-box" display="flex" flex-direction="row" align-items="center" gap=12 min-height=56 padding="12px 16px" border-bottom=(divider ? "1px solid row-separator" : "none") background-color="transparent" color="foreground" text-align="left" opacity=(disabled ? 0.5 : 1) testId=rowTestId
+      column flex=1 min-width=0 gap=2
+        text title font-size=16 line-height="22px" font-weight=500
+        if subtitle != ""
+          text subtitle font-size=13 line-height="18px" color="muted"
+      row width=24 height=24 align-items="center" justify-content="center" flex-shrink=0 aria-hidden=true
+        if selected
+          image "symbol:checkmark" width=17 height=17 color="primary-text"
+
+component SettingsToggleRow
+  props
+    symbol: string
+    title: string
+    subtitle: string
+    checked: bool
+    divider: bool
+    disabled: bool
+    rowTestId: string
+    onToggle: action
+  view
+    row align-items="center" gap=12 min-height=56 padding="12px 16px" border-bottom=(divider ? "1px solid row-separator" : "none") opacity=(disabled ? 0.5 : 1)
+      if symbol != ""
+        image `symbol:sf/${symbol}` width=20 height=20 color="icon" flex-shrink=0
+      column flex=1 min-width=0 gap=2
+        text title font-size=16 line-height="22px" font-weight=500
+        if subtitle != ""
+          text subtitle font-size=13 line-height="18px" color="muted"
+      input type="checkbox" switch accent-color="AccentColor" checked=checked disabled=disabled change=onToggle aria-label=title testId=rowTestId
+
+component UsageLimitsView
+  props
+    providers: LimitProvider[]
+    wide: bool
+    barWidth: number
+    hasConnected: bool
+    refreshError: string
+    measureBar: action
+    openAccount: action
+  view
+    column padding="24px 20px 128px" width="100%" max-width="67.5rem" box-sizing="border-box" align-self="center" gap=24
+      if refreshError != ""
+        row align-items="center" gap=10 padding="12px 16px" border-radius=18 background-color="warning-fill" border="1px solid warning-edge" testId="limits-refresh-error"
+          image "symbol:sf/exclamationmark.triangle" width=16 height=16 color="status-warning" flex-shrink=0
+          text refreshError font-size=13 line-height="18px" color="status-warning" flex=1 min-width=0
+      if providers.length == 0
+        text (not hasConnected ? "Waiting for connection…" : "No provider on the selected environments reports subscription limits.") padding="48px 0" color="muted" text-align="center" testId="usage-no-limits"
+      for provider in providers key=provider.id
+        column gap=12
+          row align-items="center" gap=8 padding="0 4px"
+            if provider.notice == ""
+              ProviderIcon(provider=provider.id, size=18)
+            text provider.provider role="heading" aria-level=3 font-size=16 font-weight=500
+          if provider.notice != ""
+            column padding=16 border-radius=24 background-color="card" gap=4
+              if provider.environment != ""
+                text provider.environment color="muted" font-size=13
+              text provider.notice color="muted" font-size=14
+          for window in provider.windows key=window.id
+            view display="flex" flex-direction=(wide ? "row" : "column") align-items=(wide ? "center" : "stretch") gap=(wide ? 24 : 12) padding=16 border-radius=24 background-color="card" testId=`limit-card-${provider.id}-${window.id}`
+              column width=(wide ? 184 : "100%") gap=4
+                row align-items="flex-start" justify-content="space-between" gap=10
+                  column gap=3 min-width=0 flex=1
+                    text window.label font-size=14 font-weight=500 line-clamp=1
+                    row align-items="baseline" gap=6
+                      text `${window.remaining}%` font-size=30 line-height="36px" font-weight=700 font-variant-numeric="tabular-nums" testId=`usage-limit-${provider.id}-${window.id}`
+                      text "left" font-size=14 color="muted"
+                  if window.paceLabel != "" and not wide
+                    text window.paceLabel font-size=12 line-height="16px" color="foreground-tertiary" flex-shrink=0 testId=`limit-pace-${provider.id}-${window.id}`
+                if window.paceLabel != "" and wide
+                  text window.paceLabel font-size=12 line-height="16px" color="foreground-tertiary" testId=`limit-pace-${provider.id}-${window.id}`
+                if window.nextRefillLabel != ""
+                  row align-items="center" gap=4 padding-top=2
+                    image "symbol:sf/arrow.clockwise" width=11 height=11 color="muted" flex-shrink=0
+                    text window.nextRefillLabel font-size=12 line-height="16px" color="muted" font-variant-numeric="tabular-nums" testId=`limit-refill-${provider.id}-${window.id}`
+              column flex=(wide ? "1 1 0px" : "0 0 auto") min-width=0 gap=(wide ? 6 : 8)
+                row gap=4 resize=measureBar
+                  for member in window.columns key=member.id
+                    if member.reported
+                      button press=openAccount(provider.id, member.accountId) appearance="none" flex=1 min-width=0 height=(wide ? 36 : 28) position="relative" display="flex" justify-content="center" align-items="center" border-radius=6 overflow="hidden" background-color="subtle" color="foreground" aria-label=`Segment ${member.number}, ${member.name}, ${member.remaining}% left` testId=`limit-segment-${provider.id}-${window.id}-${member.number}`
+                        if member.refillPercent > 0
+                          view position="absolute" top=0 bottom=0 right=0 width=`${member.refillPercent}%` background-color=limitProviderColor(provider.id, member.color) opacity=0.14 pointer-events="none"
+                        view position="absolute" inset="0 auto 0 0" width=`${member.remaining}%` background-color=limitProviderColor(provider.id, member.color) opacity=0.35 pointer-events="none"
+                        if member.pace >= 0
+                          view position="absolute" top=0 bottom=0 left=`calc(${min(97, max(3, member.pace))}% - 3px)` width=6 background-color="card" pointer-events="none"
+                          view position="absolute" top=2 bottom=2 left=`calc(${min(97, max(3, member.pace))}% - 1px)` width=2 border-radius=2 background-color="foreground" pointer-events="none"
+                        if wide and barWidth >= 96 * window.columns.length
+                          row align-items="center" justify-content="space-between" gap=6 padding="0 8px" width="100%" box-sizing="border-box" min-width=0 pointer-events="none"
+                            row align-items="center" gap=6 min-width=0
+                              text member.name font-size=12 font-weight=500 line-clamp=1 min-width=0
+                              text `${member.remaining}%` font-size=14 font-weight=700 font-variant-numeric="tabular-nums" flex-shrink=0
+                            if member.resetCompact != "" and barWidth >= 150 * window.columns.length
+                              row align-items="center" gap=3 padding="2px 6px" border-radius=4 background-color="card" flex-shrink=0
+                                image "symbol:sf/arrow.clockwise" width=10 height=10 color="muted"
+                                text member.resetCompact font-size=11 color="muted" font-variant-numeric="tabular-nums"
+                        else
+                          text `${member.number}` font-size=12 font-weight=500 font-variant-numeric="tabular-nums" pointer-events="none"
+                    else
+                      column flex=1 min-width=0 height=(wide ? 36 : 28)
+                if not wide or barWidth < 96 * window.columns.length
+                  column testId=`limit-legend-${provider.id}-${window.id}`
+                    for member in window.columns key=member.id
+                      if member.reported
+                        button press=openAccount(provider.id, member.accountId) appearance="none" display="flex" flex-direction="row" align-items="center" gap=8 min-height=44 width="100%" color="foreground" text-align="left" testId=`limit-legend-row-${provider.id}-${window.id}-${member.number}`
+                          row width=20 height=20 border-radius=5 position="relative" overflow="hidden" background-color="subtle-strong" align-items="center" justify-content="center" flex-shrink=0
+                            view position="absolute" inset=0 background-color=limitProviderColor(provider.id, member.color) opacity=0.35 pointer-events="none"
+                            text `${member.number}` font-size=12 font-weight=500 font-variant-numeric="tabular-nums"
+                          text member.name font-size=14 font-weight=500 flex=1 min-width=0 line-clamp=1
+                          text `${member.remaining}%` font-size=14 font-weight=500 font-variant-numeric="tabular-nums" flex-shrink=0
+                          if member.resetCompact != ""
+                            row align-items="center" gap=3 flex-shrink=0
+                              image "symbol:sf/arrow.clockwise" width=11 height=11 color="muted"
+                              text member.resetCompact font-size=12 color="muted" font-variant-numeric="tabular-nums"
+                          if member.credits > 0
+                            row align-items="center" gap=3 flex-shrink=0
+                              image "symbol:sf/ticket" width=12 height=12 color="icon"
+                              text `${member.credits}` font-size=12 font-weight=500 font-variant-numeric="tabular-nums"
+
+component UsageLimitAccountView
+  props
+    providers: LimitProvider[]
+    driverId: string
+    accountId: string
+  derive matchingProviders = providers.filter(provider => provider.id == driverId)
+  view
+    scroll id="limit-account-detail" flex=1 min-height=0 padding="16px 20px 64px"
+      for provider in matchingProviders key=provider.id
+        column gap=16 max-width="44rem" width="100%" align-self="center"
+          for window in provider.windows key=window.id
+            for col in window.columns.filter(item => item.accountId == accountId and item.reported) key=col.id
+              column gap=10 padding=16 border-radius=24 background-color="card" testId=`account-window-${window.id}`
+                row align-items="baseline" justify-content="space-between" gap=10
+                  text window.label font-size=15 font-weight=600
+                  text `${col.remaining}% left` font-size=15 font-weight=600 font-variant-numeric="tabular-nums"
+                view height=8 border-radius=4 background-color="subtle" position="relative" overflow="hidden"
+                  view position="absolute" inset="0 auto 0 0" width=`${col.remaining}%` border-radius=4 background-color=(col.remaining <= 10 ? "danger" : col.remaining <= 30 ? "status-warning" : limitProviderColor(provider.id, col.color))
+                  if col.pace >= 0
+                    view position="absolute" top=0 bottom=0 left=`calc(${min(97, max(3, col.pace))}% - 1px)` width=2 background-color="foreground"
+                row align-items="center" justify-content="space-between" gap=8
+                  text (col.resetFull != "" ? col.resetFull : "No reset timer") font-size=13 color="muted" font-variant-numeric="tabular-nums"
+                  if window.paceLabel != ""
+                    text window.paceLabel font-size=13 color="foreground-tertiary"
+                if col.origin != "" or col.plan != "" or col.credits > 0
+                  row align-items="center" gap=8 flex-wrap="wrap" padding-top=2
+                    if col.origin != ""
+                      text col.origin font-size=12 color="muted"
+                    if col.plan != ""
+                      text `· ${col.plan}` font-size=12 color="muted"
+                    if col.credits > 0
+                      text `· ${col.credits} reset credit${col.credits == 1 ? "" : "s"}` font-size=12 color="foreground"
+
+component UsageProviderListCard
+  props
+    rows: UsageProviderRow[]
+    compact: bool
+  view
+    column gap=8
+      text "Providers" font-size=14 line-height="20px" color="muted" padding="0 8px"
+      column border-radius=24 background-color="card" overflow="hidden" testId="usage-providers-card"
+        for item, index in rows key=item.id
+          column gap=(compact ? 3 : 8) padding=(compact ? "12px 16px" : "16px") border-top=(index > 0 ? "1px solid border-subtle" : "none") testId=`usage-provider-${item.id}`
+            row align-items="baseline" justify-content="space-between" gap=12
+              row align-items="center" gap=8 min-width=0 flex=1
+                view width=10 height=10 border-radius=5 background-color=providerColor(item.id) flex-shrink=0
+                text item.label font-size=(compact ? 16 : 18) line-height=(compact ? "22px" : "24px") font-weight=500 line-clamp=1
+              text item.value font-size=(compact ? 16 : 18) line-height=(compact ? "22px" : "24px") font-variant-numeric="tabular-nums" flex-shrink=0
+            if not compact
+              view height=4 border-radius=2 background-color="subtle" overflow="hidden"
+                view height="100%" width=`${item.percent}%` border-radius=2 background-color=providerColor(item.id)
+            text item.detail font-size=14 line-height="19px" color="muted"
+
+component UsageMixBar
+  props
+    title: string
+    aside: string
+    segments: UsageMixSegment[]
+  view
+    column gap=12 padding=16
+      row align-items="baseline" justify-content="space-between" gap=10
+        text title font-size=14 color="muted"
+        if aside != ""
+          text aside font-size=14 color="muted" font-variant-numeric="tabular-nums"
+      row height=8 gap=2 overflow="hidden"
+        for seg in segments key=seg.id
+          view height="100%" width=`${seg.percent}%` min-width=2 border-radius=2 background-color=seg.color
+      row flex-wrap="wrap" gap="6px 16px"
+        for seg in segments key=seg.id
+          row align-items="center" gap=6
+            view width=8 height=8 border-radius=2 background-color=seg.color flex-shrink=0
+            text seg.label font-size=14 color="muted"
+            text seg.value font-size=14 color="foreground" font-variant-numeric="tabular-nums"
+
+component UsageCostDashboard
+  props
+    usage: MergedUsage
+    metric: string
+    days: number
+    wide: bool
+    native: bool
+    busy: bool
+    accessBusy: bool
+    answerAccess: action
+  derive providers = metric == "Cost" ? usage.providersByCost : usage.providersByTokens
+  derive models = metric == "Cost" ? usage.modelsByCost : usage.modelsByTokens
+  view
+    column gap=24 min-width=0
+      if usage.accessRequests.length > 0
+        column gap=16 testId="usage-access-card"
+          column gap=6 padding="8px 8px 0" align-items="center"
+            text "Show agent usage?" font-size=21 font-weight=700 text-align="center"
+            text "T3 Code reads usage transcripts locally on each environment. Choose which agents to allow." font-size=15 line-height="21px" color="muted" text-align="center"
+          column border-radius=24 background-color="card" overflow="hidden"
+            for prompt, idx in usage.accessRequests key=prompt.key
+              row align-items="center" gap=12 padding="14px 16px" border-top=(idx > 0 ? "1px solid row-separator" : "none")
+                ProviderIcon(provider=prompt.driver, size=20)
+                column flex=1 min-width=0 gap=2
+                  text prompt.providerLabel font-size=16 font-weight=500 line-clamp=1
+                  text `${prompt.environmentLabel} · ${prompt.detail}` font-size=13 color="muted" line-clamp=2
+                row gap=6 flex-shrink=0
+                  button press=answerAccess(prompt.environmentId, prompt.instanceId, prompt.driver, false) disabled=accessBusy appearance="none" padding="7px 12px" border-radius=12 background-color="input-fill" border="1px solid input-edge" color="muted" font-size=13 font-weight=600 testId=`usage-deny-${prompt.instanceId}`
+                    text "Deny"
+                  button press=answerAccess(prompt.environmentId, prompt.instanceId, prompt.driver, true) disabled=accessBusy appearance="none" padding="7px 12px" border-radius=12 background-color="AccentColor" color="white" font-size=13 font-weight=600 testId=`usage-allow-${prompt.instanceId}`
+                    text "Allow"
+      else if usage.error != ""
+        column padding="48px 16px" align-items="center" gap=8
+          text usage.error color="muted" text-align="center" font-size=16 line-height="22px" testId="usage-error"
+      else if usage.hasData
+        if usage.duplicateSourcesNote != ""
+          text usage.duplicateSourcesNote font-size=14 line-height="20px" color="muted" padding="0 4px" testId="usage-duplicate-note"
+        for msg in usage.sourceMessages key=msg
+          row align-items="center" gap=8 padding="10px 14px" border-radius=16 background-color="warning-fill" border="1px solid warning-edge"
+            image "symbol:sf/exclamationmark.triangle" width=15 height=15 color="status-warning" flex-shrink=0
+            text msg font-size=13 line-height="18px" color="status-warning" flex=1 min-width=0
+        view display="flex" flex-direction=(wide ? "row" : "column") gap=(wide ? 24 : 16) align-items="stretch" padding=(wide ? 0 : 16) border-radius=24 background-color=(wide ? "transparent" : "card") opacity=(busy ? 0.6 : 1) testId="usage-summary-section"
+          column width=(wide ? "18rem" : "100%") min-width=0 box-sizing="border-box" gap=16
+            column gap=2 padding=(wide ? 16 : 0) border-radius=24 background-color="card" testId="chart-summary-merged"
+              text (metric == "Cost" ? "Raw token cost" : "Processed tokens") font-size="0.875rem" color="muted"
+              if metric == "Cost"
+                row align-items="baseline" gap=0
+                  text usage.cost testId="usage-cost-total" font-size="2.25rem" line-height="2.5rem" font-weight=700 font-variant-numeric="tabular-nums"
+                  if usage.priced
+                    text "*" font-size="2.25rem" line-height="2.5rem" font-weight=700
+                if usage.priced
+                  text "* if billed at full API rate" font-size="0.875rem" color="muted"
+              else
+                text usage.tokens testId="usage-tokens-total" font-size="2.25rem" line-height="2.5rem" font-weight=700 font-variant-numeric="tabular-nums"
+                text usage.sessions font-size="0.875rem" color="muted"
+            if wide and providers.length > 0
+              UsageProviderListCard(rows=providers, compact=true)
+          column flex=(wide ? "1 1 0px" : "0 0 auto") min-width=0 padding=(wide ? 16 : 0) gap=16 border-radius=24 background-color="card" justify-content="space-between" testId="chart-card-merged"
+            if wide
+              text `${days == 1 ? "Hourly" : "Daily"} ${metric == "Cost" ? "cost" : "processed tokens"}` font-size="0.875rem" font-weight=500
+            UsageChart(data=usage.chart, metric=metric, environment="merged", native=native, wide=wide, unpriced=(not usage.priced))
+        if not wide and providers.length > 0
+          UsageProviderListCard(rows=providers, compact=false)
+        if usage.totals.length > 0
+          column gap=8
+            text "Totals" font-size=14 line-height="20px" color="muted" padding="0 8px"
+            row flex-wrap="wrap" border-radius=24 background-color="card" overflow="hidden" testId="usage-totals-card"
+              for cell in usage.totals key=cell.id
+                column width=(wide ? "33.333%" : "50%") box-sizing="border-box" padding=16 gap=2
+                  text cell.label font-size=14 color="muted" line-clamp=1
+                  text cell.value font-size=20 line-height="26px" font-weight=500 font-variant-numeric="tabular-nums" line-clamp=1
+                  text cell.detail font-size=12 line-height="16px" color="foreground-tertiary" line-clamp=2
+        if usage.costByType.length > 0
+          column gap=8
+            text "Cost" font-size=14 line-height="20px" color="muted" padding="0 8px"
+            view display="flex" flex-direction=(wide and usage.costBySpeed.length > 0 ? "row" : "column") border-radius=24 background-color="card" overflow="hidden" testId="usage-cost-mix-card"
+              column flex=1 min-width=0
+                UsageMixBar(title="By type", aside="", segments=usage.costByType)
+              if usage.costBySpeed.length > 0
+                column flex=1 min-width=0 border-top=(wide ? "none" : "1px solid border-subtle") border-left=(wide ? "1px solid border-subtle" : "none")
+                  UsageMixBar(title="By speed", aside=usage.speedPremium, segments=usage.costBySpeed)
+        if models.length > 0
+          column gap=8
+            text "By model" font-size=14 line-height="20px" color="muted" padding="0 8px"
+            row flex-wrap="wrap" border-radius=24 background-color="card" overflow="hidden" testId="usage-models-card"
+              for item, idx in models key=item.key
+                column width=(wide ? "50%" : "100%") box-sizing="border-box" padding="14px 16px" gap=4 border-top=(idx > 0 ? "1px solid border-subtle" : "none") testId=`usage-model-${item.key}`
+                  row align-items="baseline" justify-content="space-between" gap=10
+                    row align-items="center" gap=8 min-width=0 flex=1
+                      view width=8 height=8 border-radius=4 background-color=providerColor(item.provider) flex-shrink=0
+                      text item.model font-size=15 font-weight=500 line-clamp=1 min-width=0
+                    text item.value font-size=15 font-weight=500 font-variant-numeric="tabular-nums" flex-shrink=0
+                  text item.detail font-size=13 color="muted" line-clamp=1
+
+component ArchivedThreadRowView
+  props
+    thread: ArchivedThreadRow
+    now: number
+    isLast: bool
+    showEnvironment: bool
+    onUnarchive: action
+    onDelete: action
+  view
+    scroll swipeContent=`archived-body-${thread.id}` swipeTrailing=`archived-delete-${thread.id} archived-unarchive-${thread.id}` display="flex" flex-direction="row" padding-right=0 overflow-x="scroll" overflow-y="hidden" scrollbar-width="none" scroll-snap-type="x mandatory"
+      row id=`archived-body-${thread.id}` width="100%" flex-shrink=0 scroll-snap-align="start" align-items="center" gap=12 padding="12px 16px" box-sizing="border-box" background-color="card" border-bottom=(isLast ? "none" : "1px solid row-separator") testId=`archived-row-${thread.id}`
+        row width=34 height=34 border-radius=11 background-color="subtle" align-items="center" justify-content="center" flex-shrink=0
+          image "symbol:sf/archivebox.fill" width=15 height=15 color="icon-muted"
+        column flex=1 min-width=0 gap=3
+          row align-items="center" gap=8 min-width=0
+            text thread.title font-size=16 line-height="21px" font-weight=700 flex=1 min-width=0 line-clamp=1
+            text archiveAgeLabel(thread.archivedAt, now) font-size=12 line-height="16px" color="foreground-tertiary" font-variant-numeric="tabular-nums" flex-shrink=0
+          if thread.branch != "" or showEnvironment
+            row align-items="center" gap=5 min-width=0
+              if thread.branch != ""
+                image "symbol:sf/arrow.triangle.branch" width=10 height=10 color="icon-muted" flex-shrink=0
+              text `${showEnvironment ? thread.environmentLabel : ""}${showEnvironment and thread.branch != "" ? " · " : ""}${thread.branch}` font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size=11 line-height="15px" color="foreground-tertiary" line-clamp=1 min-width=0
+        row gap=6 flex-shrink=0
+          button press=onUnarchive(thread.id, thread.accessKey) appearance="none" width=34 height=34 border-radius=17 background-color="subtle" display="flex" align-items="center" justify-content="center" color="foreground" aria-label=`Unarchive ${thread.title}` testId=`archived-unarchive-${thread.id}`
+            image "symbol:sf/arrow.uturn.backward" width=14 height=14
+      button id=`archived-delete-${thread.id}` press=onDelete(thread.id, thread.accessKey, thread.title) appearance="none" width=68 min-height=56 flex-shrink=0 scroll-snap-align="end" display="flex" align-items="center" justify-content="center" background-color="card" aria-label=`Delete ${thread.title}` testId=`archived-swipe-delete-${thread.id}`
+        row width=40 height=40 border-radius=20 background-color="danger" color="white" align-items="center" justify-content="center"
+          image "symbol:delete" width=16 height=16
+      button id=`archived-unarchive-${thread.id}` press=onUnarchive(thread.id, thread.accessKey) appearance="none" width=68 min-height=56 flex-shrink=0 scroll-snap-align="end" display="flex" align-items="center" justify-content="center" background-color="card" aria-label=`Unarchive ${thread.title}` testId=`archived-swipe-unarchive-${thread.id}`
+        row width=40 height=40 border-radius=20 background-color="AccentColor" color="white" align-items="center" justify-content="center"
+          image "symbol:sf/arrow.uturn.backward" width=16 height=16

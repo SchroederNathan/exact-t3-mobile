@@ -70,7 +70,7 @@ private final class WorkspaceFilterMenuButton: UIButton {
     showsMenuAsPrimaryAction = true
     glass.isUserInteractionEnabled = false
     glass.clipsToBounds = true
-    glass.layer.cornerRadius = 16
+    glass.layer.cornerRadius = 14
     glass.layer.cornerCurve = .continuous
     addSubview(glass)
     label.numberOfLines = 1

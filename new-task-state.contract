@@ -58,7 +58,9 @@ members T3Code
       case some(reply)
         if reply.ok
           persistDraft(reply.draft)
-          let base = split ? select(threadNav, "threadDetail") : nav
+          if device.overlay
+            sidebarHidden = true
+          let base = split ? go(select(threadNav, "threadDetail"), "/detail") : nav
           let opened = push(base, path("thread", reply.key))
           nav = stampProject(reply.draft) == "" ? push(opened, path("chooseProject", reply.key)) : opened
       case none
@@ -245,7 +247,9 @@ members T3Code
   action openHomeDraft(key: string, kind: string, threadId: string)
     cancelForkNavigation()
     clearForceStopDialogs()
-    let base = split ? select(threadNav, "threadDetail") : nav
+    if device.overlay
+      sidebarHidden = true
+    let base = split ? go(select(threadNav, "threadDetail"), "/detail") : nav
     if kind == "unsent"
       nav = push(base, path("thread", threadId))
     else

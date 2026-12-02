@@ -11,6 +11,7 @@ import { parseProjectClones, PROJECT_CLONES_SUBSCRIPTION, type CloneSnapshot, ty
 import { defaultModelSelection, isDraftKey, launchWorkspaceStrategy, type LaunchPlan } from "./new-task";
 import { resolveMediaTarget, viewedImageBlock, type MediaRef } from "./media-preview";
 import {
+  backgroundWorkHoldsCompletion,
   projectThreadStatus,
   threadIsCompacting,
   threadLifecycleStatus,
@@ -67,7 +68,43 @@ import { canDeferThread, snoozeChoices, snoozeDeadline } from "./snooze";
 
 export type Catalog = Omit<Result<"loadCatalog">, "modelDraftRevision">;
 export type Environment = Catalog["environments"][number];
+export type EnvironmentInput = Pick<
+  Environment,
+  "id" | "label" | "url" | "enabled" | "status" | "machineSymbol"
+> &
+  Partial<Environment>;
 type Thread = Catalog["threads"][number];
+
+export function normalizeEnvironment(input: EnvironmentInput): Environment {
+  const status = input.status || (input.enabled ? "Disconnected" : "Off");
+  const inferredPhase = !input.enabled
+    ? "available"
+    : status === "Connected"
+      ? "connected"
+      : status === "Connecting"
+        ? "connecting"
+        : status === "Reconnecting"
+          ? "reconnecting"
+          : status === "You are offline" || status === "Offline"
+            ? "offline"
+            : status === "Disconnected"
+              ? "available"
+              : "error";
+  return {
+    id: input.id,
+    label: input.label,
+    url: input.url,
+    enabled: input.enabled,
+    status,
+    machineSymbol: input.machineSymbol || "server.rack",
+    phase: input.phase || inferredPhase,
+    error: input.error ?? (inferredPhase === "error" ? status : ""),
+    retryAttempt: input.retryAttempt ?? 0,
+    failureKind: input.failureKind ?? "",
+    detail: input.detail ?? "",
+    cached: input.cached ?? false,
+  };
+}
 type ListThread = Thread & { pinKey: string | null; createdAtMillis: number };
 
 export function newPinKey(keys: string[]): string | undefined {
@@ -280,7 +317,11 @@ export function string(value: unknown): string {
   return typeof value === "string" ? value : "";
 }
 
-function addressParts(address: string): { origin: string; credential: string } {
+function addressParts(address: string): {
+  origin: string;
+  credential: string;
+  hadPairingParams: boolean;
+} {
   let input = address.trim();
   if (!input) throw new Error("Enter your server address or pairing URL.");
   if (!input.includes("://")) {
@@ -288,17 +329,35 @@ function addressParts(address: string): { origin: string; credential: string } {
     input = `${local ? "http" : "https"}://${input}`;
   }
   let url = new URL(input);
-  const nested = url.searchParams.get("pairingUrl");
-  if (nested && url.protocol.startsWith("t3code")) return addressParts(nested);
-  const credential =
-    new URLSearchParams(url.hash.slice(1)).get("token") || url.searchParams.get("token") || "";
+  let hadPairingParams = false;
+  if (/^t3code(?:-[a-z0-9]+)*:$/i.test(url.protocol)) {
+    hadPairingParams = true;
+    const nested = url.searchParams.get("pairingUrl");
+    if (nested) {
+      const inner = addressParts(nested);
+      return { ...inner, hadPairingParams: true };
+    }
+  }
+  const hashToken = new URLSearchParams(url.hash.slice(1)).get("token") || "";
+  const queryToken = url.searchParams.get("token") || "";
+  const credential = hashToken || queryToken || "";
   const host = url.searchParams.get("host");
-  if (host) url = new URL(host);
+  if (credential || host || url.searchParams.has("pairingUrl")) hadPairingParams = true;
+  if (host) {
+    let targetHost = host.trim();
+    if (!targetHost.includes("://")) {
+      const local = /^(localhost|\d{1,3}(?:\.\d{1,3}){3}|\[[\da-f:]+\])(?::|\/|$)/i.test(targetHost);
+      targetHost = `${local ? "http" : "https"}://${targetHost}`;
+    }
+    url = new URL(targetHost);
+  }
+  if (url.protocol === "ws:") url.protocol = "http:";
+  else if (url.protocol === "wss:") url.protocol = "https:";
   if (url.protocol !== "http:" && url.protocol !== "https:")
     throw new Error("Use an HTTP or HTTPS server address.");
   if (url.username || url.password)
     throw new Error("Use a pairing code instead of credentials in the address.");
-  return { origin: url.origin, credential };
+  return { origin: url.origin, credential, hadPairingParams };
 }
 
 export function parsePairingAddress(
@@ -309,6 +368,20 @@ export function parsePairingAddress(
   const credential = code.trim() || parsed.credential;
   if (!credential) throw new Error("Enter the pairing code from T3 Code on your computer.");
   return { origin: parsed.origin, credential };
+}
+
+export function splitPairingInput(value: string): {
+  address: string;
+  code: string;
+  split: boolean;
+} {
+  try {
+    const parsed = addressParts(value);
+    if (parsed.credential) {
+      return { address: parsed.origin, code: parsed.credential, split: true };
+    }
+  } catch {}
+  return { address: value, code: "", split: false };
 }
 
 export function normalizeEnvironmentUrl(address: string): string {
@@ -368,6 +441,26 @@ export function threadIdFromUrl(url: string): string {
   return id;
 }
 
+export class HttpStatusError extends Error {
+  readonly status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+export class SocketConnectError extends Error {
+  readonly recoverable: boolean;
+  readonly failureKind: string;
+  readonly detail: string;
+  constructor(message: string, options: { recoverable: boolean; failureKind: string; detail: string }) {
+    super(message);
+    this.recoverable = options.recoverable;
+    this.failureKind = options.failureKind;
+    this.detail = options.detail;
+  }
+}
+
 export async function readJson(url: string, options: RequestInit = {}): Promise<ObjectValue> {
   const response = await fetch(url, { ...options, exactTimeout: 10000 });
   const text = await response.text();
@@ -375,16 +468,25 @@ export async function readJson(url: string, options: RequestInit = {}): Promise<
   try {
     body = JSON.parse(text);
   } catch {
-    throw new Error(`The server returned HTTP ${response.status} instead of a T3 Code response.`);
+    throw new HttpStatusError(
+      response.status,
+      `The server returned HTTP ${response.status} instead of a T3 Code response.`,
+    );
   }
   if (!response.ok)
-    throw new Error(string(object(body).message) || `The server returned HTTP ${response.status}.`);
+    throw new HttpStatusError(
+      response.status,
+      string(object(body).message) ||
+        string(object(body).error) ||
+        `The server returned HTTP ${response.status}.`,
+    );
   return object(body);
 }
 
 export async function pair(
   address: string,
   code: string,
+  existingEnvironments: readonly Environment[] = [],
 ): Promise<{ environment: Environment; token: string }> {
   const { origin, credential } = parsePairingAddress(address, code);
   const descriptor = await readJson(`${origin}/.well-known/t3/environment`);
@@ -394,6 +496,12 @@ export async function pair(
     throw new Error(
       "This server uses an unsupported T3 Code protocol. Update the client and server before pairing.",
     );
+  const saved = existingEnvironments.find((entry) => entry.id === id);
+  if (saved && saved.url !== origin) {
+    throw new Error(
+      `That address claims to be ${saved.label || saved.id}, which is already saved. Update its URL in Environments settings instead.`,
+    );
+  }
   const access = await readJson(`${origin}/oauth/token`, {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
@@ -410,30 +518,259 @@ export async function pair(
   const token = string(access.access_token);
   if (!token) throw new Error("The server did not return an access token.");
   return {
-    environment: {
+    environment: normalizeEnvironment({
       id,
-      label: string(descriptor.label) || "T3 Code",
+      label: saved?.label.trim() || string(descriptor.label) || "T3 Code",
       url: origin,
       enabled: true,
       status: "Connecting",
+      phase: "connecting",
       machineSymbol: machineSymbol({ environment: descriptor }),
-    },
+    }),
     token,
   };
 }
 
 export async function socketUrl(environment: Environment, token: string): Promise<string> {
-  const ticket = await readJson(`${environment.url}/api/auth/websocket-ticket/rpc`, {
-    method: "POST",
-    headers: { authorization: `Bearer ${token}` },
-  });
+  try {
+    const descriptor = await readJson(`${environment.url}/.well-known/t3/environment`);
+    const reportedId = string(descriptor.environmentId);
+    if (reportedId && reportedId !== environment.id) {
+      throw new SocketConnectError("This address belongs to a different environment.", {
+        recoverable: false,
+        failureKind: "mismatch",
+        detail: `environmentId mismatch expected=${environment.id} got=${reportedId}`,
+      });
+    }
+    if (
+      typeof descriptor.orchestrationProtocolVersion === "number" &&
+      descriptor.orchestrationProtocolVersion !== 2
+    ) {
+      throw new SocketConnectError(
+        "This server uses an unsupported T3 Code protocol. Update the client and server before connecting.",
+        {
+          recoverable: false,
+          failureKind: "unsupported",
+          detail: `orchestrationProtocolVersion=${descriptor.orchestrationProtocolVersion}`,
+        },
+      );
+    }
+  } catch (error) {
+    if (error instanceof SocketConnectError) throw error;
+    if (error instanceof HttpStatusError) {
+      if (error.status !== 404) {
+        const retryable = error.status === 408 || error.status === 429 || error.status >= 500;
+        throw new SocketConnectError(error.message, {
+          recoverable: retryable,
+          failureKind: retryable ? "server" : "unsupported",
+          detail: `descriptor HTTP ${error.status}`,
+        });
+      }
+    } else {
+      throw new SocketConnectError(
+        error instanceof Error ? error.message : "Could not reach the environment.",
+        { recoverable: true, failureKind: "network", detail: "descriptor network failure" },
+      );
+    }
+  }
+
+  let ticket: ObjectValue;
+  try {
+    ticket = await readJson(`${environment.url}/api/auth/websocket-ticket/rpc`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${token}` },
+    });
+  } catch (error) {
+    if (error instanceof HttpStatusError && error.status === 404) {
+      try {
+        ticket = await readJson(`${environment.url}/api/auth/websocket-ticket`, {
+          method: "POST",
+          headers: { authorization: `Bearer ${token}` },
+        });
+      } catch (fallbackError) {
+        const status = fallbackError instanceof HttpStatusError ? fallbackError.status : 0;
+        const authFailure = status === 401 || status === 403;
+        throw new SocketConnectError(
+          authFailure
+            ? "Pairing required"
+            : fallbackError instanceof Error
+              ? fallbackError.message
+              : "Could not connect to the environment.",
+          {
+            recoverable: !authFailure && (status === 0 || status === 408 || status === 429 || status >= 500),
+            failureKind: authFailure ? "auth" : status ? "server" : "network",
+            detail: status ? `ticket fallback HTTP ${status}` : "ticket fallback network failure",
+          },
+        );
+      }
+    } else {
+      const status = error instanceof HttpStatusError ? error.status : 0;
+      const authFailure = status === 401 || status === 403;
+      throw new SocketConnectError(
+        authFailure
+          ? "Pairing required"
+          : error instanceof Error
+            ? error.message
+            : "Could not connect to the environment.",
+        {
+          recoverable: !authFailure && (status === 0 || status === 408 || status === 429 || status >= 500),
+          failureKind: authFailure ? "auth" : status ? "server" : "network",
+          detail: status ? `ticket HTTP ${status}` : "ticket network failure",
+        },
+      );
+    }
+  }
   const value = string(ticket.ticket);
   if (!value) throw new Error("The server did not return a connection ticket.");
   const url = new URL("/ws", environment.url);
   url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
   url.searchParams.set("wsTicket", value);
   url.searchParams.set("orchestrationProtocol", "2");
+  url.searchParams.set("frameParts", "1");
   return url.toString();
+}
+
+export interface DiagnosisHop {
+  id: string;
+  label: string;
+  result: "ok" | "failed" | "unchecked";
+}
+
+export interface EnvironmentDiagnosis {
+  visible: boolean;
+  headline: string;
+  hops: DiagnosisHop[];
+  steps: string[];
+  facts: string;
+  copyText: string;
+}
+
+export function connectionDiagnosis(environment: Environment): EnvironmentDiagnosis {
+  if (
+    !environment.enabled ||
+    environment.phase === "connected" ||
+    environment.phase === "unsupported" ||
+    (!environment.error && environment.phase !== "offline" && environment.phase !== "error" && environment.retryAttempt === 0)
+  ) {
+    return { visible: false, headline: "", hops: [], steps: [], facts: "", copyText: "" };
+  }
+  const kind = environment.failureKind || (environment.phase === "offline" ? "offline" : "network");
+  const host = environment.label || environment.url;
+  const hops: DiagnosisHop[] =
+    kind === "offline"
+      ? [
+          { id: "network", label: "Device network", result: "failed" },
+          { id: "server", label: host, result: "unchecked" },
+          { id: "auth", label: "Pairing & session", result: "unchecked" },
+        ]
+      : kind === "auth"
+        ? [
+            { id: "network", label: "Device network", result: "ok" },
+            { id: "server", label: host, result: "ok" },
+            { id: "auth", label: "Pairing & session", result: "failed" },
+          ]
+        : kind === "mismatch"
+          ? [
+              { id: "network", label: "Device network", result: "ok" },
+              { id: "server", label: host, result: "failed" },
+              { id: "auth", label: "Pairing & session", result: "unchecked" },
+            ]
+          : [
+              { id: "network", label: "Device network", result: "ok" },
+              { id: "server", label: host, result: "failed" },
+              { id: "auth", label: "Pairing & session", result: "unchecked" },
+            ];
+  const steps =
+    kind === "offline"
+      ? [
+          "Check Wi-Fi, cellular data, or Airplane Mode on this device.",
+          "Cached threads remain viewable until your connection returns.",
+        ]
+      : kind === "auth"
+        ? [
+            `Run t3 pair on ${host} or open Connections settings in T3 Code.`,
+            "Add this environment again with a fresh pairing code.",
+          ]
+        : kind === "mismatch"
+          ? [
+              `Verify the URL saved for ${host} points to the right machine and port.`,
+              "Remove and re-pair the environment if the server was reset.",
+            ]
+          : kind === "timeout"
+            ? [
+                `Make sure ${host} is awake and T3 Code is still running.`,
+                "Verify both devices are on the same local network or tailnet, then retry.",
+              ]
+            : [
+                `Confirm T3 Code is running on ${host} and reachable at ${environment.url}.`,
+                "Check firewall, VPN, or Tailscale status on both devices, then retry.",
+              ];
+  const headline =
+    environment.error ||
+    (kind === "offline"
+      ? "You are offline"
+      : kind === "auth"
+        ? "Pairing required"
+        : `Could not connect to ${host}`);
+  const factLines = [
+    `Host: ${environment.url}`,
+    `Phase: ${environment.phase}`,
+    ...(environment.retryAttempt > 0 ? [`Attempt: ${environment.retryAttempt}`] : []),
+    ...(environment.detail ? [`Detail: ${environment.detail}`] : []),
+  ];
+  const facts = factLines.join("\n");
+  const mark = { ok: "✓", failed: "✕", unchecked: "–" } as const;
+  const copyText = [
+    `${host} — ${headline}`,
+    ...hops.map((hop) => `${mark[hop.result]} ${hop.label}`),
+    "",
+    ...factLines,
+  ].join("\n");
+  return { visible: true, headline, hops, steps, facts, copyText };
+}
+
+export interface EnvironmentPermissionRow {
+  id: string;
+  label: string;
+  granted: boolean;
+}
+
+export function environmentPermissions(session: unknown): {
+  ready: boolean;
+  authenticated: boolean;
+  rows: EnvironmentPermissionRow[];
+  error: string;
+} {
+  const payload = object(session);
+  if (payload.authenticated !== true) {
+    return {
+      ready: true,
+      authenticated: false,
+      rows: [],
+      error: "This connection is not authenticated. Re-pair to restore access.",
+    };
+  }
+  const permissions = Array.isArray(payload.permissions) ? payload.permissions : null;
+  const scopes = Array.isArray(payload.scopes) ? payload.scopes : [];
+  const has = (scope: string) => {
+    if (permissions) return permissions.includes(scope);
+    if (scopes.includes(scope)) return true;
+    return scope === "terminal:read" && scopes.includes("terminal:operate");
+  };
+  return {
+    ready: true,
+    authenticated: true,
+    rows: [
+      { id: "orchestration:read", label: "Read threads and projects", granted: has("orchestration:read") },
+      { id: "orchestration:operate", label: "Send messages and control runs", granted: has("orchestration:operate") },
+      { id: "filesystem:read", label: "Browse files and diffs", granted: has("filesystem:read") },
+      { id: "source-control:write", label: "Commit, push, and manage branches", granted: has("source-control:write") },
+      { id: "terminal:read", label: "View terminals", granted: has("terminal:read") },
+      { id: "terminal:operate", label: "Run terminal commands", granted: has("terminal:operate") },
+      { id: "diagnostics:read", label: "View usage and diagnostics", granted: has("diagnostics:read") },
+    ],
+    error: "",
+  };
 }
 
 function errorDetails(thread: ObjectValue): { message: string; time: string } {
@@ -459,21 +796,45 @@ function listedThread(thread: ObjectValue): boolean {
   );
 }
 
-function status(thread: ObjectValue): string {
+function status(thread: ObjectValue, now = 0): string {
   const request = string(object(thread.pendingRuntimeRequest).kind);
-  if (request === "user_input") return "Input";
-  if (request && request !== "auth_refresh") return "Approval";
+  const subagentRequest = string(thread.pendingSubagentRequest);
+  if (request === "user_input" || subagentRequest === "user_input") return "Input";
+  if ((request && request !== "auth_refresh") || subagentRequest !== "") return "Approval";
   if (Number(thread.pendingGuestMessageCount) > 0) return "Request";
-  const waiting = records(thread.pendingBackgroundTasks).some(
-    (task) => task.awaited === true || task.kind === "subagent" || task.kind === "background_task",
-  );
-  if (thread.status !== "failed" && waiting) return "Waiting";
   const state = string(thread.activityRunStatus) || string(thread.status);
   if (state === "running" && thread.blockedOnThreadWait === true) return "Waiting";
-  if (["preparing", "starting", "running", "waiting", "queued"].includes(state))
+  if (
+    ["preparing", "starting", "running", "waiting", "queued"].includes(state) ||
+    thread.remoteWorking === true
+  ) {
     return object(thread.goal).status === "active" ? "Goal" : "Working";
-  if (state === "failed") return thread.lastErrorClass === "usage_limit" ? "Limited" : "Failed";
+  }
+  if (backgroundWorkHoldsCompletion(thread)) return "Waiting";
   if (state === "idle" && (thread.latestRunId || thread.activeProviderThreadId)) return "Waiting";
+  if (state === "failed") {
+    if (thread.lastErrorClass === "usage_limit") return "Limited";
+    const failedAt = timestamp(
+      thread.latestRunCompletedAt === undefined ? thread.updatedAt : thread.latestRunCompletedAt,
+    );
+    const visitedAt = timestamp(thread.lastVisitedAt);
+    if (!thread.lastVisitedAt || Number.isNaN(Date.parse(string(thread.lastVisitedAt))) || !visitedAt || failedAt > visitedAt) {
+      return "Failed";
+    }
+  }
+  if (now > 0) {
+    const lifecycle = threadLifecycleStatus(thread, now);
+    if (lifecycle?.state === "woke") return "Woke";
+  }
+  const latestRunStatus = string(thread.latestRunStatus);
+  if (
+    latestRunStatus === "interrupted" ||
+    latestRunStatus === "cancelled" ||
+    state === "interrupted" ||
+    state === "cancelled"
+  ) {
+    return "";
+  }
   const completed = thread.latestRunId
     ? timestamp(
         thread.latestRunCompletedAt === undefined ? thread.updatedAt : thread.latestRunCompletedAt,
@@ -491,12 +852,8 @@ function working(thread: ObjectValue): boolean {
   const request = string(object(thread.pendingRuntimeRequest).kind);
   if ((request && request !== "auth_refresh") || thread.pendingSubagentRequest != null)
     return false;
-  const background =
-    thread.status !== "failed" &&
-    records(thread.pendingBackgroundTasks).some(
-      (task) =>
-        task.awaited === true || task.kind === "subagent" || task.kind === "background_task",
-    );
+  if (thread.remoteWorking === true) return true;
+  const background = backgroundWorkHoldsCompletion(thread);
   if (!thread.latestRunId && !thread.activeProviderThreadId && !background) return false;
   const active = ["preparing", "queued", "starting", "running", "waiting"];
   const runtime = background ? "idle" : string(thread.activityRunStatus) || string(thread.status);
@@ -570,7 +927,7 @@ function repositoryKey(project: ObjectValue): string {
   return string(object(identity.origin).canonicalKey) || string(identity.canonicalKey);
 }
 
-function projectIcon(project: ObjectValue) {
+function projectIcon(project: ObjectValue, faviconUrl = "") {
   const title = string(project.title).normalize("NFKC").trim();
   const words = title.match(/[\p{L}\p{N}]+/gu) ?? [];
   const glyphs = Array.from(words[0] ?? "");
@@ -586,16 +943,79 @@ function projectIcon(project: ObjectValue) {
   for (const glyph of title.toLocaleLowerCase("en-US") || "project")
     colorIndex = (colorIndex * 31 + (glyph.codePointAt(0) ?? 0)) % iconColors.length;
   const override = object(project.projectIcon);
+  const color = iconHex[iconColors.indexOf(string(override.color))] || iconHex[colorIndex] || "#2b7fff";
+  if (override.kind === "lucide") {
+    return {
+      projectIconKind: "symbol",
+      projectIcon:
+        override.name === "message-square-dashed" ? "symbol:sf/text.bubble" : "symbol:sf/folder",
+      projectInitials: initials,
+      projectIconColor: color,
+    };
+  }
+  if (override.kind === "emoji" && string(override.emoji)) {
+    return {
+      projectIconKind: "emoji",
+      projectIcon: string(override.emoji),
+      projectInitials: initials,
+      projectIconColor: color,
+    };
+  }
+  if (override.kind === "monogram") {
+    return {
+      projectIconKind: "monogram",
+      projectIcon: "",
+      projectInitials: string(override.text) || initials,
+      projectIconColor: color,
+    };
+  }
+  if (faviconUrl) {
+    return {
+      projectIconKind: "favicon",
+      projectIcon: faviconUrl,
+      projectInitials: initials,
+      projectIconColor: color,
+    };
+  }
   return {
-    projectIcon:
-      override.kind === "emoji"
-        ? string(override.emoji)
-        : override.kind === "lucide" && override.name === "message-square-dashed"
-          ? "symbol:text.bubble"
-          : "",
-    projectInitials: override.kind === "monogram" ? string(override.text) : initials,
-    projectIconColor:
-      iconHex[iconColors.indexOf(string(override.color))] || iconHex[colorIndex] || "#2b7fff",
+    projectIconKind: "monogram",
+    projectIcon: "",
+    projectInitials: initials,
+    projectIconColor: color,
+  };
+}
+
+function threadPullBadge(thread: ObjectValue, environmentId: string) {
+  const rawLinks = records(thread.pullRequests).filter((link) => link.source !== "stack-dismissed");
+  const fallback = [object(thread.branchPullRequest), object(thread.linkedPullRequest)].filter(
+    (link) => typeof link.number === "number" && Number.isSafeInteger(link.number) && link.number > 0,
+  );
+  const candidates = rawLinks.length > 0 ? rawLinks : fallback;
+  if (candidates.length === 0) {
+    return { prBadgeNumber: 0, prBadgeState: "", prBadgeUrl: "", prBadgeProjectId: "", prBadgeCount: 0 };
+  }
+  const changedAt = (link: ObjectValue) =>
+    timestamp(object(link.snapshot).updatedAt) || timestamp(link.linkedAt);
+  const sorted = [...candidates].sort((left, right) => changedAt(right) - changedAt(left));
+  const primary = sorted[0]!;
+  const snap = object(primary.snapshot);
+  const isDraft = primary.isDraft === true || snap.isDraft === true;
+  const rawState = (string(snap.state) || string(primary.state) || "open").toLowerCase();
+  const state =
+    rawState === "merged"
+      ? "merged"
+      : rawState === "closed"
+        ? "closed"
+        : isDraft
+          ? "draft"
+          : "open";
+  const number = typeof primary.number === "number" ? primary.number : 0;
+  return {
+    prBadgeNumber: number,
+    prBadgeState: number > 0 ? state : "",
+    prBadgeUrl: string(primary.url) || string(snap.url),
+    prBadgeProjectId: scopedThreadId(environmentId, string(thread.projectId)),
+    prBadgeCount: candidates.length,
   };
 }
 
@@ -1035,12 +1455,48 @@ export class DirectSession {
     },
   });
 
-  constructor(environment: Environment) {
-    this.environment = {
+  closeRecoverable = false;
+  closeReason = "";
+  closeFailureKind = "";
+  private hasCachedShell = false;
+  private shellCacheRevision = 0;
+  private workingExitGrace = new Map<string, { exitedAt: number; returnAt: number }>();
+  private previouslyWorking = new Set<string>();
+
+  constructor(environment: EnvironmentInput) {
+    this.environment = normalizeEnvironment({
       ...environment,
-      machineSymbol: environment.machineSymbol || "server.rack",
-      status: "Connecting",
+      status: environment.enabled ? "Connecting" : "Off",
+      phase: environment.enabled ? "connecting" : "available",
+      error: "",
+      retryAttempt: 0,
+      failureKind: "",
+      detail: "",
+    });
+  }
+
+  hydrateCachedShell(snapshot: { projects?: unknown[]; threads?: unknown[] }) {
+    if (this.shellLive) return;
+    const projects = records(snapshot.projects);
+    const threads = records(snapshot.threads);
+    if (projects.length === 0 && threads.length === 0) return;
+    this.projects = new Map(projects.map((project) => [string(project.id), project]));
+    this.shells = new Map(threads.map((thread) => [string(thread.id), thread]));
+    this.hasCachedShell = true;
+    this.environment.cached = true;
+  }
+
+  exportCachedShell(): { revision: number; projects: ObjectValue[]; threads: ObjectValue[] } | null {
+    if (!this.shellLive && !this.hasCachedShell) return null;
+    return {
+      revision: this.shellCacheRevision,
+      projects: [...this.projects.values()],
+      threads: [...this.shells.values()],
     };
+  }
+
+  hasShellSnapshot(): boolean {
+    return this.shellLive || this.hasCachedShell;
   }
 
   private request(tag: string, payload: unknown): string {
@@ -1085,7 +1541,7 @@ export class DirectSession {
           match.projectId !== shell.projectId || (projectId && shell.projectId !== projectId) ||
           (match.source !== "user" && match.source !== "assistant")) return [];
       seen.add(id);
-      return [{ id: scopedThreadId(this.environment.id, id), snippet, source: match.source }];
+      return [{ id: scopedThreadId(this.environment.id, id), snippet, source: match.source, messageId: string(match.messageId) }];
     });
   }
 
@@ -1218,14 +1674,160 @@ export class DirectSession {
 
   subscriptionLimits() {
     return this.configReady && this.environment.status === "Connected"
-      ? limitReports(this.environment.id, this.environment.label, this.config.providers, this.config.usageLimitSources) : [];
+      ? limitReports(this.environment.id, this.environment.label, this.config.providers, this.config.usageLimitSources)
+      : [];
+  }
+
+  async readUsageRaw(window: ReturnType<typeof usageWindow>, refresh: boolean): Promise<ObjectValue> {
+    return this.query("server.getUsageSummary", {
+      ...window,
+      ...(refresh ? { awaitRefresh: true } : {}),
+    });
   }
 
   async readUsage(window: ReturnType<typeof usageWindow>, refresh: boolean) {
-    const summary = await this.query("server.getUsageSummary", {
-      ...window, ...(refresh ? { awaitRefresh: true } : {}),
-    });
+    const summary = await this.readUsageRaw(window, refresh);
     return { ...usageTotals(summary), chart: usageChart(summary.buckets, window) };
+  }
+
+  async refreshUsageLimits(): Promise<void> {
+    const result = await this.query("server.refreshProviders", { limitsOnly: true });
+    if (Array.isArray(result.providers)) {
+      this.config = { ...this.config, providers: result.providers };
+    }
+    if (Array.isArray(result.usageLimitSources)) {
+      this.config = { ...this.config, usageLimitSources: result.usageLimitSources };
+    }
+  }
+
+  async grantUsageAccess(instanceId: string, driver: string, access: "allowed" | "denied"): Promise<void> {
+    const existing = object(object(object(this.config.settings).providerInstances)[instanceId]);
+    await this.query("server.updateSettings", {
+      patch: {},
+      providerInstanceMutation: {
+        operation: "upsert",
+        instanceId,
+        instance: {
+          ...existing,
+          driver: string(existing.driver) || driver,
+          usageAccess: access,
+        },
+      },
+    });
+  }
+
+  async updateServerSettings(patch: ObjectValue): Promise<void> {
+    const result = await this.query("server.updateSettings", { patch });
+    const nextSettings = object(result.settings);
+    this.config = {
+      ...this.config,
+      settings: Object.keys(nextSettings).length > 0 ? nextSettings : { ...object(this.config.settings), ...patch },
+    };
+  }
+
+  serverOverview() {
+    const settings = object(this.config.settings);
+    const envMeta = object(this.config.environment);
+    const platform = object(envMeta.platform);
+    const providers = records(this.config.providers).map((p) => {
+      const auth = object(p.auth);
+      return {
+        environmentId: this.environment.id,
+        environmentLabel: this.environment.label,
+        instanceId: string(p.instanceId),
+        driver: string(p.driver),
+        displayName: string(p.displayName) || string(p.driver),
+        enabled: p.enabled === true,
+        installed: p.installed === true,
+        availability: string(p.availability) || (p.installed === true ? "available" : "unavailable"),
+        version: string(p.version),
+        plan: string(auth.plan),
+        accentColor: string(p.accentColor),
+      };
+    });
+    const autoSettle = object(settings.autoSettle);
+    const worktrees = object(settings.worktrees);
+    return {
+      environmentId: this.environment.id,
+      environmentLabel: this.environment.label,
+      machineSymbol: this.environment.machineSymbol,
+      connected: this.environment.status === "Connected" && this.configReady,
+      serverVersion: string(envMeta.version) || string(this.config.version),
+      os: string(platform.os),
+      defaultRuntimeMode: string(settings.defaultRuntimeMode) || "full-access",
+      defaultWorkspaceMode: string(settings.defaultWorkspaceMode) || "worktree",
+      pullRequestRouting: string(settings.pullRequestRouting) || "read_and_act",
+      linkedEnvironmentsEnabled: settings.linkedEnvironmentsEnabled === true,
+      autoSettleMerged: autoSettle.onPullRequestMerged === true || settings.autoSettleMerged === true,
+      autoSettleInactiveDays: Number(autoSettle.inactiveDays ?? settings.autoSettleInactiveDays) || 0,
+      worktreeStartFromRemote: worktrees.startFromRemote !== false,
+      worktreeBranchPrefix: string(worktrees.branchPrefix) || string(settings.worktreeBranchPrefix),
+      newProjectsRoot: string(this.config.newProjectsRoot) || string(settings.addProjectBaseDirectory),
+      ghqCloneLayout: settings.ghqCloneLayout === true,
+      providers,
+    };
+  }
+
+  async listArchivedThreads(): Promise<
+    Array<{
+      id: string;
+      serverThreadId: string;
+      environmentId: string;
+      environmentLabel: string;
+      machineSymbol: string;
+      projectId: string;
+      projectTitle: string;
+      projectIconKind: string;
+      projectIconValue: string;
+      projectIconColor: string;
+      projectFavicon: string;
+      title: string;
+      branch: string;
+      archivedAt: number;
+      updatedAt: number;
+      accessKey: string;
+    }>
+  > {
+    let rawThreads: ObjectValue[] = [];
+    const projectMap = new Map<string, ObjectValue>(this.projects);
+    try {
+      const snapshot = await this.query("orchestration.getArchivedShellSnapshot", {});
+      for (const proj of records(snapshot.projects)) {
+        const pid = string(proj.id);
+        if (pid && !projectMap.has(pid)) projectMap.set(pid, proj);
+      }
+      rawThreads = records(snapshot.threads);
+    } catch {
+      rawThreads = [...this.shells.values()].filter((row) => Boolean(row.archivedAt) && !row.deletedAt);
+    }
+    const accessKey = this.controlAccessKey();
+    return rawThreads
+      .filter((row) => !row.deletedAt && Boolean(row.archivedAt))
+      .map((row) => {
+        const serverThreadId = string(row.id);
+        const projectId = string(row.projectId);
+        const proj = projectMap.get(projectId) ?? {};
+        const icon = projectIcon(proj);
+        const favicon = !proj.projectIcon ? (this.favicons.get(projectId)?.url ?? "") : "";
+        return {
+          id: scopedThreadId(this.environment.id, serverThreadId),
+          serverThreadId,
+          environmentId: this.environment.id,
+          environmentLabel: this.environment.label,
+          machineSymbol: this.environment.machineSymbol,
+          projectId: scopedThreadId(this.environment.id, projectId),
+          projectTitle: string(proj.title) || "No project",
+          projectIconKind: icon.projectIconKind,
+          projectIconValue: icon.projectIcon,
+          projectIconColor: icon.projectIconColor,
+          projectFavicon: favicon,
+          title: string(row.title) || "Untitled thread",
+          branch: string(row.branch),
+          archivedAt: timestamp(row.archivedAt) || timestamp(row.updatedAt),
+          updatedAt: timestamp(row.updatedAt) || timestamp(row.createdAt),
+          accessKey,
+        };
+      });
   }
 
   async refreshStatusAt(cwd: string, localOnly = false): Promise<GitStatus> {
@@ -1305,6 +1907,62 @@ export class DirectSession {
   async listPullRequests(state = "open", involvement = "all", search = "", page: PullPageRequest = {limit:30}, projectId?: string, labels: string[] = [], author = ""): Promise<ObjectValue> {
     if (!["open", "closed", "merged", "all"].includes(state) || !["all", "reviewing", "authored"].includes(involvement)) throw new Error("Unknown pull request filter.");
     return this.query("pullRequests.list", { state, involvement, ...page, ...pullSearch(search,labels,author), ...(projectId ? {projectId} : {}) });
+  }
+
+  async listPullRequestStats(refs: Array<{ projectId: string; host?: string; repository: string; number: number }>): Promise<ObjectValue> {
+    if (refs.length === 0) return { stats: [] };
+    return this.query("pullRequests.listStats", { refs: refs.slice(0, 100) });
+  }
+
+  async commentPullRequest(projectId: string, repository: string, number: number, body: string, host?: string): Promise<ObjectValue> {
+    return this.query("pullRequests.comment", {
+      ...(host ? { host } : {}),
+      projectId,
+      repository,
+      number,
+      body,
+    });
+  }
+
+  async submitPullRequestReview(
+    projectId: string,
+    repository: string,
+    number: number,
+    verdict: "comment" | "approve" | "request-changes",
+    body: string,
+    host?: string,
+    expectedHeadSha?: string,
+  ): Promise<ObjectValue> {
+    return this.query("pullRequests.submitReview", {
+      ...(host ? { host } : {}),
+      ...(expectedHeadSha ? { expectedHeadSha } : {}),
+      projectId,
+      repository,
+      number,
+      verdict,
+      body,
+      comments: [],
+    });
+  }
+
+  async runPullRequestAction(
+    projectId: string,
+    repository: string,
+    number: number,
+    action: "merge" | "ready" | "draft" | "close" | "reopen" | "delete-branch" | "update-branch",
+    host?: string,
+    mergeMethod?: "merge" | "squash" | "rebase",
+    expectedHeadSha?: string,
+  ): Promise<ObjectValue> {
+    return this.query("pullRequests.runAction", {
+      ...(host ? { host } : {}),
+      ...(mergeMethod ? { mergeMethod } : {}),
+      ...(expectedHeadSha ? { expectedHeadSha } : {}),
+      projectId,
+      repository,
+      number,
+      action,
+    });
   }
 
   async pullRequestDetail(projectId: string, repository: string, number: number, host?: string, allowStale = true): Promise<ObjectValue> {
@@ -1658,6 +2316,18 @@ export class DirectSession {
     }
   }
 
+  async closeTerminal(threadId: string, terminalId: string): Promise<Reply> {
+    try {
+      await this.query("terminal.close", { threadId, terminalId, deleteHistory: true });
+      const key = this.terminalKey(threadId, terminalId);
+      this.terminals.delete(key);
+      this.terminalOutputStates.delete(key);
+      return { ok: true, error: "" };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : "Could not close terminal." };
+    }
+  }
+
   async runTerminalScript(threadId: string, scriptId: string): Promise<Reply & { terminalId: string }> {
     const script = this.terminalProjectScripts(threadId).find((entry) => entry.id === scriptId);
     const workspace = this.terminalWorkspace(threadId);
@@ -1837,10 +2507,20 @@ export class DirectSession {
     this.switching = undefined;
     this.threadRequest = "";
     this.configReady = false;
+    this.configRequest = "";
+    this.faviconRequests.clear();
     this.clonesRequest = "";
     this.clones = null;
+    this.closeRecoverable = false;
+    this.closeReason = "";
+    this.closeFailureKind = "";
     this.socket = socket;
     this.environment.status = "Connected";
+    this.environment.phase = "connected";
+    this.environment.error = "";
+    this.environment.retryAttempt = 0;
+    this.environment.failureKind = "";
+    this.environment.detail = "";
     this.shellRequest = this.request("orchestration.subscribeShell", {});
     this.configRequest = this.request("subscribeServerConfig", {
       workspaceSnapshotsOnDemand: true,
@@ -3066,7 +3746,11 @@ export class DirectSession {
     const enabled = Boolean(row && listedThread(row) && key && key === this.controlAccessKey() && this.shellLive && this.configReady && object(object(this.config.environment).capabilities).threadSnooze === true);
     const sleeping = enabled && listWakeTime(row!) > now;
     const available = enabled && (sleeping || canDeferThread(row!, now));
-    return { available, sleeping, choices: available && !sleeping ? snoozeChoices(object(this.config.settings).snoozePresets, now) : [] };
+    return {
+      available,
+      sleeping,
+      choices: available && !sleeping ? snoozeChoices(object(this.config.settings).snoozePresets, now, { includeIndefinite: true }) : [],
+    };
   }
 
   async changeSettlement(id: string, key: string, settle: boolean, receipt: string, now: number, auth: unknown) {
@@ -3126,15 +3810,93 @@ export class DirectSession {
       await this.query("orchestration.dispatchCommand", { type: "thread.unsnooze", commandId, threadId: id, reason: "user" });
       return "";
     } else {
-      const choices = snoozeChoices(object(this.config.settings).snoozePresets, opened);
-      const wake = choiceId === "custom" ? customWake : snoozeDeadline(choices.find(choice => choice.id === choiceId), now);
-      if (!(wake > now) || !Number.isFinite(new Date(wake).getTime())) throw new Error("Choose a future snooze time.");
+      const choices = snoozeChoices(object(this.config.settings).snoozePresets, opened, { includeIndefinite: true });
+      const chosen = choices.find(choice => choice.id === choiceId);
+      const wake = choiceId === "custom" ? customWake : snoozeDeadline(chosen, now);
+      if (!(wake > now) || !Number.isFinite(new Date(wake).getTime())) {
+        throw new Error(chosen ? "That snooze time has passed. Choose another time." : "Choose a future snooze time.");
+      }
       await this.query("orchestration.dispatchCommand", { type: "thread.snooze", commandId, threadId: id, snoozedUntil: new Date(wake).toISOString() });
       if (key !== this.controlAccessKey()) throw new Error("The connection changed. Check the thread before trying again.");
       this.snoozeUndo = { receipt: commandId, id, key, wake };
       this.reconcileSnoozeUndo();
       return commandId;
     }
+  }
+
+  async archiveThread(id: string, key: string, auth: unknown): Promise<void> {
+    if (!key || key !== this.controlAccessKey() || !this.shellLive || !this.configReady)
+      throw new Error("Reconnect before archiving this thread.");
+    if (!controlAccess(auth))
+      throw new Error("This connection does not have permission to archive threads.");
+    const row = this.shells.get(id);
+    if (!row || row.deletedAt) throw new Error("This thread is no longer available.");
+    await this.query("orchestration.dispatchCommand", {
+      type: "thread.archive",
+      commandId: crypto.randomUUID(),
+      threadId: id,
+    });
+  }
+
+  async unarchiveThread(id: string, key: string, auth: unknown): Promise<void> {
+    if (!key || key !== this.controlAccessKey() || !this.shellLive || !this.configReady)
+      throw new Error("Reconnect before unarchiving this thread.");
+    if (!controlAccess(auth))
+      throw new Error("This connection does not have permission to unarchive threads.");
+    await this.query("orchestration.dispatchCommand", {
+      type: "thread.unarchive",
+      commandId: crypto.randomUUID(),
+      threadId: id,
+    });
+  }
+
+  async deleteThread(id: string, key: string, auth: unknown): Promise<void> {
+    if (!key || key !== this.controlAccessKey() || !this.shellLive || !this.configReady)
+      throw new Error("Reconnect before deleting this thread.");
+    if (!controlAccess(auth))
+      throw new Error("This connection does not have permission to delete threads.");
+    const row = this.shells.get(id);
+    if (!row || row.deletedAt) throw new Error("This thread is no longer available.");
+    await this.query("orchestration.dispatchCommand", {
+      type: "thread.delete",
+      commandId: crypto.randomUUID(),
+      threadId: id,
+    });
+  }
+
+  async markThreadUnread(id: string, key: string, auth: unknown): Promise<void> {
+    if (!key || key !== this.controlAccessKey() || !this.shellLive || !this.configReady)
+      throw new Error("Reconnect before updating this thread.");
+    if (!controlAccess(auth))
+      throw new Error("This connection does not have permission to update threads.");
+    const row = this.shells.get(id);
+    if (!row || !listedThread(row)) throw new Error("This thread is no longer available.");
+    await this.query("orchestration.dispatchCommand", {
+      type: "thread.mark-unread",
+      commandId: crypto.randomUUID(),
+      threadId: id,
+    });
+  }
+
+  async reorderThread(
+    id: string,
+    key: string,
+    section: "pinned" | "active",
+    orderKey: string,
+    auth: unknown,
+  ): Promise<void> {
+    if (!key || key !== this.controlAccessKey() || !this.shellLive || !this.configReady)
+      throw new Error("Reconnect before reordering threads.");
+    if (!controlAccess(auth))
+      throw new Error("This connection does not have permission to reorder threads.");
+    const row = this.shells.get(id);
+    if (!row || !listedThread(row)) throw new Error("This thread is no longer available.");
+    await this.query("orchestration.dispatchCommand", {
+      type: section === "pinned" ? "thread.pin.reorder" : "thread.active.reorder",
+      commandId: crypto.randomUUID(),
+      threadId: id,
+      orderKey,
+    });
   }
 
   undoThreadSnooze(id: string, key: string, receipt: string, now: number, auth: unknown) {
@@ -3357,13 +4119,27 @@ export class DirectSession {
     );
   }
 
-  disconnected(reason: string, status = reason) {
+  disconnected(
+    reason: string,
+    status = reason,
+    meta?: {
+      phase?: string;
+      error?: string;
+      recoverable?: boolean;
+      retryAttempt?: number;
+      failureKind?: string;
+      detail?: string;
+    },
+  ) {
     this.controlEpoch++;
     this.controlGrant = false;
     this.clearToolPanels();
     this.attachments.clear();
     this.shellLive = false;
     this.shellRequest = "";
+    this.configReady = false;
+    this.configRequest = "";
+    this.faviconRequests.clear();
     this.switching = undefined;
     this.threadRequest = "";
     this.terminalMetadataRequest = "";
@@ -3381,10 +4157,54 @@ export class DirectSession {
     // reconnecting state to the catalog. A transient socket loss should not
     // turn an in-flight send into the misleading generic "Reconnecting" error.
     this.environment.status = status;
+    const failureKind = meta?.failureKind ?? this.environment.failureKind;
+    const phase =
+      meta?.phase ??
+      (failureKind === "offline" || status === "You are offline" || status === "Offline"
+        ? "offline"
+        : failureKind === "unsupported"
+          ? "unsupported"
+          : meta?.recoverable === true || status === "Reconnecting"
+            ? "reconnecting"
+            : status === "Connecting"
+              ? "connecting"
+              : status === "Disconnected" || status === "Off"
+                ? "available"
+                : "error");
+    this.environment.phase = phase;
+    this.environment.error =
+      meta?.error !== undefined
+        ? meta.error
+        : phase === "available" || phase === "connecting" || phase === "connected"
+          ? ""
+          : reason === "Reconnecting" || reason === "Disconnected"
+            ? ""
+            : reason;
+    if (meta?.retryAttempt !== undefined) this.environment.retryAttempt = meta.retryAttempt;
+    if (meta?.failureKind !== undefined) this.environment.failureKind = meta.failureKind;
+    if (meta?.detail !== undefined) this.environment.detail = meta.detail;
+    this.environment.cached = this.hasCachedShell || this.shells.size > 0 || this.projects.size > 0;
     for (const resolve of this.replies.values()) resolve({ ok: false, error: reason });
     this.replies.clear();
     for (const query of this.queries.values()) query.reject(new Error(reason));
     this.queries.clear();
+  }
+
+  private failStream(reason: string, recoverable: boolean, failureKind: string, detail = "") {
+    const socket = this.socket;
+    this.closeRecoverable = recoverable;
+    this.closeReason = reason;
+    this.closeFailureKind = failureKind;
+    this.disconnected(reason, recoverable ? "Reconnecting" : reason, {
+      phase: recoverable ? "reconnecting" : failureKind === "unsupported" ? "unsupported" : "error",
+      error: reason,
+      recoverable,
+      failureKind,
+      detail,
+    });
+    try {
+      socket?.close?.();
+    } catch {}
   }
 
   private applyTerminalSummary(value: unknown) {
@@ -3498,7 +4318,18 @@ export class DirectSession {
           if (this.terminalRequests.has(id)) this.applyTerminalEvent(item, id);
           if (id === this.configRequest) {
             if (item.type === "snapshot") {
-              this.config = object(item.config);
+              const nextConfig = object(item.config);
+              const reportedId = string(object(nextConfig.environment).environmentId);
+              if (reportedId && reportedId !== this.environment.id) {
+                this.failStream(
+                  "This address belongs to a different environment.",
+                  false,
+                  "mismatch",
+                  `config environmentId mismatch expected=${this.environment.id} got=${reportedId}`,
+                );
+                return;
+              }
+              this.config = nextConfig;
               this.configReady = true;
               this.subscribeSelected();
             }
@@ -3511,7 +4342,16 @@ export class DirectSession {
         }
         this.socket?.send(JSON.stringify({ _tag: "Ack", requestId: frame.requestId }));
       } else if (frame._tag === "Exit") {
-        if (id === this.shellRequest) this.shellLive = false;
+        const shellEnded = Boolean(this.shellRequest) && id === this.shellRequest;
+        const configEnded = Boolean(this.configRequest) && id === this.configRequest;
+        if (shellEnded) {
+          this.shellLive = false;
+          this.shellRequest = "";
+        }
+        if (configEnded) {
+          this.configReady = false;
+          this.configRequest = "";
+        }
         if (id === this.clonesRequest) {
           this.clonesRequest = "";
           this.clones ??= [];
@@ -3557,12 +4397,23 @@ export class DirectSession {
         }
         this.replies.get(id)?.({ ok: !error, error });
         this.replies.delete(id);
-        if (error && id === this.shellRequest) this.environment.status = error;
-        if (id === this.shellRequest) this.shellRequest = "";
+        if (shellEnded || configEnded) {
+          this.failStream(
+            error || (shellEnded ? "The shell stream ended." : "The configuration stream ended."),
+            true,
+            "server",
+            shellEnded ? "subscribeShell exit" : "subscribeServerConfig exit",
+          );
+          return;
+        }
       } else if (frame._tag === "Defect") {
-        this.disconnected(
+        this.failStream(
           string(object(frame.defect).message) || "The server closed the connection unexpectedly.",
+          true,
+          "server",
+          "protocol defect frame",
         );
+        return;
       }
     }
   }
@@ -3575,6 +4426,8 @@ export class DirectSession {
         for (const project of projects) this.projects.set(string(project.id), project);
       } else {
         this.shellLive = true;
+        this.hasCachedShell = false;
+        this.environment.cached = false;
         this.projects = new Map(projects.map((project) => [string(project.id), project]));
         this.shells = new Map(
           records(snapshot.threads).map((thread) => [string(thread.id), thread]),
@@ -3582,22 +4435,27 @@ export class DirectSession {
         if (this.switching && !this.shells.has(this.switching.thread.id))
           this.switching = undefined;
       }
+      this.shellCacheRevision++;
       for (const project of this.projects.values()) this.requestFavicon(project);
     } else if (item.kind === "project.updated") {
       const project = object(item.project);
       this.projects.set(string(project.id), project);
+      this.shellCacheRevision++;
       this.requestFavicon(project);
     } else if (item.kind === "project.removed") {
       this.projects.delete(string(item.projectId));
+      this.shellCacheRevision++;
     } else if (item.kind === "thread.updated" && item.location === "active") {
       const thread = object(item.thread);
       this.shells.set(string(thread.id), thread);
+      this.shellCacheRevision++;
     } else if (item.kind === "thread.removed" && item.location === "active") {
       if (item.threadId === this.switching?.thread.id) this.switching = undefined;
       this.shells.delete(string(item.threadId));
       this.transcripts.get(string(item.threadId))?.remove();
       this.transcripts.delete(string(item.threadId));
       this.switchingSnapshots.delete(string(item.threadId));
+      this.shellCacheRevision++;
       this.pruneTools();
     }
     this.reconcileSnoozeUndo();
@@ -3739,27 +4597,23 @@ export class DirectSession {
     if (threadId !== this.selected) return null;
     const shell = this.shells.get(threadId);
     if (!shell) return null;
-    const state = this.environment.status;
+    const validPhases = new Set([
+      "connected",
+      "connecting",
+      "reconnecting",
+      "offline",
+      "unsupported",
+      "available",
+      "error",
+    ]);
+    const phase = (
+      validPhases.has(this.environment.phase) ? this.environment.phase : "error"
+    ) as "connected" | "connecting" | "reconnecting" | "offline" | "unsupported" | "available" | "error";
     return projectThreadStatus({
       connection: {
-        phase:
-          state === "Connected"
-            ? "connected"
-            : state === "Connecting"
-              ? "connecting"
-              : state === "Reconnecting"
-                ? "reconnecting"
-                : state === "Disconnected"
-                  ? "available"
-                  : "error",
+        phase,
         label: this.environment.label,
-        error:
-          state === "Connected" ||
-          state === "Connecting" ||
-          state === "Reconnecting" ||
-          state === "Disconnected"
-            ? null
-            : state,
+        error: this.environment.error || null,
       },
       history: this.history(threadId),
       controls: this.controls(threadId),
@@ -3778,7 +4632,19 @@ export class DirectSession {
   }
 
   threads(now = 0): ListThread[] {
-    const supportsSnooze = object(object(this.config.environment).capabilities).threadSnooze === true;
+    const capabilities = object(object(this.config.environment).capabilities);
+    const supportsSnooze = capabilities.threadSnooze === true;
+    const supportsSettlement = capabilities.threadSettlement !== false;
+    const envPhase = this.environment.phase;
+    const connectionBadge =
+      envPhase === "offline"
+        ? "Offline"
+        : envPhase === "reconnecting"
+          ? "Reconnecting"
+          : envPhase === "connecting"
+            ? "Connecting"
+            : "";
+    const clockNow = now > 0 ? now : Date.now();
     return [...this.shells.entries()]
       .filter(([id, thread]) => !thread.deletedAt && (id === this.selected || listedThread(thread)))
       .map(([id, thread]) => {
@@ -3792,6 +4658,30 @@ export class DirectSession {
           records(provider.models).find((entry) => entry.slug === selection.model) ?? {};
         const settled = thread.settledOverride === "settled" && thread.status !== "queued";
         const activityAt = activity(thread, settled);
+        const rowStatus = status(thread, now);
+        const rawWorking = working(thread);
+        let isWorking = rawWorking;
+        const graceEligible = !settled && (rowStatus === "" || rowStatus === "Done");
+        if (rawWorking) {
+          this.previouslyWorking.add(id);
+          this.workingExitGrace.delete(id);
+        } else if (this.previouslyWorking.has(id)) {
+          this.previouslyWorking.delete(id);
+          if (now > 0 && graceEligible) {
+            this.workingExitGrace.set(id, { exitedAt: clockNow, returnAt: clockNow });
+          } else {
+            this.workingExitGrace.delete(id);
+          }
+        }
+        const grace = this.workingExitGrace.get(id);
+        let graceReturnAt = 0;
+        if (grace) {
+          if (now > 0 && graceEligible && clockNow - grace.exitedAt < 2000) {
+            isWorking = true;
+          } else {
+            graceReturnAt = grace.returnAt;
+          }
+        }
         const history = this.transcripts.get(id);
         const rows = history
           ? history.feed().map((row) => {
@@ -3805,6 +4695,54 @@ export class DirectSession {
             })
           : [];
         const error = errorDetails(thread);
+        const lifecycle = now > 0 ? threadLifecycleStatus(thread, now) : null;
+        const workStarted = threadWorkStartedAt(thread);
+        const statusStartedAt =
+          rowStatus === "Working" || rowStatus === "Goal"
+            ? timestamp(
+                workStarted ??
+                  thread.latestRunStartedAt ??
+                  thread.latestRunRequestedAt ??
+                  thread.updatedAt,
+              )
+            : rowStatus === "Waiting"
+              ? timestamp(thread.latestRunCompletedAt ?? thread.updatedAt)
+              : 0;
+        const providerDriver =
+          string(provider.driver) ||
+          string(
+            object(
+              object(object(this.config.settings).providerInstances)[
+                string(selection.instanceId)
+              ],
+            ).driver,
+          );
+        const handoffProviders = records(thread.providerHandoffs)
+          .map((entry) => string(entry.driver) || string(entry.provider))
+          .concat(
+            Array.isArray(thread.previousProviders)
+              ? thread.previousProviders.map((entry) => string(entry))
+              : [],
+          )
+          .filter((driver, index, arr) => driver !== "" && driver !== providerDriver && arr.indexOf(driver) === index)
+          .slice(0, 2);
+        const faviconUrl = !project.projectIcon ? (this.favicons.get(string(thread.projectId))?.url ?? "") : "";
+        const icon = projectIcon(project, faviconUrl);
+        const prBadge = threadPullBadge(thread, this.environment.id);
+        const returnAt = Math.max(
+          activityAt,
+          timestamp(thread.unsettledAt),
+          timestamp(thread.createdAt),
+          graceReturnAt,
+        );
+        const sendAt = Math.max(
+          timestamp(thread.createdAt),
+          timestamp(thread.latestUserAuthoredMessageAt) ||
+            timestamp(thread.latestUserMessageAt) ||
+            timestamp(thread.latestRunRequestedAt) ||
+            activityAt,
+        );
+        const settledAt = timestamp(thread.settledAt) || activityAt;
         return {
           id: scopedThreadId(this.environment.id, id),
           listed: listedThread(thread),
@@ -3812,38 +4750,42 @@ export class DirectSession {
           environmentId: this.environment.id,
           project: string(project.title) || "Project",
           projectId: scopedThreadId(this.environment.id, string(thread.projectId)),
+          branch: string(thread.branch),
+          machineSymbol: this.environment.machineSymbol || "server.rack",
+          connectionBadge,
           ...threadSearchFields(thread),
-          ...projectIcon(project),
-          ...(!project.projectIcon && this.favicons.get(string(thread.projectId))?.url
-            ? { projectIcon: this.favicons.get(string(thread.projectId))!.url }
-            : {}),
-          provider:
-            string(provider.driver) ||
-            string(
-              object(
-                object(object(this.config.settings).providerInstances)[
-                  string(selection.instanceId)
-                ],
-              ).driver,
-            ),
+          ...icon,
+          ...prBadge,
+          provider: providerDriver,
+          handoffProviders,
           model: string(model.shortName) || string(model.name) || string(selection.model),
           modelRevision: JSON.stringify(thread.modelSelection ?? null),
           lastError: error.message,
           lastErrorTime: error.time,
           settled,
-          canSettle: this.configReady && this.shellLive,
-          working: working(thread),
+          canSettle: this.configReady && this.shellLive && supportsSettlement,
+          canArchive: this.configReady && this.shellLive,
+          canDelete: this.configReady && this.shellLive,
+          canMarkUnread: this.configReady && this.shellLive && Boolean(thread.latestRunCompletedAt),
+          isScratch: this.isScratch(string(project.workspaceRoot)),
+          working: isWorking,
           wakeAt: supportsSnooze ? listWakeTime(thread) : 0,
+          wokeAt: lifecycle?.state === "woke" ? lifecycle.at : "",
           pinRank: thread.pinnedAt != null ? 0 : -1,
           pinKey: typeof thread.pinOrderKey === "string" ? thread.pinOrderKey : null,
+          activeOrderKey: string(thread.activeOrderKey),
           createdAtMillis: timestamp(thread.createdAt),
           activityAt,
+          returnAt,
+          sendAt,
+          settledAt,
+          statusStartedAt,
           title: string(thread.title),
-          canRegenerateTitle: object(object(this.config.environment).capabilities).threadTitleRegeneration === true,
-          canSetAutoSettle: this.configReady && object(object(this.config.environment).capabilities).threadAutoSettleOptOut === true,
+          canRegenerateTitle: capabilities.threadTitleRegeneration === true,
+          canSetAutoSettle: this.configReady && capabilities.threadAutoSettleOptOut === true,
           followsAutoSettle: thread.autoSettleDisabledAt == null,
           regeneratingTitle: thread.titleRegeneration != null,
-          status: status(thread),
+          status: rowStatus,
           visit: visitMetadata(thread),
           updatedAt: relativeTime(activityAt, now),
           rows,
