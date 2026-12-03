@@ -412,16 +412,76 @@ async function authorizeRow(id: string, key: string, store: Store) {
   return { session, threadId: identity.threadId, auth };
 }
 
+let nativeEventVersion = 0;
+
 async function awaitReply<T>(operation: Promise<T>, native?: NativeModule | null): Promise<T> {
   if (!native?.available) return operation;
-  const receipt = crypto.randomUUID();
-  // Exact must own pending native work until the watched catalog delivers the protocol reply.
-  const waiting = native.later({ op: "connections.wait", receipt });
+  operation.catch(() => {});
+  let active = true;
+  let currentReceipt = crypto.randomUUID();
+  let currentWaitState: "pending" | "resolved" | "rejected" = "pending";
+  // Exact must own pending native work until the watched transport delivers the protocol reply.
+  let currentWaiting = native.later({
+    op: "connections.wait",
+    receipt: currentReceipt,
+    wake: true,
+    afterVersion: nativeEventVersion,
+  });
+  let rejectCancelled: ((error: unknown) => void) | undefined;
+  const cancelPromise = new Promise<never>((_resolve, reject) => {
+    rejectCancelled = reject;
+  });
+  cancelPromise.catch(() => {});
+  const watchWaiter = (receipt: string, waiting: Promise<Record<string, unknown>>) => {
+    waiting.then(
+      (reply) => {
+        if (currentReceipt !== receipt) return;
+        currentWaitState = "resolved";
+        if (!active) return;
+        const replyRecord =
+          reply && typeof reply === "object" ? (reply as Record<string, unknown>) : undefined;
+        if (replyRecord?.woke !== true) return;
+        if (typeof replyRecord.eventVersion === "number") {
+          nativeEventVersion = replyRecord.eventVersion;
+        }
+        if (!nativeCatalogSynced) return;
+        syncNativeConnections(native);
+        let flush = Promise.resolve();
+        for (let step = 0; step < 8; step++) flush = flush.then(() => undefined);
+        flush.then(() => {
+          if (!active || currentReceipt !== receipt) return;
+          currentReceipt = crypto.randomUUID();
+          currentWaitState = "pending";
+          currentWaiting = native.later({
+            op: "connections.wait",
+            receipt: currentReceipt,
+            wake: true,
+            afterVersion: nativeEventVersion,
+          });
+          watchWaiter(currentReceipt, currentWaiting);
+        });
+      },
+      (error) => {
+        if (currentReceipt !== receipt) return;
+        currentWaitState = "rejected";
+        try {
+          native.call({ op: "connections.finish", receipt, cancel: true });
+        } catch {}
+        if (active) rejectCancelled?.(error);
+      },
+    );
+  };
+  watchWaiter(currentReceipt, currentWaiting);
   try {
-    return await operation;
+    return await Promise.race([operation, cancelPromise]);
   } finally {
-    native.call({ op: "connections.finish", receipt });
-    await waiting;
+    active = false;
+    if (currentWaitState === "pending") {
+      try {
+        native.call({ op: "connections.finish", receipt: currentReceipt });
+      } catch {}
+      await currentWaiting.catch(() => {});
+    }
   }
 }
 
@@ -439,6 +499,7 @@ function syncNativeConnections(native: NativeModule, reconcile = false) {
     })),
   });
   if (typeof result.networkOnline === "boolean") nativeNetworkOnline = result.networkOnline;
+  if (typeof result.eventVersion === "number") nativeEventVersion = result.eventVersion;
   if (reconcile && typeof result.owner === "string" && result.owner) nativeOwner = result.owner;
   const events = Array.isArray(result.events) ? result.events : [];
   for (const value of events) {
@@ -1592,21 +1653,22 @@ const sources: Sources = {
   },
   loadAttachmentPreviews: async ([id, viewKey, refs, _retry, now], _store, _storage, native) => {
     native?.watch("connections");
+    native?.watch("connections.preview");
     if (native?.available) syncNativeConnections(native);
     if (!id) {
       for (const connection of connections.values()) connection.session.attachments.clear();
       current?.attachments.clear();
       return { threadId: id, viewKey, previews: [] };
     }
+    const scoped = refs.filter((ref) => ref.threadId === id && ref.viewKey === viewKey);
+    if (scoped.length === 0) return { threadId: id, viewKey, previews: [] };
     try {
       const identity = threadIdentity(id);
+      const attachments = sessionFor(identity.environmentId).attachments;
+      const cached = attachments.peekPreviews(identity.threadId, viewKey, scoped, now);
+      if (cached) return { ...cached, threadId: id };
       const batch = await awaitReply(
-        sessionFor(identity.environmentId).attachments.previews(
-          identity.threadId,
-          viewKey,
-          refs.filter((ref) => ref.threadId === id && ref.viewKey === viewKey),
-          now,
-        ),
+        attachments.previews(identity.threadId, viewKey, scoped, now),
         native,
       );
       return { ...batch, threadId: id };
@@ -3019,6 +3081,7 @@ const sources: Sources = {
     }
     native?.watch("connections");
     if (native?.available) syncNativeConnections(native);
+    if (wanted.length === 0) return { viewKey, panels: [] };
     try {
       const identity = threadIdentity(id);
       return await awaitReply(

@@ -2,7 +2,7 @@ import type { NativeModule, Sources, Storage } from "./app.contract.d.ts";
 import { type DirectSession, threadIdentity } from "./connection";
 import type { GalleryWork } from "./attachment-gallery";
 import { ownedPreviewPath, PREVIEW_DIRECTORY } from "./attachments";
-import { decodeImageData, freezeMediaGallery, MediaPreviews } from "./media-preview";
+import { decodeImageData, freezeMediaGallery, MediaPreviews, type MediaRef } from "./media-preview";
 
 export function mediaSources(boundary: {
   sessionFor(id: string): DirectSession;
@@ -19,23 +19,24 @@ export function mediaSources(boundary: {
     ) => {
       const empty = { threadId: id, viewKey, previews: [] };
       native?.watch("connections");
+      native?.watch("connections.preview");
       if (native?.available) boundary.sync(native);
       if (!id) {
         cache.clear();
         return empty;
       }
+      if (refs.length === 0) return empty;
       try {
         const identity = threadIdentity(id);
         const session = boundary.sessionFor(identity.environmentId);
         const metadata = session.attachments.metadata();
+        const scope = JSON.stringify([id, viewKey, metadata.accessKey]);
+        const resolve = (ref: MediaRef) =>
+          session.mediaTarget(identity.threadId, viewKey, ref);
+        const cached = cache.peek(scope, refs, now, resolve);
+        if (cached) return { threadId: id, viewKey, previews: cached };
         const previews = await boundary.awaitReply(
-          cache.load(
-            JSON.stringify([id, viewKey, metadata.accessKey]),
-            refs,
-            now,
-            (ref) => session.mediaTarget(identity.threadId, viewKey, ref),
-            (media) => session.attachments.readMediaFile(media),
-          ),
+          cache.load(scope, refs, now, resolve, (media) => session.attachments.readMediaFile(media)),
           native,
         );
         return { threadId: id, viewKey, previews };

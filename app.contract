@@ -1859,9 +1859,9 @@ component T3Code
   derive codeRevision = match first(selectedThread(catalog, activeToolThreadId)) { case some(thread) => thread.markdownRevision, case none => 0 }
   derive blockCandidates = observedBlocks.filter(ref => ref.threadId == activeToolThreadId and ref.viewKey == toolViewKey)
   derive reasoningBlocks = toolPanels.panels.map(panel => panel.blocks).flat()
-  resource tableLayouts = loadTableLayouts(activeToolThreadId, toolViewKey, codeRevision, blockCandidates, reasoningBlocks) as shape TableBatch else empty()
-  resource codeHighlights = loadCodeHighlights(activeToolThreadId, toolViewKey, codeRevision, blockCandidates, reasoningBlocks) as shape CodeBatch else empty()
-  resource toolPanels = loadToolPanels(activeToolThreadId, toolViewKey, toolRequests, toolImageClock) with time.epochAtZero + toolImageNow as shape ToolBatch else empty()
+  resource tableLayouts = loadTableLayouts(activeToolThreadId, toolViewKey, codeRevision, blockCandidates, reasoningBlocks) as shape TableBatch else empty() transient
+  resource codeHighlights = loadCodeHighlights(activeToolThreadId, toolViewKey, codeRevision, blockCandidates, reasoningBlocks) as shape CodeBatch else empty() transient
+  resource toolPanels = loadToolPanels(activeToolThreadId, toolViewKey, toolRequests, toolImageClock) with time.epochAtZero + toolImageNow as shape ToolBatch else empty() transient
   derive visitShell = match first(selectedThread(catalog, activeThreadId)) { case some(thread) => thread.visit, case none => VisitMetadata(ready=false, supported=false, at="", watermark=-1, seen=-1, urgent=false) }
   derive atRoot = current.name == "threads" or current.name == "pullRequests" or current.name == "usage" or current.name == "settings"
   derive needsRegroup = split ? nav.tab == "threads" or nav.tab == "pullRequests" or nav.tab == "settings" or depth(select(nav, "threads")) > 1 or depth(select(nav, "pullRequests")) > 1 or depth(select(nav, "settings")) > 1 : nav.tab == "threadDetail" or nav.tab == "pullRequestDetail" or nav.tab == "settingsDetail" or depth(threadNav) > 1 or depth(pullNav) > 1 or depth(settingsNav) > 1
@@ -2092,11 +2092,12 @@ component T3Code
 
   action observeBlock(threadId: string, viewKey: string, messageId: string, blockId: string, kind: string, event: IntersectionObserverEntry)
     if threadId == activeToolThreadId and viewKey == toolViewKey
-      let retained = observedBlocks.filter(ref => ref.threadId == threadId and ref.viewKey == viewKey and not (ref.messageId == messageId and ref.blockId == blockId))
+      let present = observedBlocks.filter(ref => ref.threadId == threadId and ref.viewKey == viewKey and ref.messageId == messageId and ref.blockId == blockId).length > 0
       if event.isIntersecting
-        observedBlocks = retained.concat([BlockRef(threadId=threadId, viewKey=viewKey, messageId=messageId, blockId=blockId)]).slice(-64)
-      else if kind != "table"
-        observedBlocks = retained
+        if not present
+          observedBlocks = observedBlocks.filter(ref => ref.threadId == threadId and ref.viewKey == viewKey).concat([BlockRef(threadId=threadId, viewKey=viewKey, messageId=messageId, blockId=blockId)]).slice(-64)
+      else if kind != "table" and present
+        observedBlocks = observedBlocks.filter(ref => ref.threadId == threadId and ref.viewKey == viewKey and not (ref.messageId == messageId and ref.blockId == blockId))
 
   action toggleCodeWrap(threadId: string, viewKey: string, messageId: string, blockId: string)
     let retained = wrappedCodes.filter(ref => ref.threadId != threadId or ref.viewKey == viewKey)
@@ -3719,7 +3720,7 @@ component T3Code
                               button press=openEnvironments appearance="none" background-color="control-secondary" color="foreground" border="1px solid edge" border-radius=999 padding="9px 18px" min-height=40 margin-top=6 font-size=14 font-weight=500 testId="thread-open-environments"
                                 text "Environments"
                       else
-                        list id="thread-messages" testId="thread-messages" min-width=0 appearance="none" virtualized=true scroll-start="end" scrollFollowEnd=threadFollowing scroll=threadScrolled(`${e.params.id}:${e.id}`) flex=1 min-height=0 padding-top=12 padding-left=16 padding-right=16 padding-bottom=(e.params.id == activeThreadId and workingStatus.length > 0 ? 48.5 : 12) scroll-padding-bottom=(e.params.id == activeThreadId and workingStatus.length > 0 ? 48.5 : 12)
+                        list id="thread-messages" testId="thread-messages" min-width=0 appearance="none" virtualized=true estimated-item-height=160 scroll-start="end" scrollFollowEnd=threadFollowing flex=1 min-height=0 padding-top=12 padding-left=16 padding-right=16 padding-bottom=(e.params.id == activeThreadId and workingStatus.length > 0 ? 48.5 : 12) scroll-padding-bottom=(e.params.id == activeThreadId and workingStatus.length > 0 ? 48.5 : 12)
                           for item in threadRows(selectedThread(catalog, e.params.id), expandedTools, e.params.id) key=(match item { case some(row) => row.id, case none => "history" })
                             column width="100%" box-sizing="border-box"
                               match item

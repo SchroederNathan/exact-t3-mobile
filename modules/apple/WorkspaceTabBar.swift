@@ -180,8 +180,8 @@ final class T3NativeModule: ExactModule {
   private var backGuards: [ObjectIdentifier: [NSKeyValueObservation]] = [:]
   private lazy var attachmentPreview = MainActor.assumeIsolated { AttachmentPreview(context: context) }
   private lazy var voice = MainActor.assumeIsolated { ComposerVoice(context: context, changed: { [weak self] in self?.context.changed("voice") }) }
-  private lazy var connections = WorkspaceConnections { [weak self] in
-    self?.context.changed("connections")
+  private lazy var connections = WorkspaceConnections { [weak self] topic in
+    self?.context.changed(topic)
   }
 
   override func call(_ request: [String: Any]) throws -> [String: Any] {

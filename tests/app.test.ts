@@ -1846,3 +1846,257 @@ test("native sync scopes reconcile, owner, and socket attempt across recovery", 
   );
   expect(recovered.environments.find((env) => env.id === "env1")?.status).not.toBe("Stale close");
 });
+
+test("native preview waiters wake directly on preview replies, skip empty/cached waits, and cancel cleanly", async () => {
+  const secret = new Map<string, string>([["t3-environment-tokens", JSON.stringify({ envp: "tok" })]]);
+  const store: Store = {
+    get: (key) => secret.get(key) ?? null,
+    set: (key, value) => {
+      secret.set(key, value);
+    },
+    delete: (key) => {
+      secret.delete(key);
+    },
+  };
+  const storage = {
+    fs: {
+      mkdir: async () => {},
+      readFile: async () => {
+        throw Object.assign(new Error("ENOENT"), { code: "ENOENT" });
+      },
+      atomicWriteFile: async () => {},
+    },
+  } as Storage;
+
+  let activeGeneration = 0;
+  let eventVersion = 0;
+  const events: Record<string, unknown>[] = [];
+  const sent: { id: string; tag: string; payload: Record<string, unknown> }[] = [];
+  const watched: string[] = [];
+  const finishes: { receipt: string; cancel?: boolean }[] = [];
+  const waiters = new Map<
+    string,
+    { resolve: (value: Record<string, unknown>) => void; reject: (error: Error) => void }
+  >();
+  let waitCalls = 0;
+
+  const native: NativeModule = {
+    available: true,
+    watch(topic) {
+      watched.push(topic);
+    },
+    call(request) {
+      if (request.op === "connections.sync") {
+        if (request.reconcile) {
+          const list = request.connections as { id: string; generation: number }[];
+          activeGeneration = list.find((entry) => entry.id === "envp")?.generation ?? activeGeneration;
+        }
+        return { events: events.splice(0), networkOnline: true, eventVersion, owner: "owner-preview" };
+      }
+      if (request.op === "connections.send") {
+        const frame = JSON.parse(String(request.data)) as {
+          _tag?: string;
+          id?: string;
+          tag?: string;
+          payload?: Record<string, unknown>;
+        };
+        if (frame._tag === "Request") {
+          sent.push({ id: String(frame.id ?? ""), tag: String(frame.tag ?? ""), payload: frame.payload ?? {} });
+        }
+        return {};
+      }
+      if (request.op === "connections.finish") {
+        const receipt = String(request.receipt);
+        finishes.push({ receipt, ...(request.cancel === true ? { cancel: true } : {}) });
+        const waiter = waiters.get(receipt);
+        if (waiter) {
+          waiters.delete(receipt);
+          waiter.resolve({});
+        }
+        return {};
+      }
+      if (request.op === "connections.close") return {};
+      throw new Error(`Unexpected op ${String(request.op)}`);
+    },
+    later(request) {
+      if (request.op !== "connections.wait") throw new Error("Unexpected later op");
+      waitCalls++;
+      const receipt = String(request.receipt);
+      return new Promise((resolve, reject) => {
+        waiters.set(receipt, { resolve, reject });
+      });
+    },
+  };
+
+  const environments = [
+    {
+      id: "envp",
+      label: "Preview",
+      url: "https://preview.example",
+      enabled: true,
+      status: "Disconnected",
+      machineSymbol: "server.rack",
+    },
+  ];
+  await sourceAnswer("loadCatalog", ["", "envp:t1", environments, 0], store, storage, native);
+  events.push({ id: "envp", generation: activeGeneration, attempt: 1, type: "open" });
+  await sourceAnswer("loadCatalog", ["", "envp:t1", environments, 0], store, storage, native);
+
+  const shellId = sent.find((item) => item.tag === "orchestration.subscribeShell")!.id;
+  const configId = sent.find((item) => item.tag === "subscribeServerConfig")!.id;
+  events.push(
+    {
+      id: "envp",
+      generation: activeGeneration,
+      attempt: 1,
+      type: "message",
+      data: JSON.stringify({
+        _tag: "Chunk",
+        requestId: shellId,
+        values: [
+          {
+            kind: "snapshot",
+            snapshot: {
+              projects: [{ id: "p1", title: "Proj", workspaceRoot: "/proj" }],
+              threads: [{ id: "t1", projectId: "p1", title: "Images" }],
+            },
+          },
+        ],
+      }),
+    },
+    {
+      id: "envp",
+      generation: activeGeneration,
+      attempt: 1,
+      type: "message",
+      data: JSON.stringify({
+        _tag: "Chunk",
+        requestId: configId,
+        values: [
+          {
+            type: "snapshot",
+            config: {
+              environment: { environmentId: "envp" },
+              attachments: { maxBytes: 10_000_000 },
+              providers: [],
+            },
+          },
+        ],
+      }),
+    },
+  );
+  await sourceAnswer("loadCatalog", ["", "envp:t1", environments, 0], store, storage, native);
+
+  const threadSubId = sent.find((item) => item.tag === "orchestration.subscribeThread")!.id;
+  events.push({
+    id: "envp",
+    generation: activeGeneration,
+    attempt: 1,
+    type: "message",
+    data: JSON.stringify({
+      _tag: "Chunk",
+      requestId: threadSubId,
+      values: [
+        {
+          kind: "snapshot",
+          projection: {
+            messages: [
+              {
+                id: "m1",
+                role: "user",
+                text: "See image",
+                createdAt: "2026-11-10T00:00:00Z",
+                attachments: [
+                  { id: "att-1", type: "image", name: "a.png", mimeType: "image/png", sizeBytes: 120, width: 320, height: 240 },
+                  { id: "att-2", type: "image", name: "b.png", mimeType: "image/png", sizeBytes: 120, width: 320, height: 240 },
+                ],
+              },
+            ],
+          },
+        },
+      ],
+    }),
+  });
+  const catalog = await sourceAnswer("loadCatalog", ["", "envp:t1", environments, 0], store, storage, native);
+  const viewKey = catalog.threads.find((thread) => thread.id === "envp:t1")!.toolViewKey;
+
+  // Empty demands / empty tool panels skip native.later completely.
+  waitCalls = 0;
+  watched.length = 0;
+  expect(
+    (await sourceAnswer("loadAttachmentPreviews", ["envp:t1", viewKey, [], 0, 1000], store, storage, native)).previews,
+  ).toEqual([]);
+  expect(
+    (await sourceAnswer("loadToolPanels", ["envp:t1", viewKey, [], 0, 1000], store, storage, native)).panels,
+  ).toEqual([]);
+  expect(waitCalls).toBe(0);
+  expect(watched).toContain("connections.preview");
+
+  // Pending preview wakes directly via `{ woke: true, eventVersion }` without calling loadCatalog.
+  const demand1 = { threadId: "envp:t1", viewKey, messageId: "m1", attachmentId: "att-1", attempt: 0 };
+  const previewPromise = sourceAnswer(
+    "loadAttachmentPreviews",
+    ["envp:t1", viewKey, [demand1], 0, 1000],
+    store,
+    storage,
+    native,
+  );
+  expect(waitCalls).toBe(1);
+  const assetReq1 = sent.findLast((item) => item.tag === "assets.createUrl")!;
+  eventVersion++;
+  events.push({
+    id: "envp",
+    generation: activeGeneration,
+    attempt: 1,
+    type: "message",
+    data: JSON.stringify({
+      _tag: "Exit",
+      requestId: assetReq1.id,
+      exit: {
+        _tag: "Success",
+        value: {
+          relativeUrl: "/api/assets/signed/a.png",
+          expiresAt: 500_000,
+          imageDimensions: { width: 320, height: 240 },
+        },
+      },
+    }),
+  });
+  for (const [receipt, waiter] of [...waiters]) {
+    waiters.delete(receipt);
+    waiter.resolve({ woke: true, eventVersion });
+  }
+  const resolved = await previewPromise;
+  expect(resolved.previews).toMatchObject([
+    { attachmentId: "att-1", state: "ready", url: "https://preview.example/api/assets/signed/a.png" },
+  ]);
+
+  // Cached hit serves synchronously with zero additional native.later calls.
+  const cached = await sourceAnswer(
+    "loadAttachmentPreviews",
+    ["envp:t1", viewKey, [demand1], 0, 2000],
+    store,
+    storage,
+    native,
+  );
+  expect(cached.previews).toEqual(resolved.previews);
+  expect(waitCalls).toBe(1);
+
+  // Cancelled waiter rejects cleanly inside awaitReply and notifies native with cancel: true.
+  const demand2 = { threadId: "envp:t1", viewKey, messageId: "m1", attachmentId: "att-2", attempt: 0 };
+  finishes.length = 0;
+  const cancelledPromise = sourceAnswer(
+    "loadAttachmentPreviews",
+    ["envp:t1", viewKey, [demand1, demand2], 0, 2000],
+    store,
+    storage,
+    native,
+  );
+  expect(waitCalls).toBe(2);
+  for (const [receipt, waiter] of [...waiters]) {
+    waiters.delete(receipt);
+    waiter.reject(new Error("the answer was let go before this reply"));
+  }
+  expect((await cancelledPromise).previews).toEqual([]);
+  expect(finishes.some((item) => item.cancel === true)).toBe(true);
+});
