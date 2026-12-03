@@ -99,7 +99,7 @@ private final class ThreadScrollObserverView: UIView {
   private var queuedMotion = false
   private var queueGeneration: UInt64 = 0
   private var disposed = false
-  private var lastPayload = ""
+  private var lastNotice = ""
   private var lastGeometry: ThreadScrollGeometry?
 
   override init(frame: CGRect) {
@@ -120,7 +120,7 @@ private final class ThreadScrollObserverView: UIView {
     if nextTarget != targetID { detach() }
     targetID = nextTarget
     observationKey = nextKey
-    lastPayload = ""
+    lastNotice = ""
     changed()
   }
 
@@ -246,13 +246,17 @@ private final class ThreadScrollObserverView: UIView {
 
   private func publish(_ geometry: ThreadScrollGeometry, cause: String, settled: Bool) {
     guard !observationKey.contains("\n") else { return }
+    lastGeometry = geometry
+    let isSettled = cause == "settled" && settled
+    // `threadScrollObserved` ignores intermediate non-motion geometry samples; wait for settle or user motion.
+    guard isSettled || geometry.userScrolling else { return }
+    let notice = "\(observationKey)\n\(isSettled)\n\(geometry.userScrolling)\n\(geometry.isAtEnd)"
+    guard notice != lastNotice else { return }
+    lastNotice = notice
     let payload = [
       observationKey, cause, String(geometry.contentHeight), String(geometry.viewportHeight),
       String(geometry.scrollOffset), String(geometry.userScrolling), String(settled), String(geometry.isAtEnd),
     ].joined(separator: "\n")
-    guard payload != lastPayload else { return }
-    lastPayload = payload
-    lastGeometry = geometry
     onMessage?(payload)
   }
 

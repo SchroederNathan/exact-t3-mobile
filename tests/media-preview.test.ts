@@ -147,3 +147,79 @@ test("media gallery freezes resources without signing or downloading and decodes
   expect(() => decodeImageData("data:text/html;base64,AQID")).toThrow();
   expect(() => decodeImageData("data:image/png;base64,?")).toThrow();
 });
+
+test("media preview peek serves settled cache hits without awaiting native replies and watches preview topic", async () => {
+  const watched: string[] = [];
+  let awaitReplyCalls = 0;
+  let readCalls = 0;
+  const ref = { threadId: "env:thread", viewKey: "view", messageId: "m", blockId: "1", attempt: 0 };
+  const target = resolveMediaTarget(ref, "/tmp/one.png", "One", "thread", null);
+  const sources = mediaSources({
+    sessionFor: () =>
+      ({
+        attachments: {
+          metadata: () => ({ accessKey: "k1", origin: "https://host" }),
+          readMediaFile: async () => {
+            readCalls++;
+            return { url: "https://host/api/assets/1.png", expiresAt: 100000, imageDimensions: { width: 640, height: 480 } };
+          },
+        },
+        mediaTarget: () => target,
+      }) as never,
+    sync: () => {},
+    awaitReply: async (operation) => {
+      awaitReplyCalls++;
+      return operation;
+    },
+  });
+  const native = {
+    available: true,
+    watch: (topic: string) => watched.push(topic),
+    call: () => ({}),
+    later: async () => ({}),
+  };
+
+  // Empty demand list skips awaitReply completely.
+  const empty = await sources.loadMediaPreviews(
+    ["env:thread", "view", [], 0, 0, [], 1000],
+    {} as Store,
+    {} as Storage,
+    native,
+  );
+  expect(empty.previews).toEqual([]);
+  expect(awaitReplyCalls).toBe(0);
+  expect(watched).toEqual(["connections", "connections.preview"]);
+
+  // Cold miss invokes awaitReply and signs once.
+  const first = await sources.loadMediaPreviews(
+    ["env:thread", "view", [ref], 0, 0, [], 1000],
+    {} as Store,
+    {} as Storage,
+    native,
+  );
+  expect(first.previews).toMatchObject([{ state: "ready", width: 640, height: 480 }]);
+  expect(awaitReplyCalls).toBe(1);
+  expect(readCalls).toBe(1);
+
+  // Subsequent warm hit uses peek() and skips awaitReply.
+  const cached = await sources.loadMediaPreviews(
+    ["env:thread", "view", [ref], 0, 0, [], 2000],
+    {} as Store,
+    {} as Storage,
+    native,
+  );
+  expect(cached.previews).toEqual(first.previews);
+  expect(awaitReplyCalls).toBe(1);
+  expect(readCalls).toBe(1);
+
+  // Near-expiry invalidates peek() and re-signs.
+  const refreshed = await sources.loadMediaPreviews(
+    ["env:thread", "view", [ref], 0, 0, [], 96000],
+    {} as Store,
+    {} as Storage,
+    native,
+  );
+  expect(refreshed.previews).toMatchObject([{ state: "ready" }]);
+  expect(awaitReplyCalls).toBe(2);
+  expect(readCalls).toBe(2);
+});

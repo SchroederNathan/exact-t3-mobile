@@ -28,7 +28,7 @@ members T3Code
   state mediaSerial = 0
   state mediaClock = 0
   state mediaNow = 0
-  resource mediaPreviews = loadMediaPreviews(activeToolThreadId, toolViewKey, mediaDemands.filter(ref => ref.threadId == activeToolThreadId).map(ref => MediaDemand(ref, viewKey=toolViewKey)), mediaClock, codeRevision, reasoningBlocks) with time.epochAtZero + mediaNow as shape MediaBatch else empty()
+  resource mediaPreviews = loadMediaPreviews(activeToolThreadId, toolViewKey, mediaDemands.filter(ref => ref.threadId == activeToolThreadId).map(ref => MediaDemand(ref, viewKey=toolViewKey)), mediaClock, codeRevision, reasoningBlocks) with time.epochAtZero + mediaNow as shape MediaBatch else empty() transient
 
   task expireMediaPreviews when mediaPreviews.previews.filter(preview => preview.expiresAt > 0 and preview.expiresAt < 9007199254740991).length > 0 key=`${mediaPreviews.previews.map(preview => preview.expiresAt).join(",")}:${mediaClock}`
     after(60000, refreshMediaPreviews)
@@ -38,10 +38,10 @@ members T3Code
     mediaNow = performanceNow()
 
   action observeMedia(threadId: string, viewKey: string, messageId: string, blockId: string, event: IntersectionObserverEntry)
-    if threadId == activeToolThreadId and viewKey == toolViewKey
-      let prior = first(mediaDemands.filter(ref => ref.threadId == threadId and ref.messageId == messageId and ref.blockId == blockId))
-      let retained = mediaDemands.filter(ref => ref.threadId == threadId and not (ref.messageId == messageId and ref.blockId == blockId))
-      mediaDemands = event.isIntersecting ? retained.concat([MediaDemand(threadId=threadId, viewKey=viewKey, messageId=messageId, blockId=blockId, attempt=(match prior { case some(ref) => ref.attempt, case none => mediaSerial }))]) : retained
+    if threadId == activeToolThreadId and viewKey == toolViewKey and event.isIntersecting
+      let present = mediaDemands.filter(ref => ref.threadId == threadId and ref.messageId == messageId and ref.blockId == blockId).length > 0
+      if not present
+        mediaDemands = mediaDemands.filter(ref => ref.threadId == threadId).concat([MediaDemand(threadId=threadId, viewKey=viewKey, messageId=messageId, blockId=blockId, attempt=mediaSerial)]).slice(-64)
 
   action retryMedia(threadId: string, viewKey: string, messageId: string, blockId: string)
     if threadId == activeToolThreadId and viewKey == toolViewKey
@@ -73,7 +73,7 @@ component MediaImage
   derive previews = batch.threadId == threadId and batch.viewKey == viewKey ? batch.previews.filter(preview => preview.messageId == messageId and preview.blockId == blockId) : []
 
   action loaded(version: number)
-    if previews.filter(preview => preview.version == version).length > 0
+    if loadedVersion != version and previews.filter(preview => preview.version == version).length > 0
       loadedVersion = version
       failedVersion = -2
 
@@ -93,10 +93,11 @@ component MediaImage
             text "Loading image…" color="muted" font-size=12
       for preview in previews key=preview.version
         if preview.state == "ready" and failedVersion != preview.version
-          button press=open(threadId, viewKey, messageId, blockId) appearance="none" display="flex" align-items=(tableImage ? "center" : "flex-start") justify-content=(tableImage ? "center" : "flex-start") max-width="100%" min-width=0 width=(tableImage ? "100%" : "auto") height=(tableImage ? "100%" : "auto") flex-shrink=0 overflow=(tableImage ? "hidden" : "visible") aria-label=`Open ${alt == "" ? "image" : alt}` testId=`open-media-${messageId}-${blockId}`
-            image preview.url alt=alt width=(tableImage ? "100%" : (preview.width > 0 and preview.height > 0 ? `${min(480, min(preview.width, 480 * preview.width / preview.height))}px` : "auto")) height=(inlineImage ? "20px" : "auto") max-width="100%" max-height=(tableImage ? "none" : "480px") object-fit=(tableImage ? "fill" : "scale-down") border-radius=(tableImage ? 0 : 12) load=loaded(preview.version) error=mediaFailed(preview.version) testId=`media-source-${messageId}-${blockId}`
-          if loadedVersion != preview.version and not tableImage
-            text "Loading image…" color="muted" font-size=12
+          button press=open(threadId, viewKey, messageId, blockId) appearance="none" position="relative" display="flex" align-items=(tableImage ? "center" : "flex-start") justify-content=(tableImage ? "center" : "flex-start") max-width="100%" min-width=0 width=(tableImage ? "100%" : (preview.width > 0 and preview.height > 0 ? `${min(480, min(preview.width, 480 * preview.width / preview.height))}px` : (loadedVersion == preview.version ? "auto" : "100%"))) height=(tableImage ? "100%" : (inlineImage ? "20px" : "auto")) aspect-ratio=(tableImage or inlineImage ? "auto" : (preview.width > 0 and preview.height > 0 ? `${preview.width} / ${preview.height}` : (loadedVersion == preview.version ? "auto" : "16 / 9"))) max-height=(tableImage ? "none" : "480px") flex-shrink=0 overflow="hidden" background-color=(loadedVersion == preview.version ? "transparent" : "bubble") border-radius=(tableImage ? 0 : 12) aria-label=`Open ${alt == "" ? "image" : alt}` testId=`open-media-${messageId}-${blockId}`
+            image preview.url alt=alt width=(tableImage or preview.width > 0 or loadedVersion != preview.version ? "100%" : "auto") height=(inlineImage ? "20px" : (tableImage or preview.width > 0 ? "100%" : "auto")) max-width="100%" max-height=(tableImage ? "none" : "480px") object-fit=(tableImage ? "fill" : "scale-down") border-radius=(tableImage ? 0 : 12) load=loaded(preview.version) error=mediaFailed(preview.version) testId=`media-source-${messageId}-${blockId}`
+            if loadedVersion != preview.version and not tableImage and not inlineImage
+              column position="absolute" inset=0 align-items="center" justify-content="center" pointer-events="none"
+                text "Loading image…" color="muted" font-size=12
         else if preview.state == "error" or failedVersion == preview.version
           column align-items="center" justify-content="center" width="100%" height=(tableImage ? "100%" : "auto") min-height=(inlineImage ? 20 : 96) padding=(inlineImage ? 0 : 12) box-sizing="border-box" gap=6 background-color="bubble" border-radius=(tableImage ? 8 : 12)
             if not inlineImage

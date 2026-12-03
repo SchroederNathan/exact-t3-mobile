@@ -155,6 +155,45 @@ export class MediaPreviews {
     this.entries.clear();
   }
 
+  peek(
+    scope: string,
+    refs: readonly MediaDemand[],
+    now: number,
+    resolveTarget: (ref: MediaRef) => MediaTarget | undefined,
+  ): MediaPreview[] | null {
+    if (this.scope !== scope || this.active.size > 0) return null;
+    const targets = refs.flatMap((ref) => {
+      const target = resolveTarget(ref);
+      return target
+        ? [{ ref, target, key: JSON.stringify([ref.messageId, ref.blockId, ref.attempt]) }]
+        : [];
+    });
+    const desiredKeys = new Set(targets.map((target) => target.key));
+    for (const [key, entry] of this.entries) {
+      if (
+        (entry.preview.state === "loading" && !desiredKeys.has(key)) ||
+        (entry.preview.state === "ready" && entry.preview.expiresAt <= now + 5000)
+      ) {
+        return null;
+      }
+    }
+    const previews: MediaPreview[] = [];
+    for (const { target, key } of targets) {
+      const entry = this.entries.get(key);
+      if (
+        !entry ||
+        entry.pending ||
+        entry.preview.state === "loading" ||
+        entry.target.source !== target.source ||
+        entry.target.mediaFile?.path !== target.mediaFile?.path
+      ) {
+        return null;
+      }
+      previews.push({ ...entry.preview });
+    }
+    return previews;
+  }
+
   async load(
     scope: string,
     refs: readonly MediaDemand[],

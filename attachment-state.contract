@@ -38,7 +38,7 @@ members T3Code
   resource attachmentUpload0 = uploadAttachment(first(transferSlots.filter(slot => slot.index == 0 and slot.state == "uploading"))) as shape UploadProgress else empty()
   resource attachmentUpload1 = uploadAttachment(first(transferSlots.filter(slot => slot.index == 1 and slot.state == "uploading"))) as shape UploadProgress else empty()
   resource attachmentUpload2 = uploadAttachment(first(transferSlots.filter(slot => slot.index == 2 and slot.state == "uploading"))) as shape UploadProgress else empty()
-  resource attachmentPreviews = loadAttachmentPreviews(activeToolThreadId, toolViewKey, attachmentDemands.filter(demand => demand.threadId == activeToolThreadId).map(demand => AttachmentDemand(demand, viewKey=toolViewKey)), previewClock) with time.epochAtZero + previewNow as shape AttachmentBatch else empty()
+  resource attachmentPreviews = loadAttachmentPreviews(activeToolThreadId, toolViewKey, attachmentDemands.filter(demand => demand.threadId == activeToolThreadId).map(demand => AttachmentDemand(demand, viewKey=toolViewKey)), previewClock) with time.epochAtZero + previewNow as shape AttachmentBatch else empty() transient
   derive activeDraft = threadDraft(savedDrafts, draftEdits, composerEditingDraftId)
   resource composerSendScope = observeComposerSend(activeToolThreadId, `${threadRoute.id}`, activeDraft.revision) as shape ComposerSendContext else empty()
   derive composerAttachments = activeDraft.attachments
@@ -317,12 +317,10 @@ members T3Code
         attachmentError = attachmentError
 
   action observeAttachment(threadId: string, viewKey: string, messageId: string, attachmentId: string, entry: IntersectionObserverEntry)
-    if threadId == activeToolThreadId and viewKey == toolViewKey
-      let remaining = attachmentDemands.filter(demand => demand.threadId == threadId and (demand.messageId != messageId or demand.attachmentId != attachmentId))
-      let prior = first(attachmentDemands.filter(demand => demand.threadId == threadId and demand.messageId == messageId and demand.attachmentId == attachmentId))
-      let demands = entry.isIntersecting ? remaining.concat([AttachmentDemand(threadId=threadId, viewKey=viewKey, messageId=messageId, attachmentId=attachmentId, attempt=(match prior { case some(demand) => demand.attempt, case none => attachmentRetry }))]) : remaining
-      attachmentDemands = demands
-      thumbnailFailures = thumbnailFailures.filter(failure => demands.filter(demand => demand.threadId == failure.threadId and demand.viewKey == failure.viewKey and demand.messageId == failure.messageId and demand.attachmentId == failure.attachmentId).length > 0)
+    if threadId == activeToolThreadId and viewKey == toolViewKey and entry.isIntersecting
+      let present = attachmentDemands.filter(demand => demand.threadId == threadId and demand.messageId == messageId and demand.attachmentId == attachmentId).length > 0
+      if not present
+        attachmentDemands = attachmentDemands.filter(demand => demand.threadId == threadId).concat([AttachmentDemand(threadId=threadId, viewKey=viewKey, messageId=messageId, attachmentId=attachmentId, attempt=attachmentRetry)]).slice(-64)
 
   action retryAttachmentPreview(threadId: string, viewKey: string, messageId: string, attachmentId: string)
     let attempt = attachmentRetry + 1
@@ -343,7 +341,8 @@ members T3Code
         thumbnailFailures = remaining.concat([ThumbnailFailure(threadId=threadId, viewKey=viewKey, messageId=messageId, attachmentId=attachmentId, attempt=attempt, error=message)])
 
   action attachmentImageLoaded(threadId: string, viewKey: string, messageId: string, attachmentId: string, attempt: number)
-    thumbnailFailures = thumbnailFailures.filter(failure => failure.threadId != threadId or failure.viewKey != viewKey or failure.messageId != messageId or failure.attachmentId != attachmentId or failure.attempt != attempt)
+    if thumbnailFailures.filter(failure => failure.threadId == threadId and failure.viewKey == viewKey and failure.messageId == messageId and failure.attachmentId == attachmentId and failure.attempt == attempt).length > 0
+      thumbnailFailures = thumbnailFailures.filter(failure => failure.threadId != threadId or failure.viewKey != viewKey or failure.messageId != messageId or failure.attachmentId != attachmentId or failure.attempt != attempt)
 
   action refreshAttachmentPreviews
     previewClock = previewClock + 1
@@ -498,6 +497,14 @@ members T3Code
   action attachmentNavigated
     if pickerIntent.routeId != `${threadRoute.id}` or pickerIntent.threadId != attachmentThreadId
       pickerIntent = PickerIntent(threadId="", draftId="", routeId="", serial=pickerSerial, photos=true)
+    if attachmentDemands.filter(demand => demand.threadId != activeToolThreadId).length > 0
+      attachmentDemands = attachmentDemands.filter(demand => demand.threadId == activeToolThreadId)
+    if mediaDemands.filter(ref => ref.threadId != activeToolThreadId).length > 0
+      mediaDemands = mediaDemands.filter(ref => ref.threadId == activeToolThreadId)
+    if observedBlocks.filter(ref => ref.threadId != activeToolThreadId).length > 0
+      observedBlocks = observedBlocks.filter(ref => ref.threadId == activeToolThreadId)
+    if thumbnailFailures.filter(failure => failure.threadId != activeToolThreadId).length > 0
+      thumbnailFailures = thumbnailFailures.filter(failure => failure.threadId == activeToolThreadId)
     match attachmentViewer
       case some(viewer)
         if viewer.routeId != `${threadRoute.id}` or viewer.threadId != attachmentThreadId

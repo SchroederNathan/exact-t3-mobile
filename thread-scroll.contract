@@ -18,10 +18,6 @@ members T3Code
   derive threadAway = threadScroll.scope == threadScrollScope and threadScroll.away
   derive threadScrollObservationKey = `${threadScrollScope}:${threadScrollRevision}`
 
-  action threadScrolled(scope: string, x: number, y: number, event: ScrollEvent)
-    if scope == threadScrollScope
-      threadScroll = ThreadScrollPosition(scope=threadScrollScope, following=threadFollowing, away=threadAway, key=event.firstVisibleKey, offset=event.firstVisibleOffset)
-
   action threadScrollObserved(message: string)
     let fields = message.split("\n")
     if fields.length == 8 and threadScrollField(fields, 0) == threadScrollObservationKey
@@ -37,7 +33,10 @@ members T3Code
       // a successful jump look like it failed. If the retry is exhausted away
       // from the end, restore it so the user can try again.
       let observedAway = moving ? not atEnd : settled ? not atEnd : savedScroll.away
-      threadScroll = ThreadScrollPosition(savedScroll, following=moving ? false : settled ? atEnd : savedScroll.following, away=endRequestPending and not retryExhausted ? false : observedAway)
+      let nextFollowing = moving ? false : settled ? atEnd : savedScroll.following
+      let nextAway = endRequestPending and not retryExhausted ? false : observedAway
+      if threadScroll.scope != threadScrollScope or threadScroll.following != nextFollowing or threadScroll.away != nextAway
+        threadScroll = ThreadScrollPosition(savedScroll, following=nextFollowing, away=nextAway)
       if settled and atEnd
         threadScrollEndPending = false
         threadScrollEndRetried = false

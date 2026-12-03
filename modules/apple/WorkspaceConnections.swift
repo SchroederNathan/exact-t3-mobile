@@ -56,6 +56,7 @@ final class WorkspaceConnections: NSObject, URLSessionWebSocketDelegate, @unchec
     var pendingFrame = ""
     var outgoing: [String] = []
     var outgoingBytes = 0
+    var previewRequestIds: Set<String> = []
 
     init(id: String, generation: Int, attempt: Int, origin: URL, token: String) {
       self.id = id
@@ -89,6 +90,7 @@ final class WorkspaceConnections: NSObject, URLSessionWebSocketDelegate, @unchec
       pendingFrame.removeAll(keepingCapacity: false)
       outgoing.removeAll()
       outgoingBytes = 0
+      previewRequestIds.removeAll(keepingCapacity: false)
     }
 
     func cancelSilentCheck() {
@@ -124,15 +126,19 @@ final class WorkspaceConnections: NSObject, URLSessionWebSocketDelegate, @unchec
     }
   }
 
-  private let changed: () -> Void
+  private let changed: (String) -> Void
   private final class Receipt {
     var reply: ExactReply?
     var finished = false
+    var wakesOnEvent = false
   }
   private var receipts: [String: Receipt] = [:]
   private var connections: [String: Connection] = [:]
   private var events: [[String: Any]] = []
   private var bufferedBytes = 0
+  private var eventVersion = 0
+  private var previewEventsOnly = true
+  private var previewNotifyScheduled = false
   private var nextAttempt = 0
   private var owner: String?
   private var session: URLSession?
@@ -172,7 +178,7 @@ final class WorkspaceConnections: NSObject, URLSessionWebSocketDelegate, @unchec
   private let maximumOutgoingFrames = 1024
   private let framePartPrefix: Character = "\u{001E}"
 
-  init(changed: @escaping () -> Void) {
+  init(changed: @escaping (String) -> Void) {
     self.changed = changed
     super.init()
     lifecycleObservers = [
@@ -253,7 +259,7 @@ final class WorkspaceConnections: NSObject, URLSessionWebSocketDelegate, @unchec
     networkOnline = online
     networkSignature = signature
     guard previousSignature != nil else {
-      if !online { changed() }
+      if !online { changed("connections") }
       return
     }
     let pathChanged = previousSignature != signature
@@ -279,7 +285,7 @@ final class WorkspaceConnections: NSObject, URLSessionWebSocketDelegate, @unchec
           )
         }
       }
-      changed()
+      changed("connections")
       return
     }
 
@@ -307,7 +313,7 @@ final class WorkspaceConnections: NSObject, URLSessionWebSocketDelegate, @unchec
           startProbe(connection, reason: .networkChanged)
         }
       }
-      if !previousOnline { changed() }
+      if !previousOnline { changed("connections") }
     }
   }
 
@@ -324,6 +330,7 @@ final class WorkspaceConnections: NSObject, URLSessionWebSocketDelegate, @unchec
               connections.removeAll()
               events.removeAll(keepingCapacity: true)
               bufferedBytes = 0
+              previewEventsOnly = true
             }
             owner = UUID().uuidString
           }
@@ -421,10 +428,13 @@ final class WorkspaceConnections: NSObject, URLSessionWebSocketDelegate, @unchec
       if consumed > 0 {
         events.removeFirst(consumed)
       }
-      if !events.isEmpty {
+      if events.isEmpty {
+        previewEventsOnly = true
+      } else {
+        let topic = previewEventsOnly ? "connections.preview" : "connections"
         DispatchQueue.main.async { [weak self] in
           guard let self, !self.events.isEmpty else { return }
-          self.changed()
+          self.changed(self.previewEventsOnly ? topic : "connections")
         }
       }
       if bufferedBytes < backpressureBytes {
@@ -437,7 +447,7 @@ final class WorkspaceConnections: NSObject, URLSessionWebSocketDelegate, @unchec
           receive(connection)
         }
       }
-      var reply: [String: Any] = ["events": drained, "networkOnline": networkOnline]
+      var reply: [String: Any] = ["events": drained, "networkOnline": networkOnline, "eventVersion": eventVersion]
       if let owner { reply["owner"] = owner }
       return reply
     case "connections.send":
@@ -452,6 +462,7 @@ final class WorkspaceConnections: NSObject, URLSessionWebSocketDelegate, @unchec
       guard bytes <= maximumOutgoingBytes - connection.outgoingBytes, connection.outgoing.count < maximumOutgoingFrames else {
         throw ExactNativeRefusal("The connection is busy. Try sending again.")
       }
+      trackOutgoingPreviewRequest(connection, data: data)
       enqueueOutgoing(connection, frame: data)
       return [:]
     case "connections.close":
@@ -473,6 +484,12 @@ final class WorkspaceConnections: NSObject, URLSessionWebSocketDelegate, @unchec
       }
       return [:]
     case "connections.finish":
+      if request["cancel"] as? Bool == true {
+        if let id = request["receipt"] as? String {
+          receipts.removeValue(forKey: id)
+        }
+        return [:]
+      }
       let (id, receipt) = try receipt(request)
       if let reply = receipt.reply {
         receipts.removeValue(forKey: id)
@@ -492,7 +509,14 @@ final class WorkspaceConnections: NSObject, URLSessionWebSocketDelegate, @unchec
       return
     }
     do {
+      let wake = (request["wake"] as? Bool) ?? false
+      let afterVersion = request["afterVersion"] as? Int
+      if wake && (!events.isEmpty || (afterVersion != nil && eventVersion != afterVersion!)) {
+        reply.send(["woke": true, "eventVersion": eventVersion])
+        return
+      }
       let (id, receipt) = try receipt(request)
+      receipt.wakesOnEvent = wake
       if receipt.finished {
         receipts.removeValue(forKey: id)
         reply.send([:])
@@ -529,6 +553,8 @@ final class WorkspaceConnections: NSObject, URLSessionWebSocketDelegate, @unchec
     connections.removeAll()
     events.removeAll()
     bufferedBytes = 0
+    previewEventsOnly = true
+    previewNotifyScheduled = false
     owner = nil
     session?.invalidateAndCancel()
     session = nil
@@ -1173,6 +1199,95 @@ final class WorkspaceConnections: NSObject, URLSessionWebSocketDelegate, @unchec
     connections[connection.id] === connection && !connection.ended
   }
 
+  private func requestIdentifier(_ raw: Any?) -> String? {
+    if let text = raw as? String, !text.isEmpty { return text }
+    if let number = raw as? NSNumber { return number.stringValue }
+    return nil
+  }
+
+  private func trackOutgoingPreviewRequest(_ connection: Connection, data: String) {
+    guard data.contains("\"assets.createUrl\"") || data.contains("\"Interrupt\""),
+          let raw = data.data(using: .utf8),
+          let json = try? JSONSerialization.jsonObject(with: raw) as? [String: Any],
+          let frameTag = json["_tag"] as? String else {
+      return
+    }
+    if frameTag == "Interrupt" {
+      if let id = requestIdentifier(json["requestId"]) {
+        connection.previewRequestIds.remove(id)
+      }
+      return
+    }
+    guard frameTag == "Request",
+          json["tag"] as? String == "assets.createUrl",
+          let id = requestIdentifier(json["id"]),
+          let payload = json["payload"] as? [String: Any],
+          let resource = payload["resource"] as? [String: Any],
+          let resourceTag = resource["_tag"] as? String,
+          resourceTag == "attachment" || resourceTag == "media-file" || resourceTag == "tool-output-image" else {
+      return
+    }
+    if connection.previewRequestIds.count >= 512 {
+      connection.previewRequestIds.removeAll(keepingCapacity: true)
+    }
+    connection.previewRequestIds.insert(id)
+  }
+
+  private func isPreviewOnlyMessage(_ whole: String, connection: Connection) -> Bool {
+    guard !connection.previewRequestIds.isEmpty,
+          whole.contains("\"Exit\""),
+          let raw = whole.data(using: .utf8),
+          let json = try? JSONSerialization.jsonObject(with: raw) else {
+      return false
+    }
+    let frames: [[String: Any]]
+    if let single = json as? [String: Any] {
+      frames = [single]
+    } else if let array = json as? [[String: Any]], !array.isEmpty {
+      frames = array
+    } else {
+      return false
+    }
+    var matched: [String] = []
+    matched.reserveCapacity(frames.count)
+    for frame in frames {
+      guard frame["_tag"] as? String == "Exit",
+            let id = requestIdentifier(frame["requestId"]),
+            connection.previewRequestIds.contains(id) else {
+        return false
+      }
+      matched.append(id)
+    }
+    for id in matched {
+      connection.previewRequestIds.remove(id)
+    }
+    return true
+  }
+
+  private func wakeWaiters() -> Int {
+    let keys = receipts.compactMap { key, receipt in
+      receipt.wakesOnEvent && receipt.reply != nil ? key : nil
+    }
+    var woken = 0
+    for key in keys {
+      guard let receipt = receipts.removeValue(forKey: key), let reply = receipt.reply else { continue }
+      reply.send(["woke": true, "eventVersion": eventVersion])
+      woken += 1
+    }
+    return woken
+  }
+
+  private func schedulePreviewChanged() {
+    guard !previewNotifyScheduled else { return }
+    previewNotifyScheduled = true
+    DispatchQueue.main.async { [weak self] in
+      guard let self else { return }
+      self.previewNotifyScheduled = false
+      guard !self.events.isEmpty else { return }
+      self.changed("connections.preview")
+    }
+  }
+
   private func enqueue(
     _ connection: Connection,
     type: String,
@@ -1184,9 +1299,11 @@ final class WorkspaceConnections: NSObject, URLSessionWebSocketDelegate, @unchec
     httpStatus: Int = 0,
     closeCode: Int = 0,
     liveLoss: Bool = false,
-    clearError: Bool = false
+    clearError: Bool = false,
+    previewOnly: Bool = false
   ) {
     let wasEmpty = events.isEmpty
+    let hadCatalogEvent = !wasEmpty && !previewEventsOnly
     var event: [String: Any] = [
       "id": connection.id,
       "generation": connection.generation,
@@ -1209,7 +1326,20 @@ final class WorkspaceConnections: NSObject, URLSessionWebSocketDelegate, @unchec
     }
     events.append(event)
     bufferedBytes += data.utf8.count
-    if wasEmpty { changed() }
+    eventVersion &+= 1
+    previewEventsOnly = wasEmpty ? previewOnly : (previewEventsOnly && previewOnly)
+    let woken = wakeWaiters()
+    if !previewOnly {
+      if !hadCatalogEvent { changed("connections") }
+    } else if woken == 0 {
+      schedulePreviewChanged()
+    } else {
+      let version = eventVersion
+      DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
+        guard let self, !self.events.isEmpty, self.eventVersion == version, self.previewEventsOnly else { return }
+        self.changed("connections.preview")
+      }
+    }
   }
 
   private func blockedCloseCode(_ code: URLSessionWebSocketTask.CloseCode) -> String? {
@@ -1436,7 +1566,8 @@ final class WorkspaceConnections: NSObject, URLSessionWebSocketDelegate, @unchec
           }
         }
         self.probeFrameReceived(connection, isPong: false)
-        self.enqueue(connection, type: "message", data: whole)
+        let previewOnly = self.isPreviewOnlyMessage(whole, connection: connection)
+        self.enqueue(connection, type: "message", data: whole, previewOnly: previewOnly)
         if self.bufferedBytes >= self.backpressureBytes {
           connection.backpressured = true
           connection.cancelHeartbeat()

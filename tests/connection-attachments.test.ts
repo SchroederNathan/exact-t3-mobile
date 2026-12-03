@@ -201,6 +201,23 @@ test("preview errors preserve missing tags, explicit retries remint, and settled
   expect(f.maximum()).toBe(1);
 });
 
+test("peekPreviews returns settled attachment previews synchronously and returns null when uncached or expiring", async () => {
+  const f = fixture();
+  const now = Date.parse("2026-11-10T00:00:00Z");
+  const d0 = f.demand(0);
+  expect(f.session.peekPreviews("thread", "view", [d0], now)).toBeNull();
+
+  const pending = f.session.previews("thread", "view", [d0], now);
+  expect(f.session.peekPreviews("thread", "view", [d0], now)).toBeNull();
+  f.accept(f.queries.at(-1)!, Date.parse("2026-11-10T02:00:00Z"));
+  const loaded = await pending;
+
+  expect(f.session.peekPreviews("thread", "view", [d0], now + 1000)).toEqual(loaded);
+  expect(f.session.peekPreviews("thread", "view", [d0], Date.parse("2026-11-10T01:59:56Z"))).toBeNull();
+  f.rotate();
+  expect(f.session.peekPreviews("thread", "view", [d0], now + 1000)).toBeNull();
+});
+
 test("an unknown attachment send retains its identity through changed capabilities and denied retries", async () => {
   const requests: { id: string; tag: string; payload: Record<string, unknown> }[] = [];
   const session = new DirectSession({

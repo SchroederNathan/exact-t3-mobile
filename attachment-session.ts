@@ -181,6 +181,38 @@ export class AttachmentSession {
     for (const entry of this.entries.values()) this.removeEntry(entry);
   }
 
+  peekPreviews(
+    threadId: string,
+    viewKey: string,
+    wanted: readonly AttachmentDemand[],
+    now: number,
+  ): { threadId: string; viewKey: string; previews: AttachmentPreview[] } | null {
+    const metadata = this.metadata();
+    const desired = wanted.flatMap((demand) => {
+      const item = this.boundary.resolve(threadId, viewKey, demand);
+      return item && item.type !== "unknown"
+        ? [{ demand, item, key: JSON.stringify([metadata.accessKey, item.id, demand.attempt]) }]
+        : [];
+    });
+    const desiredKeys = new Set(desired.map(({ key }) => key));
+    for (const entry of this.entries.values()) {
+      if (
+        entry.accessKey !== metadata.accessKey ||
+        (entry.preview.state === "loading" && !desiredKeys.has(entry.key)) ||
+        (entry.preview.state === "ready" && entry.preview.expiresAt <= now + 5000)
+      ) {
+        return null;
+      }
+    }
+    const previews: AttachmentPreview[] = [];
+    for (const { key } of desired) {
+      const entry = this.entries.get(key);
+      if (!entry || entry.requestId || entry.preview.state === "loading") return null;
+      previews.push({ ...entry.preview });
+    }
+    return { threadId, viewKey, previews };
+  }
+
   async previews(
     threadId: string,
     viewKey: string,
