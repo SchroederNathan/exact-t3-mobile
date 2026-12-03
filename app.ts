@@ -80,6 +80,11 @@ export const grants =
   "device.camera purpose.camera\n" +
   "device.microphone purpose.microphone\nfs.read app:/data/pull-list-controls-v1.json\nfs.write app:/data/pull-list-controls-v1.json\nfs.read app:/data/new-task-prefs-v1.json\nfs.write app:/data/new-task-prefs-v1.json\nfs.read app:/tmp/picked\nfs.read app:/data/composer-attachments\nfs.write app:/data/composer-attachments\nfs.read app:/cache/attachment-previews\nfs.write app:/cache/attachment-previews\nfs.read app:/cache/shells-v1.json\nfs.write app:/cache/shells-v1.json\nfs.read app:/data/environments-v1.json\nfs.write app:/data/environments-v1.json\nfs.read app:/data/drafts-v1.json\nfs.write app:/data/drafts-v1.json\nfs.read app:/data/model-drafts-v1.json\nfs.write app:/data/model-drafts-v1.json\nsecret.keep t3-environment-tokens\nnet.fetch http:\nnet.fetch https:\nnet.websocket ws:\nnet.websocket wss:";
 
+export const turnBudgets = {
+  loadCatalog: 500,
+  loadHomeList: 500,
+} as const;
+
 const FILE = "app:/data/environments-v1.json";
 const SHELL_CACHE_FILE = "app:/cache/shells-v1.json";
 const SECRET = "t3-environment-tokens";
@@ -91,16 +96,18 @@ const galleryDownloads = new GalleryDownloads();
 let modelDraftRevision = 0;
 let current: DirectSession | undefined;
 let attachmentFilesCleaned = false;
-let savedEnvironments: Promise<Environment[]> | undefined;
+let savedEnvironmentsValue: Environment[] | undefined;
 let savedEnvironmentsStorage: Storage | undefined;
 let nextGeneration = 0;
 let nativeNetworkOnline = true;
 type CachedShellEntry = { projects: Record<string, unknown>[]; threads: Record<string, unknown>[] };
 let shellCacheLoaded = false;
-let shellCacheLoadPromise: Promise<Record<string, CachedShellEntry>> | undefined;
+let shellCacheStorage: Storage | undefined;
+let shellCacheLoadedRevision = 0;
+let shellCacheDirtyRevision = 0;
 let shellCacheByEnvironment: Record<string, CachedShellEntry> = {};
+const seenShellRevisions = new Map<string, number>();
 const savedShellRevisions = new Map<string, number>();
-let shellCacheWriteQueue: Promise<void> = Promise.resolve();
 
 function fileLanguage(path: string): string {
   const extension = path.split(".").at(-1)?.toLowerCase() ?? "";
@@ -186,23 +193,23 @@ async function cleanPreviewDirectories(storage: Storage) {
 }
 
 function credentials(store: Store): Record<string, string> {
-  const saved: unknown = JSON.parse(store.get(SECRET) || "{}");
-  return Object.fromEntries(
-    Object.entries(object(saved)).filter(
-      (entry): entry is [string, string] => typeof entry[1] === "string",
-    ),
-  );
+  try {
+    const saved: unknown = JSON.parse(store.get(SECRET) || "{}");
+    return Object.fromEntries(
+      Object.entries(object(saved)).filter(
+        (entry): entry is [string, string] => typeof entry[1] === "string",
+      ),
+    );
+  } catch {
+    return {};
+  }
 }
 
-function loadEnvironments(storage: Storage): Promise<Environment[]> {
-  if (savedEnvironmentsStorage !== storage) {
-    savedEnvironments = undefined;
-    savedEnvironmentsStorage = storage;
+async function loadEnvironments(storage: Storage): Promise<Environment[]> {
+  if (savedEnvironmentsStorage === storage && savedEnvironmentsValue !== undefined) {
+    return savedEnvironmentsValue;
   }
-  return (savedEnvironments ??= readEnvironments(storage).catch((error) => {
-    savedEnvironments = undefined;
-    throw error;
-  }));
+  return readEnvironments(storage);
 }
 
 async function readEnvironments(storage: Storage): Promise<Environment[]> {
@@ -210,12 +217,16 @@ async function readEnvironments(storage: Storage): Promise<Environment[]> {
   try {
     bytes = await storage.fs.readFile(FILE);
   } catch (error) {
-    if (object(error).code === "ENOENT") return [];
+    if (object(error).code === "ENOENT") {
+      savedEnvironmentsStorage = storage;
+      savedEnvironmentsValue = [];
+      return [];
+    }
     throw error;
   }
   const saved: unknown = JSON.parse(new TextDecoder().decode(bytes));
   if (!Array.isArray(saved)) throw new Error("The saved environment list could not be read.");
-  return saved.map((value: unknown) => {
+  const items = saved.map((value: unknown) => {
     const environment = object(value);
     if (!string(environment.id) || !string(environment.url))
       throw new Error("A saved environment is missing its address.");
@@ -228,6 +239,9 @@ async function readEnvironments(storage: Storage): Promise<Environment[]> {
       machineSymbol: string(environment.machineSymbol) || "server.rack",
     });
   });
+  savedEnvironmentsStorage = storage;
+  savedEnvironmentsValue = items;
+  return items;
 }
 
 async function saveEnvironments(storage: Storage, environments: Environment[]): Promise<void> {
@@ -239,47 +253,61 @@ async function saveEnvironments(storage: Storage, environments: Environment[]): 
     machineSymbol: environment.machineSymbol || "server.rack",
   }));
   await storage.fs.atomicWriteFile(FILE, new TextEncoder().encode(JSON.stringify(persisted)));
-  savedEnvironments = undefined;
+  savedEnvironmentsStorage = storage;
+  savedEnvironmentsValue = undefined;
 }
 
-function loadShellCache(storage: Storage): Promise<Record<string, CachedShellEntry>> {
-  if (shellCacheLoaded) return Promise.resolve(shellCacheByEnvironment);
-  return (shellCacheLoadPromise ??= (async () => {
-    try {
-      const bytes = await storage.fs.readFile(SHELL_CACHE_FILE);
-      const parsed = object(JSON.parse(new TextDecoder().decode(bytes)));
-      const envs = object(parsed.environments);
-      const loaded: Record<string, CachedShellEntry> = {};
-      for (const [id, value] of Object.entries(envs)) {
-        const entry = object(value);
-        loaded[id] = {
-          projects: Array.isArray(entry.projects) ? entry.projects.map(object) : [],
-          threads: Array.isArray(entry.threads) ? entry.threads.map(object) : [],
-        };
-      }
-      shellCacheByEnvironment = loaded;
-    } catch {
-      shellCacheByEnvironment = {};
+async function readShellCacheOnce(storage: Storage): Promise<Record<string, CachedShellEntry>> {
+  if (shellCacheLoaded && shellCacheStorage === storage) return shellCacheByEnvironment;
+  try {
+    const bytes = await storage.fs.readFile(SHELL_CACHE_FILE);
+    const parsed = object(JSON.parse(new TextDecoder().decode(bytes)));
+    const envs = object(parsed.environments);
+    const loaded: Record<string, CachedShellEntry> = {};
+    for (const [id, value] of Object.entries(envs)) {
+      const entry = object(value);
+      loaded[id] = {
+        projects: Array.isArray(entry.projects) ? entry.projects.map(object) : [],
+        threads: Array.isArray(entry.threads) ? entry.threads.map(object) : [],
+      };
     }
-    shellCacheLoaded = true;
-    return shellCacheByEnvironment;
-  })());
+    shellCacheByEnvironment = loaded;
+  } catch {
+    shellCacheByEnvironment = {};
+  }
+  shellCacheStorage = storage;
+  shellCacheLoaded = true;
+  shellCacheLoadedRevision++;
+  return shellCacheByEnvironment;
 }
 
-function queueShellCacheWrite(storage: Storage) {
-  const snapshot = JSON.stringify({ version: 1, environments: shellCacheByEnvironment });
-  shellCacheWriteQueue = shellCacheWriteQueue
-    .then(() => storage.fs.atomicWriteFile(SHELL_CACHE_FILE, new TextEncoder().encode(snapshot)))
-    .catch(() => {});
+async function writeShellCacheFile(storage: Storage): Promise<void> {
+  try {
+    const snapshot = JSON.stringify({ version: 1, environments: shellCacheByEnvironment });
+    await storage.fs.atomicWriteFile(SHELL_CACHE_FILE, new TextEncoder().encode(snapshot));
+  } catch {}
 }
 
-function persistShellCache(storage: Storage, sessions: readonly DirectSession[]) {
+function computeShellCacheRevision(sessions: readonly DirectSession[]): number {
+  for (const session of sessions) {
+    if (!session.shellReady()) continue;
+    const rev = session.shellCacheRevisionValue();
+    if (seenShellRevisions.get(session.environment.id) !== rev) {
+      seenShellRevisions.set(session.environment.id, rev);
+      shellCacheDirtyRevision++;
+    }
+  }
+  return shellCacheDirtyRevision;
+}
+
+async function flushShellCacheToDisk(storage: Storage, sessions: readonly DirectSession[]): Promise<void> {
   let dirty = false;
   for (const session of sessions) {
     if (!session.shellReady()) continue;
+    const rev = session.shellCacheRevisionValue();
+    if (savedShellRevisions.get(session.environment.id) === rev) continue;
     const exported = session.exportCachedShell();
     if (!exported) continue;
-    if (savedShellRevisions.get(session.environment.id) === exported.revision) continue;
     savedShellRevisions.set(session.environment.id, exported.revision);
     shellCacheByEnvironment[session.environment.id] = {
       projects: exported.projects,
@@ -287,7 +315,7 @@ function persistShellCache(storage: Storage, sessions: readonly DirectSession[])
     };
     dirty = true;
   }
-  if (dirty) queueShellCacheWrite(storage);
+  if (dirty) await writeShellCacheFile(storage);
 }
 
 async function cleanupRemovedEnvironmentData(storage: Storage, environmentId: string) {
@@ -301,10 +329,11 @@ async function cleanupRemovedEnvironmentData(storage: Storage, environmentId: st
     current.disconnected("Disconnected");
     current = undefined;
   }
+  seenShellRevisions.delete(environmentId);
   savedShellRevisions.delete(environmentId);
   if (environmentId in shellCacheByEnvironment) {
     delete shellCacheByEnvironment[environmentId];
-    queueShellCacheWrite(storage);
+    await writeShellCacheFile(storage);
   }
   // Remove local drafts and model drafts owned by this environment.
   try {
@@ -460,6 +489,19 @@ function syncNativeConnections(native: NativeModule, reconcile = false) {
         )
           continue;
         session.receive(string(event.data));
+      } else if (event.type === "connecting") {
+        if (
+          eventAttempt !== undefined &&
+          connection.attempt !== undefined &&
+          eventAttempt < connection.attempt
+        )
+          continue;
+        const retryAttempt = typeof event.retryAttempt === "number" ? event.retryAttempt : 0;
+        const preserveError = event.clearError === true ? "" : session.environment.error;
+        session.environment.retryAttempt = retryAttempt;
+        session.environment.status = retryAttempt > 0 || preserveError ? "Reconnecting" : "Connecting";
+        session.environment.phase = retryAttempt > 0 || preserveError ? "reconnecting" : "connecting";
+        session.environment.error = preserveError;
       } else if (event.type === "close" || event.type === "error") {
         if (
           eventAttempt !== undefined &&
@@ -473,6 +515,7 @@ function syncNativeConnections(native: NativeModule, reconcile = false) {
         const failureKind = string(event.failureKind);
         const detail = string(event.detail);
         const retryAttempt = typeof event.retryAttempt === "number" ? event.retryAttempt : 0;
+        const liveLoss = event.liveLoss === true;
         const statusText =
           failureKind === "offline"
             ? "You are offline"
@@ -484,6 +527,7 @@ function syncNativeConnections(native: NativeModule, reconcile = false) {
           retryAttempt,
           failureKind,
           detail,
+          ...(liveLoss && recoverable ? { error: "" } : {}),
         });
       }
     } catch (error) {
@@ -505,14 +549,26 @@ function syncNativeConnections(native: NativeModule, reconcile = false) {
   }
 }
 
+function reconcileModelDrafts() {
+  for (const { id } of composerSettings.snapshot()) {
+    if (isDraftKey(id)) continue;
+    const identity = catalogThreadIdentity(id);
+    if (!identity) continue;
+    const session =
+      connections.get(identity.environmentId)?.session ??
+      (current?.environment.id === identity.environmentId ? current : undefined);
+    const live = session?.liveSettings(identity.threadId);
+    if (composerSettings.reconcile(id, live, live != null)) modelDraftRevision++;
+  }
+}
+
 function nativeCatalog(
   environments: Environment[],
   tokens: Record<string, string>,
   activeThread: ReturnType<typeof threadIdentity> | undefined,
   now: number,
-  storage: Storage,
   native: NativeModule,
-): Catalog {
+): Result<"loadCatalog"> {
   const cachedShells = shellCacheByEnvironment;
   const enabled = environments.filter(
     (environment) => environment.enabled && tokens[environment.id],
@@ -523,6 +579,7 @@ function nativeCatalog(
       connection.open = false;
       connection.session.disconnected("Disconnected");
       connections.delete(id);
+      seenShellRevisions.delete(id);
       savedShellRevisions.delete(id);
       delete shellCacheByEnvironment[id];
     }
@@ -539,15 +596,30 @@ function nativeCatalog(
         session,
         open: false,
       });
+    } else {
+      const session = connections.get(environment.id)!.session;
+      if (!session.hasShellSnapshot()) {
+        const cached = cachedShells[environment.id];
+        if (cached) session.hydrateCachedShell(cached);
+      }
     }
     const session = connections.get(environment.id)!.session;
     session.environment.label = environment.label;
-    session.select(activeThread?.environmentId === environment.id ? activeThread.threadId : "");
   }
   nativeCatalogSynced = true;
   syncNativeConnections(native, true);
+  for (const environment of enabled) {
+    const entry = connections.get(environment.id);
+    if (!entry) continue;
+    try {
+      entry.session.select(activeThread?.environmentId === environment.id ? activeThread.threadId : "");
+    } catch {
+      // A socket may have closed concurrently while switching threads; the next close event recovers it.
+      entry.open = false;
+    }
+  }
+  reconcileModelDrafts();
   const activeSessions = [...connections.values()].map(({ session }) => session);
-  persistShellCache(storage, activeSessions);
   const projectedEnvironments = environments.map((environment) => {
     if (!environment.enabled)
       return normalizeEnvironment({ ...environment, status: "Off", phase: "available", error: "" });
@@ -560,10 +632,15 @@ function nativeCatalog(
         failureKind: "auth",
       });
     const connection = connections.get(environment.id)!;
+    const ready = connection.session.configLoaded() || connection.session.shellReady();
+    const retryAttempt = connection.session.environment.retryAttempt;
     return {
       ...connection.session.environment,
-      ...(connection.open && !connection.session.shellReady()
-        ? { status: "Connecting", phase: "connecting" }
+      ...(connection.open && !ready
+        ? {
+            status: retryAttempt > 0 ? "Reconnecting" : "Connecting",
+            phase: retryAttempt > 0 ? "reconnecting" : "connecting",
+          }
         : {}),
     };
   });
@@ -577,18 +654,20 @@ function nativeCatalog(
       activeSessions.flatMap((session) => session.subscriptionLimits()),
       now,
     ),
+    modelDraftRevision,
+    shellCacheRevision: computeShellCacheRevision(activeSessions),
     environments: projectedEnvironments,
     projects: activeSessions.flatMap((session) => session.projectList()),
     threads: rankThreadPins(activeSessions.flatMap((session) => session.threads(now))).sort(
       (left, right) =>
         Number(left.settled) - Number(right.settled) ||
         right.activityAt - left.activityAt ||
-        left.id.localeCompare(right.id),
+        (left.id < right.id ? -1 : left.id > right.id ? 1 : 0),
     ),
   };
 }
 
-async function loadCatalog(
+function loadCatalog(
   selectedRaw: string,
   activeThreadId: string,
   environments: Environment[],
@@ -596,15 +675,26 @@ async function loadCatalog(
   store: Store,
   storage: Storage,
   native?: NativeModule | null,
-): Promise<Catalog> {
+): Result<"loadCatalog"> | Promise<Result<"loadCatalog">> {
   const selected = selectedRaw.includes("#") ? selectedRaw.slice(0, selectedRaw.indexOf("#")) : selectedRaw;
   const tokens = credentials(store);
   const activeThread = catalogThreadIdentity(activeThreadId);
   if (native?.available) {
     native.watch("connections");
-    return nativeCatalog(environments, tokens, activeThread, now, storage, native);
+    return nativeCatalog(environments, tokens, activeThread, now, native);
   }
-  const cachedShells = await loadShellCache(storage);
+  return loadWebCatalog(selected, activeThread, environments, tokens, now, storage);
+}
+
+async function loadWebCatalog(
+  selected: string,
+  activeThread: ReturnType<typeof threadIdentity> | undefined,
+  environments: Environment[],
+  tokens: Record<string, string>,
+  now: number,
+  storage: Storage,
+): Promise<Result<"loadCatalog">> {
+  const cachedShells = await readShellCacheOnce(storage);
   current?.disconnected("Disconnected");
   current = undefined;
   const environmentId = activeThread?.environmentId || selected;
@@ -612,23 +702,30 @@ async function loadCatalog(
     ? environments.find((entry) => entry.id === environmentId && entry.enabled)
     : environments.find((entry) => entry.enabled);
   const webOffline = typeof navigator !== "undefined" && navigator.onLine === false;
-  if (!environment)
+  if (!environment) {
+    reconcileModelDrafts();
     return {
       networkOffline: webOffline,
       hasLoadedShellSnapshot: false,
       hasSyncingEnvironment: false,
+      modelDraftRevision,
+      shellCacheRevision: shellCacheDirtyRevision,
       environments: environments.map((entry) => normalizeEnvironment(entry)),
       threads: [],
       projects: [],
       limitProviders: [],
     };
+  }
   const token = tokens[environment.id];
-  if (!token)
+  if (!token) {
+    reconcileModelDrafts();
     return {
       networkOffline: webOffline,
       hasLoadedShellSnapshot: false,
       hasSyncingEnvironment: false,
       limitProviders: [],
+      modelDraftRevision,
+      shellCacheRevision: shellCacheDirtyRevision,
       environments: environments.map((entry) =>
         entry.id === environment.id
           ? normalizeEnvironment({
@@ -643,13 +740,14 @@ async function loadCatalog(
       threads: [],
       projects: [],
     };
+  }
   const session = new DirectSession(environment);
   const cached = cachedShells[environment.id];
   if (cached) session.hydrateCachedShell(cached);
   current = session;
   if (activeThread?.environmentId === environment.id) session.select(activeThread.threadId);
-  const snapshot = (): Catalog & { modelDraftRevision: number } => {
-    persistShellCache(storage, [session]);
+  const snapshot = (): Result<"loadCatalog"> => {
+    reconcileModelDrafts();
     const isSyncing = session.environment.phase === "connected" && !session.shellReady();
     return {
       networkOffline: webOffline,
@@ -657,6 +755,7 @@ async function loadCatalog(
       hasSyncingEnvironment: isSyncing,
       limitProviders: poolLimitReports(session.subscriptionLimits(), now),
       modelDraftRevision,
+      shellCacheRevision: computeShellCacheRevision([session]),
       environments: environments.map((entry) =>
         entry.id === environment.id ? { ...session.environment } : normalizeEnvironment(entry),
       ),
@@ -1057,7 +1156,7 @@ const sources: Sources = {
     } else if (hits.length > 0) {
       retainedHomeSearchHits = hits;
     }
-    return projectHomeList({
+    const projected = projectHomeList({
       environments,
       projects,
       threads,
@@ -1074,6 +1173,23 @@ const sources: Sources = {
       selectedId,
       now,
     });
+    const byId = new Map(threads.map((thread) => [thread.id, thread]));
+    const resolve = (ids: readonly string[]) =>
+      ids.flatMap((id) => {
+        const thread = byId.get(id);
+        return thread ? [thread] : [];
+      });
+    return {
+      ...projected,
+      searchRows: projected.searchRows.flatMap((row) => {
+        const thread = byId.get(row.id);
+        return thread ? [{ ...row, thread }] : [];
+      }),
+      activeThreads: resolve(projected.activeIds),
+      workingThreads: resolve(projected.workingIds),
+      snoozedThreads: resolve(projected.snoozedIds),
+      settledThreads: resolve(projected.settledIds),
+    };
   },
   ...composerSources({sessionFor, sessions: allSessions, composerSettings, awaitReply}),
   ...composerImportSources({ sessionFor, awaitReply, readableEnvironmentIds: (environmentId) => sessionFor(environmentId).readableComposerEnvironmentIds() }),
@@ -1717,8 +1833,21 @@ const sources: Sources = {
     }
   },
   loadEnvironmentState: async (_args, _store, storage) => {
-    const [items] = await Promise.all([loadEnvironments(storage), loadShellCache(storage)]);
+    const items = await readEnvironments(storage);
     return { loaded: true, items };
+  },
+  loadShellCache: (_args, _store, storage) => {
+    if (shellCacheLoaded && shellCacheStorage === storage) {
+      return { loaded: true, revision: shellCacheLoadedRevision };
+    }
+    return readShellCacheOnce(storage).then(() => ({
+      loaded: true,
+      revision: shellCacheLoadedRevision,
+    }));
+  },
+  saveShellCache: async ([targetRevision], _store, storage) => {
+    await flushShellCacheToDisk(storage, allSessions());
+    return { ok: true, revision: targetRevision };
   },
   finishPinUndo: async ([id, receipt, now], _store, _storage, native) => {
     try {
@@ -1964,19 +2093,8 @@ const sources: Sources = {
       };
     }
   },
-  loadCatalog: async ([selected, activeThreadId, environments, now], store, storage, native) => {
-    const catalog = await loadCatalog(selected, activeThreadId, environments, now, store, storage, native);
-    for (const { id } of composerSettings.snapshot()) {
-      if (isDraftKey(id)) continue;
-      const identity = threadIdentity(id);
-      const session =
-        connections.get(identity.environmentId)?.session ??
-        (current?.environment.id === identity.environmentId ? current : undefined);
-      const live = session?.liveSettings(identity.threadId);
-      if (composerSettings.reconcile(id, live, live != null)) modelDraftRevision++;
-    }
-    return { ...catalog, modelDraftRevision };
-  },
+  loadCatalog: ([selected, activeThreadId, environments, now], store, storage, native) =>
+    loadCatalog(selected, activeThreadId, environments, now, store, storage, native),
 
   loadUsage: async ([environments, environmentFilter, days, refresh, now], store, _storage, native) => {
     const tokens = credentials(store);
@@ -2214,8 +2332,9 @@ const sources: Sources = {
   clearClientCache: async (_args, _store, storage) => {
     try {
       shellCacheByEnvironment = {};
+      seenShellRevisions.clear();
       savedShellRevisions.clear();
-      queueShellCacheWrite(storage);
+      await writeShellCacheFile(storage);
       return { ok: true, error: "" };
     } catch (error) {
       return { ok: false, error: error instanceof Error ? error.message : "Could not clear cached data." };
