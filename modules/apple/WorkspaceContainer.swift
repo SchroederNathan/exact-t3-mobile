@@ -126,6 +126,26 @@ final class WorkspaceContainer: UITabBarController, UITabBarControllerDelegate {
   }
 }
 
+private func detachFromForeignParent(_ controller: UIViewController, keeping expectedParent: UIViewController?) {
+  guard let current = controller.parent, current !== expectedParent else { return }
+  if let tabs = current as? UITabBarController {
+    if #available(iOS 18.0, *), !tabs.tabs.isEmpty {
+      let remaining = tabs.tabs.filter { $0.viewController !== controller }
+      if remaining.count != tabs.tabs.count {
+        tabs.setTabs(remaining, animated: false)
+      }
+    } else {
+      let remaining = (tabs.viewControllers ?? []).filter { $0 !== controller }
+      tabs.setViewControllers(remaining, animated: false)
+    }
+  }
+  if let current = controller.parent, current !== expectedParent {
+    controller.willMove(toParent: nil)
+    controller.viewIfLoaded?.removeFromSuperview()
+    controller.removeFromParent()
+  }
+}
+
 private final class WorkspaceColumn: UIViewController {
   private let stack: UIViewController
 
@@ -138,6 +158,7 @@ private final class WorkspaceColumn: UIViewController {
 
   override func viewDidLoad() {
     super.viewDidLoad()
+    detachFromForeignParent(stack, keeping: self)
     addChild(stack)
     stack.view.frame = view.bounds
     stack.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -254,6 +275,8 @@ private final class WorkspacePair: UIViewController, UISplitViewControllerDelega
     }
     if showsSplit {
       applySplitBehavior()
+      detachFromForeignParent(primary, keeping: split)
+      detachFromForeignParent(secondary, keeping: split)
       split.setViewController(primary, for: .primary)
       split.setViewController(secondary, for: .secondary)
     }
@@ -261,6 +284,7 @@ private final class WorkspacePair: UIViewController, UISplitViewControllerDelega
     let toolbarItems = (primary as? UINavigationController)?.topViewController?.toolbarItems
     (primary as? UINavigationController)?.setToolbarHidden(toolbarItems?.isEmpty ?? true, animated: false)
     mounted = next
+    detachFromForeignParent(next, keeping: self)
     addChild(next)
     next.view.frame = view.bounds
     next.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
