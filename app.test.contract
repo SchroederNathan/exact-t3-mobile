@@ -33,7 +33,7 @@ test "a web visitor can start a draft from the Chats workspace" on web
   clock settle
   expect state current.name == "chooseProject"
 
-test "keyboard return choice survives a reload and can be reversed"
+test "keyboard return choice survives a reload and can be reversed" on web
   at "/settings"
   clock data
   tap "keyboard-button"
@@ -51,6 +51,28 @@ test "keyboard return choice survives a reload and can be reversed"
   back
   clock settle
   expect state current.name == "settings"
+
+test "keyboard return choice can be reversed and survives a native relaunch" on ios
+  at "/settings"
+  clock data
+  tap "keyboard-button"
+  clock settle
+  expect state current.name == "keyboardSettings"
+  expect state composerReturnBehavior == "send"
+  tap "keyboard-newline"
+  clock settle
+  expect state composerReturnBehavior == "newline"
+  tap "keyboard-send"
+  clock settle
+  expect state composerReturnBehavior == "send"
+  tap "keyboard-newline"
+  clock settle
+  back
+  clock settle
+  expect state current.name == "settings"
+  reload
+  clock data
+  expect state composerReturnBehavior == "newline"
 
 test "fresh install has no fabricated environments or threads"
   clock data

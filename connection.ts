@@ -2,6 +2,7 @@ import { AttachmentSession, RpcFailure } from "./attachment-session";
 import { captureApprovalSend, type ApprovalSend, type ControlOptions } from "./approval-send";
 import { FILE_LIMIT, validateAttachments, type StoredAttachment } from "./attachments";
 import type { Result, StreamSocket } from "./app.contract.d.ts";
+type SessionSocket = Pick<StreamSocket, "readyState" | "bufferedAmount" | "send" | "close">;
 import { visitMetadata } from "./visit-metadata";
 import { usageChart, usageTotals, type usageWindow } from "./usage";
 import { limitReports } from "./limit-pools";
@@ -1411,7 +1412,7 @@ export class DirectSession {
   private pinUndo?: { receipt: string; id: string; key: string; orderKey: string; snoozedUntil: string };
   private snoozeRestore?: { receipt: string; id: string; key: string; snoozedUntil: string };
   private tools = new Map<string, ExpandedTool>();
-  private socket: StreamSocket | undefined;
+  private socket: SessionSocket | undefined;
   private nextId = 0;
   private shellRequest = "";
   private terminalMetadataRequest = "";
@@ -2581,7 +2582,7 @@ export class DirectSession {
     return string(result.diff);
   }
 
-  open(socket: StreamSocket) {
+  open(socket: SessionSocket) {
     this.pinUndo = undefined;
     this.snoozeUndo = undefined;
     this.settleUndo = undefined;

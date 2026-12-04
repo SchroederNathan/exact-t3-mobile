@@ -8,9 +8,9 @@
     "test": "bun test tests"
   },
   "dependencies": {
-    "@exact/barcode-detection": "file:.exact/framework/packages/barcode-detection",
-    "@exact/camera": "file:.exact/framework/packages/camera",
-    "@exact/media-capture": "file:.exact/framework/packages/media-capture",
+    "@exact/barcode-detection": "file:.exact/checkout/packages/barcode-detection",
+    "@exact/camera": "file:.exact/checkout/packages/camera",
+    "@exact/media-capture": "file:.exact/checkout/packages/media-capture",
     "entities": "9.0.0",
     "marked": "18.1.3"
   }
