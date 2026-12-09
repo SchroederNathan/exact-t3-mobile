@@ -4,7 +4,7 @@ use MediaBatch, MediaImage from "./media-image.contract"
 use TurnReview, TurnReviewContent, ReviewRow from "./turn-review.contract"
 use ThreadDraft, threadDraft, DraftAttachment, PendingSend, DraftReceipt, SendReply, CleanupAttachment, ComposerAttachments, ComposerThumbnail, TaskStamp from "./attachments.contract"
 use NewTaskView, ProjectChoices, ProjectChoice, EnvironmentChoice, BranchChoices, BranchRow, HomeDraftRow, isDraftKey, launchOf, launching, launchText, launchTitle, launchStrategy, launchError, routeMode, DraftHero, DraftControls, PreparingThread, ProjectMark, InlineControl, EnvironmentControl, ProjectPicker, EnvironmentPicker, BranchPicker, HomeDraftRowContent from "./new-task.contract"
-use TurnChanges, TurnChangeStat, Message, BlockRef, CodeRun, CodeBatch, TableBatch, MarkdownLink, FilePreview, MarkdownMessage, MarkdownBlock, MarkdownBlockView, markdownPalette, syntaxColor from "./markdown.contract"
+use HostPage, TurnChanges, TurnChangeStat, Message, BlockRef, CodeRun, CodeBatch, TableBatch, MarkdownLink, FilePreview, MarkdownMessage, MarkdownBlock, MarkdownBlockView, markdownPalette, syntaxColor from "./markdown.contract"
 use EmptyState from "exact:content"
 use UsageChart, UsageChartData, providerColor from "./usage-chart.contract"
 use ThreadControls, ControlAccess, ControlReply, QuestionDraft, ControlQuestion, RequestCard, noControls, questionDraft from "./controls.contract"
@@ -149,6 +149,7 @@ shape Device
 
 shape ShareSupport
   canShare: bool
+  platform: string
 
 shape Environment
   id: string
@@ -3113,7 +3114,7 @@ component T3Code
                       else
                         button press=restoreThreadAction buttonStyle="bordered" aria-label=`Undo ${undoKind}` testId=`undo-${undoKind}` min-height=36 padding="0 14px"
                           text "Undo"
-                  if (device.overlay or (not split and not device.rail)) and device.kind != "web"
+                  if shareSupport.platform == "ios" and (device.overlay or (not split and not device.rail)) and device.kind != "web"
                     workspace-tab-bar selected-tab=visibleTab shows-compose=(not split ? "true" : "false") compact="true" message=workspaceAction height=128 position="absolute" bottom="calc(0px - env(safe-area-inset-bottom))" left=8 right=(not split ? 12 : 8)
               if e.name == "threadDetail"
                 column navigationKey=`${e.id}` navigationScroll="thread-empty" data-workspace-header="editor" data-sidebar=(sidebarHidden ? "hidden" : "shown") position="absolute" inset=0 display="flex" flex-direction="column" background-color="screen"
@@ -3767,13 +3768,15 @@ component T3Code
                                                   ToolGroup(rows=tool.grouped, groupId=row.id, threadId=e.params.id, positions=toolGroupPositions, remember=rememberToolGroup, batch=toolPanels, viewKey=threadToolViewKey(selectedThread(catalog, e.params.id)), expanded=expandedTools, failedBatch=failed(toolPanels), toggle=toggleTool, retry=retryTool, copy=copyMessage, openImage=openToolImage, highlights=codeHighlights, layouts=tableLayouts, wrapped=wrappedCodes, seenBlock=observeBlock, toggleWrap=toggleCodeWrap, followLink=followMarkdownLink, media=mediaPreviews, seenMedia=observeMedia, retryMedia=retryMedia, openMedia=openMedia)
                                         case none
                                           view
-                      workspace-thread-scroll target-test-id="thread-messages" observation-key=`${e.params.id}:${e.id}:${threadScrollRevision}` message=threadScrollObserved position="absolute" left=0 top=0 height=0 width=0
+                      if shareSupport.platform == "ios"
+                        workspace-thread-scroll target-test-id="thread-messages" observation-key=`${e.params.id}:${e.id}:${threadScrollRevision}` message=threadScrollObserved position="absolute" left=0 top=0 height=0 width=0
                       if e.params.id == activeComposerId
-                        workspace-composer-metrics message=composerMetrics position="absolute" left=0 top=0 height=0 width=0 pointer-events="none"
+                        if shareSupport.platform == "ios"
+                          workspace-composer-metrics message=composerMetrics position="absolute" left=0 top=0 height=0 width=0 pointer-events="none"
                         text composerDocument.displayText id="composer-mirror" aria-hidden=true position="absolute" left=0 top=0 opacity=0 pointer-events="none" white-space="pre" font-family="DM Sans" font-size=16 line-height="23px"
-                      if e.params.id == activeComposerId and routeMode(allDrafts, threadLive(catalog, e.params.id), e.params.id) == "preparing"
+                      if shareSupport.platform == "ios" and e.params.id == activeComposerId and routeMode(allDrafts, threadLive(catalog, e.params.id), e.params.id) == "preparing"
                         workspace-working-island status-label=(launchStrategy(allDrafts, e.params.id) == "worktree" ? "Setting up worktree…" : "Starting…") status-kind="preparing" status-symbol="" indicator="spinner" status-action="none" action-label="" action-pending="false" action-disabled="true" action-accessibility-label="" reconnect="false" show-arrow="false" message=workingIslandAction position="absolute" left=(device.railEdge == "left" ? "calc(env(safe-area-inset-left) + 18px)" : 18) right=(device.railEdge == "right" ? "calc(env(safe-area-inset-right) + 18px)" : 18) bottom=2 min-height=38.5 z-index=3 testId="preparing-status"
-                      if e.params.id == activeThreadId and selectedThread(catalog, e.params.id).length > 0 and (threadAway or (workingStatus.length > 0 and floatingStatus.kind != "syncing" and not (floatingStatus.kind == "connection" and floatingStatus.indicator == "spinner")))
+                      if shareSupport.platform == "ios" and e.params.id == activeThreadId and selectedThread(catalog, e.params.id).length > 0 and (threadAway or (workingStatus.length > 0 and floatingStatus.kind != "syncing" and not (floatingStatus.kind == "connection" and floatingStatus.indicator == "spinner")))
                         workspace-working-island status-label=(floatingStatus.kind == "syncing" or (floatingStatus.kind == "connection" and floatingStatus.indicator == "spinner") ? "" : floatingStatus.label) status-kind=(floatingStatus.kind == "syncing" or (floatingStatus.kind == "connection" and floatingStatus.indicator == "spinner") ? "" : floatingStatus.kind) status-symbol=floatingStatus.symbol indicator=floatingStatus.indicator status-action=islandAction action-label=islandActionLabel action-pending=(islandActionBusy ? "true" : "false") action-disabled=(islandActionDisabled ? "true" : "false") action-accessibility-label=(forceStopVisible ? "Force stop the agent" : floatingStatus.actionLabel) reconnect=(floatingStatus.action == "reconnect" ? "true" : "false") show-arrow=(threadAway ? "true" : "false") message=workingIslandAction position="absolute" left=(device.railEdge == "left" ? "calc(env(safe-area-inset-left) + 18px)" : 18) right=(device.railEdge == "right" ? "calc(env(safe-area-inset-right) + 18px)" : 18) bottom=2 min-height=38.5 z-index=3
                     for thread in selectedThread(catalog, e.params.id) key=thread.id
                       if thread.lastError != ""
@@ -3890,7 +3893,7 @@ component T3Code
                               row flex-wrap="wrap" align-items="flex-end" min-width=0
                                 button popovertarget="attachment-menu" disabled=(not draftsReady or pending(stagedAttachments)) appearance="none" order=1 display="flex" align-items="center" justify-content="center" flex-shrink=0 aria-label="Add attachment" width=44 height=44 opacity=(not draftsReady or pending(stagedAttachments) ? 0.5 : 1) testId="add-attachment"
                                   image "symbol:sf/plus" width=20 height=20
-                                if device.kind != "web"
+                                if shareSupport.platform == "ios" and device.kind != "web"
                                   workspace-composer-editor id="composer" enter-behavior=composerReturnBehavior document-key=composerEditingDraftId document-revision=`${composerSession.nativeRevision}` text=composer tokens=composerDocument.tokens context-json=activeDraft.context context-environment=composerEnvironmentId placeholder-text=(activeDraftKey != "" ? newTask.placeholder : approvalComposerPlaceholder) editable=(draftsReady ? "true" : "false") selection-start=`${composerSession.cursor}` selection-end=`${composerSession.selectionEnd}` selection-revision=`${composerSession.selectionSerial}` focus-request=`${composerSession.focusSerial}` message=nativeComposerEvent order=(composerExpanded ? 0 : 2) width=(composerExpanded ? "calc(100% - 28px)" : "auto") flex-grow=(composerExpanded ? 0 : 1) flex-shrink=(composerExpanded ? 0 : 1) flex-basis=(composerExpanded ? "auto" : "0px") min-width=0 margin=(composerExpanded ? "0 14px 8px" : "4px") min-height=36 max-height=104 aria-label="Message" testId="composer"
                                 else
                                   textarea id="composer" disabled=not draftsReady value=composer input=inputComposer key=composerReturnKey selectionchange=observeComposerSelection rows=1 field-sizing="content" order=(composerExpanded ? 0 : 2) width=(composerExpanded ? "calc(100% - 28px)" : "auto") flex-grow=(composerExpanded ? 0 : 1) flex-shrink=(composerExpanded ? 0 : 1) flex-basis=(composerExpanded ? "auto" : "0px") min-width=0 margin=(composerExpanded ? "0 14px 8px" : "4px") max-height=104 min-height=36 box-sizing="border-box" padding="6px 0" font-family="DM Sans" font-size=16 line-height="23px" appearance="none" border-width=0 outline="none" background-color="transparent" placeholder=(activeDraftKey != "" ? newTask.placeholder : approvalComposerPlaceholder) aria-label="Message" testId="composer"
@@ -4378,14 +4381,14 @@ component T3Code
                     input type="search" value=pullSearchDraft input=editPullSearch searchStyle=(split and not device.overlay ? "auto" : "minimized") placeholder="Search pull requests" aria-label="Search pull requests" testId="pulls-search"
                   scroll display="flex" flex-direction="row" overflow-x="auto" overflow-y="hidden" flex-shrink=0 min-width=0 background-color=(split ? "drawer" : "screen") testId="pulls-filters"
                     row gap=8 align-items="center" flex-shrink=0 min-width="100%" box-sizing="border-box" padding="2px 16px 10px"
-                      if device.kind == "web" or device.kind == ""
+                      if shareSupport.platform == "ios" and device.kind != "web" and device.kind != ""
+                        workspace-filter-menu chip-label=(pullControls.count > 0 ? `${pullControls.count}` : "Filters") grouped-options=pullControls.menu active=(pullControls.count > 0 ? "true" : "false") accessibility-label=(pullControls.count > 0 ? `Filters, ${pullControls.count} active` : "More filters") test-id="pull-filter-more" testId="pull-filter-more" message=choosePullControl flex-shrink=0
+                      else
                         button popovertarget="pull-controls-menu" aria-haspopup="menu" aria-label=(pullControls.count > 0 ? `Filters, ${pullControls.count} active` : "More filters") appearance="none" display="flex" align-items="center" gap=5.25 padding="5.25px 10.5px" min-height=28 border-radius=16 backgroundMaterial="glass" color=(pullControls.count > 0 ? "white" : "muted") background-color=(pullControls.count > 0 ? "AccentColor" : "transparent") testId="pull-filter-more"
                           image "symbol:filter" width=15 height=15 flex-shrink=0
                           text (pullControls.count > 0 ? `${pullControls.count}` : "Filters") font-size="0.875rem" font-weight=500
-                      else
-                        workspace-filter-menu chip-label=(pullControls.count > 0 ? `${pullControls.count}` : "Filters") grouped-options=pullControls.menu active=(pullControls.count > 0 ? "true" : "false") accessibility-label=(pullControls.count > 0 ? `Filters, ${pullControls.count} active` : "More filters") test-id="pull-filter-more" testId="pull-filter-more" message=choosePullControl flex-shrink=0
                       if catalog.environments.length > 1
-                        if device.kind != "web" and device.kind != ""
+                        if shareSupport.platform == "ios" and device.kind != "web" and device.kind != ""
                           workspace-filter-menu chip-label=(selectedPullEnvironment == "" ? "All environments" : environmentLabel(catalog, selectedPullEnvironment)) options-query=("=All%20environments&" + catalog.environments.map(env => `${encodeURIComponent(env.id)}=${encodeURIComponent(env.label)}`).join("&")) selected-id=selectedPullEnvironment active=(selectedPullEnvironment != "" ? "true" : "false") accessibility-label="Choose pull request environment" test-id="pull-filter-environment" testId="pull-filter-environment" message=filterPullEnvironment flex-shrink=0
                         else
                           button popovertarget="pull-environments-menu" aria-haspopup="menu" aria-label="Choose pull request environment" appearance="none" display="flex" align-items="center" gap=5.25 border-radius=16 padding="5.25px 10.5px" min-height=28 white-space="nowrap" backgroundMaterial="glass" font-size="0.875rem" font-weight=500 color=(selectedPullEnvironment != "" ? "white" : "muted") background-color=(selectedPullEnvironment != "" ? "AccentColor" : "transparent") testId="pull-filter-environment"
@@ -4455,7 +4458,7 @@ component T3Code
                                     text pull.row.deletedText font-size=12 line-height="16px" font-weight=500 font-variant-numeric="tabular-nums" color="danger"
                       if pullRequests.hasMore
                         PullPageFooter(error=pullRequests.moreError, busy=pending(pullRequests), load=morePulls)
-                  if (device.overlay or (not split and not device.rail)) and device.kind != "web"
+                  if shareSupport.platform == "ios" and (device.overlay or (not split and not device.rail)) and device.kind != "web"
                     workspace-tab-bar selected-tab=visibleTab shows-compose="false" compact="true" message=workspaceAction height=128 position="absolute" bottom="calc(0px - env(safe-area-inset-bottom))" left=8 right=(not split ? 76 : 8)
               if e.name == "pullRequestDetail"
                 column navigationKey=`${e.id}` navigationScroll="pull-empty" data-workspace-header="editor" data-sidebar=(sidebarHidden ? "hidden" : "shown") position="absolute" inset=0 display="flex" flex-direction="column" background-color="screen"
@@ -4853,7 +4856,7 @@ component T3Code
                           text "Usage could not be loaded." padding="48px 0" color="muted" text-align="center" testId="usage-loading"
                         else
                           UsageCostDashboard(usage=usageReport, metric=usageView, days=usageDays, wide=usageWide, native=(device.kind != "web" and device.kind != ""), busy=pending(usageReport), accessBusy=pending(answeredUsageAccess), answerAccess=answerUsageAccessAction)
-                  if (device.overlay or (not split and not device.rail)) and device.kind != "web"
+                  if shareSupport.platform == "ios" and (device.overlay or (not split and not device.rail)) and device.kind != "web"
                     workspace-tab-bar selected-tab=visibleTab shows-compose="false" compact="true" message=workspaceAction height=128 position="absolute" bottom="calc(0px - env(safe-area-inset-bottom))" left=8 right=(device.overlay ? 334 : 76)
               if e.name == "usageLimitAccount"
                 column navigationKey=`${e.id}` navigationScroll="limit-account-detail" data-workspace-header="page" position="absolute" inset=0 display="flex" flex-direction="column" background-color="screen"
@@ -4915,7 +4918,7 @@ component T3Code
                         column padding="48px 16px" align-items="center" gap=6 testId="settings-no-results"
                           text "No results" font-size=19 font-weight=700 text-align="center"
                           text `No settings match “${settingsQuery.trim()}”.` font-size=15 color="muted" text-align="center"
-                  if (device.overlay or (not split and not device.rail)) and device.kind != "web"
+                  if shareSupport.platform == "ios" and (device.overlay or (not split and not device.rail)) and device.kind != "web"
                     workspace-tab-bar selected-tab=visibleTab shows-compose="false" compact="true" message=workspaceAction height=128 position="absolute" bottom="calc(0px - env(safe-area-inset-bottom))" left=8 right=(not split ? 76 : 8)
       if device.kind == "web" or device.kind == ""
         column id="environment-filter-menu" popover="auto" role="menu" aria-label="Filter threads by environment"
@@ -5525,6 +5528,7 @@ component ThreadList
     filterEnvironment: action
     filterProject: action
     resetFilters: action
+  resource hostPage = exactPage() as shape HostPage
   derive searching = home.searching
   derive activeThreads = home.activeThreads
   derive workingThreads = home.workingThreads
@@ -5537,7 +5541,7 @@ component ThreadList
       section
         scroll overflow-x="auto" overflow-y="hidden" flex-shrink=0
           row gap=8 padding="2px 20px 10px" flex-wrap="nowrap" align-items="center"
-            if nativeMenus
+            if hostPage.platform == "ios" and nativeMenus
               workspace-filter-menu chip-label=(selectedEnvironment == "" ? "All environments" : environmentLabel(catalog, selectedEnvironment)) options-query=("=All%20environments&" + home.filterEnvironments.map(environment => `${encodeURIComponent(environment.id)}=${encodeURIComponent(environment.label)}`).join("&")) selected-id=selectedEnvironment active=(selectedEnvironment != "" ? "true" : "false") accessibility-label="Filter threads by environment" test-id="all-environments" testId="all-environments" message=filterEnvironment flex-shrink=0
               workspace-filter-menu chip-label=selectedProjectLabel options-query=("=All%20projects&" + home.projectScopes.map(project => `${encodeURIComponent(project.id)}=${encodeURIComponent(project.title)}`).join("&")) selected-id=selectedProject active=(selectedProject != "" ? "true" : "false") accessibility-label="Filter threads by project" test-id="all-projects" testId="all-projects" message=filterProject flex-shrink=0
             else
@@ -5737,8 +5741,9 @@ component PullFacetChip
     facet: PullFacet
     native: bool
     choose: action
+  resource hostPage = exactPage() as shape HostPage
   view
-    if native
+    if hostPage.platform == "ios" and native
       workspace-filter-menu chip-label=title flat-options=facet.menu active=(active ? "true" : "false") accessibility-label=label test-id=`pull-filter-${field}` testId=`pull-filter-${field}` message=choose flex-shrink=0
     else
       button popovertarget=`pull-facet-${field}` aria-haspopup="menu" aria-label=label appearance="none" display="flex" align-items="center" gap=5.25 border-radius=16 padding="5.25px 10.5px" min-height=28 flex-shrink=0 white-space="nowrap" backgroundMaterial="glass" color=(active ? "white" : "muted") background-color=(active ? "AccentColor" : "transparent") font-size="0.875rem" font-weight=500 testId=`pull-filter-${field}`
@@ -5770,10 +5775,11 @@ component PullFilterChip
     label: string
     native: bool
     choose: action
+  resource hostPage = exactPage() as shape HostPage
   derive involvement = field == "involvement"
   derive active = selected != (involvement ? "all" : "open")
   view
-    if native
+    if hostPage.platform == "ios" and native
       workspace-filter-menu chip-label=pullFilterLabel(selected, involvement) options-query=options.map(option => `${option}=${encodeURIComponent(pullFilterLabel(option, involvement))}`).join("&") selected-id=selected active=(active ? "true" : "false") accessibility-label=label test-id=`pull-filter-${field}` testId=`pull-filter-${field}` message=choose flex-shrink=0
     else
       button popovertarget=`pull-filter-menu-${field}` aria-haspopup="menu" aria-label=label appearance="none" display="flex" align-items="center" gap=5.25 border-radius=16 padding="5.25px 10.5px" min-height=28 box-sizing="border-box" white-space="nowrap" backgroundMaterial="glass" color=(active ? "white" : "muted") background-color=(active ? "AccentColor" : "transparent") font-size=14 line-height="19px" font-weight=500 testId=`pull-filter-${field}`

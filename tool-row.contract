@@ -1,4 +1,4 @@
-use MarkdownBlock, MarkdownBlockView, markdownPalette, BlockRef, CodeBatch, TableBatch from "./markdown.contract"
+use HostPage, MarkdownBlock, MarkdownBlockView, markdownPalette, BlockRef, CodeBatch, TableBatch from "./markdown.contract"
 use MediaBatch, MediaImage from "./media-image.contract"
 
 shape ToolChild
@@ -83,6 +83,7 @@ component ToolRow
     seenMedia: action
     retryMedia: action
     openMedia: action
+  resource hostPage = exactPage() as shape HostPage
   derive bodyOnly = parentRowId != ""
   derive attempt = toolAttempt(expanded, threadId, bodyOnly ? parentRowId : rowId)
   derive label = tool.category == "reasoning" and not disclosureOnly and attempt >= 0 ? (tool.status == "running" or tool.status == "pending" ? "Thinking" : "Thought") : tool.displayTitle
@@ -93,7 +94,10 @@ component ToolRow
         button press=toggle(threadId, rowId) contextmenu=copy(toolCopyText(panels, tool)) appearance="none" display="flex" align-items="center" gap=5.25 min-height=28 width="100%" box-sizing="border-box" padding="0 1.75px" text-align="left" color="muted" aria-label=`${label}, ${tool.status}, ${attempt >= 0 ? "expanded" : "collapsed"}` aria-expanded=(attempt >= 0) testId=`tool-toggle-${rowId}`
           row width=21 height=21 align-items="center" justify-content="center" flex-shrink=0
             image `symbol:sf/${tool.symbol}` width=14 height=14 color=(tool.status == "error" ? "danger" : "muted") opacity=(tool.status == "error" ? 0.4 : 1)
-          workspace-tool-label tool-label=label live=(tool.live and (disclosureOnly or attempt < 0) ? "true" : "false") flex=1 min-width=0 min-height=19 pointer-events="none" testId=`tool-title-${rowId}`
+          if hostPage.platform == "ios"
+            workspace-tool-label tool-label=label live=(tool.live and (disclosureOnly or attempt < 0) ? "true" : "false") flex=1 min-width=0 min-height=19 pointer-events="none" testId=`tool-title-${rowId}`
+          else
+            text label flex=1 min-width=0 min-height=19 line-clamp=1 pointer-events="none" testId=`tool-title-${rowId}`
           row width=14 height=14 align-items="center" justify-content="center" flex-shrink=0
             image (attempt >= 0 ? "symbol:sf/chevron.up" : "symbol:sf/chevron.down") width=11 height=11
       if attempt >= 0 and not disclosureOnly
@@ -197,6 +201,7 @@ component ToolCommandOutput
     tool: ToolChild
     rowId: string
     threadId: string
+  resource hostPage = exactPage() as shape HostPage
   state initialized = false
   state following = true
   state contentHeight = 0
@@ -252,4 +257,5 @@ component ToolCommandOutput
     column min-height=0 min-width=0
       scroll id=scrollId testId=scrollId max-height=210 min-height=0 min-width=0 overflow-x="hidden" scrollTop=scrollTarget scroll=scrolled
         ToolDetail(panel=panel, tool=tool, rowId=rowId)
-      workspace-thread-scroll target-test-id=scrollId observation-key=observationKey message=observed height=0 width=0
+      if hostPage.platform == "ios"
+        workspace-thread-scroll target-test-id=scrollId observation-key=observationKey message=observed height=0 width=0

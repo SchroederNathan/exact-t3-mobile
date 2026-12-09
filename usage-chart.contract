@@ -1,3 +1,5 @@
+use HostPage from "./markdown.contract"
+
 shape UsageSegment
   provider: string
   costPercent: number
@@ -33,6 +35,7 @@ component UsageChart
     native: bool
     wide: bool
     unpriced: bool
+  resource hostPage = exactPage() as shape HostPage
   derive height = wide ? 260 : 180
   derive empty = data.notice != "" ? data.notice : not data.hasActivity ? "No activity in this window." : metric == "Cost" and unpriced ? "No priced activity in this window." : ""
   view
@@ -40,7 +43,7 @@ component UsageChart
       if empty != ""
         column height=height align-items="center" justify-content="center"
           text empty color="muted" text-align="center" testId=`chart-notice-${environment}`
-      else if native
+      else if hostPage.platform == "ios" and native
         workspace-usage-chart series=data.nativeSeries metric=metric height=height width="100%" testId=`chart-${environment}`
       else
         row height=height gap=1 align-items="stretch" role="group" aria-label=`${metric} by provider over time` testId=`chart-${environment}`

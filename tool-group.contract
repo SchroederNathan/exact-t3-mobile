@@ -1,5 +1,5 @@
 use ToolRow, ToolChild, ToolExpansion, ToolBatch from "./tool-row.contract"
-use BlockRef, CodeBatch, TableBatch from "./markdown.contract"
+use HostPage, BlockRef, CodeBatch, TableBatch from "./markdown.contract"
 use MediaBatch from "./media-image.contract"
 
 shape ToolGroupPosition
@@ -63,6 +63,7 @@ component ToolGroup
     seenMedia: action
     retryMedia: action
     openMedia: action
+  resource hostPage = exactPage() as shape HostPage
   state initial = toolGroupSaved(positions, threadId, groupId, rows.map(row => row.id))
   state initialized = false
   state restoring = false
@@ -204,6 +205,7 @@ component ToolGroup
         for child, index in rows key=child.id
           column id=`tool-group-row-${threadId}-${groupId}-${child.id}` padding-bottom=(index < rows.length - 1 ? 1 : 0) min-width=0
             ToolRow(tool=child, parentRowId="", rowId=child.id, threadId=threadId, batch=batch, viewKey=viewKey, expanded=expanded, disclosureOnly=false, failedBatch=failedBatch, toggle=toggle, retry=retry, copy=copy, openImage=openImage, highlights=highlights, layouts=layouts, wrapped=wrapped, seenBlock=seenBlock, toggleWrap=toggleWrap, followLink=followLink, media=media, seenMedia=seenMedia, retryMedia=retryMedia, openMedia=openMedia)
-      workspace-thread-scroll target-test-id=listId observation-key=observationKey message=observed height=0 width=0
+      if hostPage.platform == "ios"
+        workspace-thread-scroll target-test-id=listId observation-key=observationKey message=observed height=0 width=0
       view position="absolute" left=0 right=0 top=0 height=12 background-image="linear-gradient(180deg, screen 0%, transparent 100%)" opacity=min(1, max(0, actualOffset) / 12) pointer-events="none" aria-hidden=true
       view position="absolute" left=0 right=0 bottom=0 height=12 background-image="linear-gradient(0deg, screen 0%, transparent 100%)" opacity=min(1, max(0, measuredHeight - portHeight - actualOffset) / 12) pointer-events="none" aria-hidden=true

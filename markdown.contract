@@ -1,6 +1,9 @@
 use MediaBatch, MediaImage from "./media-image.contract"
 use Attachment, AttachmentBatch, ThumbnailFailure, MessageAttachments from "./attachments.contract"
 
+shape HostPage
+  platform: string
+
 shape InlineRun
   id: string
   text: string
@@ -340,6 +343,7 @@ component MarkdownTable
     seenMedia: action
     retryMedia: action
     openMedia: action
+  resource hostPage = exactPage() as shape HostPage
   derive widths = tableWidths(layouts, block, viewKey)
   derive nativeLayouts = layouts.layouts.filter(layout => layouts.viewKey == viewKey and layout.blockId == block.id and layout.signature == block.tableSignature and layout.payload != "")
 
@@ -356,7 +360,7 @@ component MarkdownTable
   view
     column intersect=seenBlock(threadId, viewKey, messageId, block.id, "table") intersect-margin="200px" flex=1 min-width=0 margin-top=4
       scroll min-width=0 width="100%" overflow-x="auto" overflow-y="hidden" border-width=0.333 border-style="solid" border-color=palette.edge border-radius=8 testId=`table-${block.id}`
-        if nativeLayouts.length > 0
+        if hostPage.platform == "ios" and nativeLayouts.length > 0
           for layout in nativeLayouts key=layout.blockId
             view position="relative" flex-shrink=0 width=sum(layout.widths) height=layout.height
               workspace-markdown-table table-payload=layout.payload user-message=(palette.link == "foreground" ? "true" : "false") message=tableEvent position="absolute" left=0 top=0 width="100%" height="100%" testId=`table-text-${block.id}`
