@@ -177,7 +177,6 @@ final class T3NativeModule: ExactModule {
   private weak var container: WorkspaceContainer?
   private var tabBars = NSHashTable<WorkspaceTabBarInstance>.weakObjects()
   private var hiddenBackControllers = NSHashTable<UIViewController>.weakObjects()
-  private var backGuards: [ObjectIdentifier: [NSKeyValueObservation]] = [:]
   private lazy var attachmentPreview = MainActor.assumeIsolated { AttachmentPreview(context: context) }
   private lazy var voice = MainActor.assumeIsolated { ComposerVoice(context: context, changed: { [weak self] in self?.context.changed("voice") }) }
   private lazy var connections = WorkspaceConnections { [weak self] topic in
@@ -216,8 +215,6 @@ final class T3NativeModule: ExactModule {
       attachmentPreview.end()
       voice.cancel()
       connections.destroy()
-      backGuards.values.flatMap { $0 }.forEach { $0.invalidate() }
-      backGuards.removeAll()
       hiddenBackControllers.removeAllObjects()
     }
   }
@@ -262,14 +259,6 @@ final class T3NativeModule: ExactModule {
     }
   }
 
-  fileprivate func enforceHiddenBack(on controller: UIViewController) {
-    guard hiddenBackControllers.contains(controller) else { return }
-    let item = controller.navigationItem
-    if !item.hidesBackButton { item.setHidesBackButton(true, animated: false) }
-    if item.leftItemsSupplementBackButton { item.leftItemsSupplementBackButton = false }
-    if item.backAction != nil { item.backAction = nil }
-  }
-
   fileprivate var currentDevice: DeviceTraits { device }
 
   override func window(_ window: ExactWindow) {
@@ -303,35 +292,6 @@ final class T3NativeModule: ExactModule {
     }
   }
 
-  private func installBackGuard(on controller: UIViewController, hidesBack: Bool) {
-    let key = ObjectIdentifier(controller)
-    backGuards.removeValue(forKey: key)?.forEach { $0.invalidate() }
-    let item = controller.navigationItem
-    if hidesBack {
-      hiddenBackControllers.add(controller)
-      enforceHiddenBack(on: controller)
-      DispatchQueue.main.async { [weak self, weak controller] in
-        guard let controller else { return }
-        self?.enforceHiddenBack(on: controller)
-      }
-      // Exact's NavigationBarIOS re-writes hidesBackButton and backAction on projectHeader without re-running routeHatch.
-      // Re-enforce whenever Exact mutates bar items or title on a guarded split-detail root.
-      let enforce: (UINavigationItem, Any) -> Void = { [weak self, weak controller] _, _ in
-        guard let controller else { return }
-        self?.enforceHiddenBack(on: controller)
-      }
-      backGuards[key] = [
-        item.observe(\.leftBarButtonItems, options: [.new], changeHandler: enforce),
-        item.observe(\.rightBarButtonItems, options: [.new], changeHandler: enforce),
-        item.observe(\.title, options: [.new], changeHandler: enforce),
-      ]
-    } else {
-      hiddenBackControllers.remove(controller)
-      item.setHidesBackButton(false, animated: false)
-      item.leftItemsSupplementBackButton = true
-    }
-  }
-
   override func route(_ route: ExactRoute) {
     MainActor.assumeIsolated {
       let item = route.controller.navigationItem
@@ -343,7 +303,16 @@ final class T3NativeModule: ExactModule {
       }
       item.backButtonDisplayMode = .minimal
       let hidesBack = route.data[.hidesBack] == "true"
-      installBackGuard(on: route.controller, hidesBack: hidesBack)
+      if hidesBack {
+        hiddenBackControllers.add(route.controller)
+        if !item.hidesBackButton { item.setHidesBackButton(true, animated: false) }
+        if item.leftItemsSupplementBackButton { item.leftItemsSupplementBackButton = false }
+        if item.backAction != nil { item.backAction = nil }
+      } else if hiddenBackControllers.contains(route.controller) {
+        hiddenBackControllers.remove(route.controller)
+        if item.hidesBackButton { item.setHidesBackButton(false, animated: false) }
+        if !item.leftItemsSupplementBackButton { item.leftItemsSupplementBackButton = true }
+      }
       if let sidebar = route.data[.sidebar] { container?.setSidebarHidden(sidebar == "hidden") }
       #if canImport(UIKit)
       if #available(iOS 27.1, *), style != "settings-sheet" {
@@ -668,11 +637,6 @@ private final class ToolbarFollower: NSObject, UINavigationControllerDelegate {
 
   func navigationController(_ navigationController: UINavigationController, willShow viewController: UIViewController, animated: Bool) {
     activeController = viewController
-    module?.enforceHiddenBack(on: viewController)
-    DispatchQueue.main.async { [weak self, weak viewController] in
-      guard let viewController else { return }
-      self?.module?.enforceHiddenBack(on: viewController)
-    }
     let hidden = viewController.toolbarItems?.isEmpty ?? true
     if navigationController.isToolbarHidden != hidden {
       navigationController.setToolbarHidden(hidden, animated: animated)
@@ -682,6 +646,5 @@ private final class ToolbarFollower: NSObject, UINavigationControllerDelegate {
 
   func navigationController(_ navigationController: UINavigationController, didShow viewController: UIViewController, animated: Bool) {
     activeController = viewController
-    module?.enforceHiddenBack(on: viewController)
   }
 }
