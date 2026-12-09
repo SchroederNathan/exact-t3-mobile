@@ -47,7 +47,6 @@ final class WorkspaceContainer: UITabBarController, UITabBarControllerDelegate {
     if #available(iOS 26.0, *) { tabBarMinimizeBehavior = .never }
     contents.onSelect = { [weak self] _ in self?.showSelection() }
     setViewControllers(children, animated: false)
-    showSelection()
   }
 
   required init?(coder: NSCoder) { fatalError("init(coder:) is unavailable") }
@@ -58,6 +57,11 @@ final class WorkspaceContainer: UITabBarController, UITabBarControllerDelegate {
       ? UIColor(red: 52 / 255, green: 107 / 255, blue: 241 / 255, alpha: 1)
       : UIColor(red: 27 / 255, green: 78 / 255, blue: 216 / 255, alpha: 1) }
     view.tintColor = tabBar.tintColor
+  }
+
+  override func didMove(toParent parent: UIViewController?) {
+    super.didMove(toParent: parent)
+    if parent != nil { showSelection() }
   }
 
   override func viewDidLayoutSubviews() {
@@ -114,6 +118,7 @@ final class WorkspaceContainer: UITabBarController, UITabBarControllerDelegate {
   }
 
   private func showSelection() {
+    guard parent != nil else { return }
     guard let group = groups.firstIndex(where: { $0.contains(contents.selected) }) else { return }
     if selectedIndex != group { selectedIndex = group }
   }
@@ -123,26 +128,6 @@ final class WorkspaceContainer: UITabBarController, UITabBarControllerDelegate {
     // The router owns selection: press the authored tab and follow its answer.
     contents.select(primary)
     return false
-  }
-}
-
-private func detachFromForeignParent(_ controller: UIViewController, keeping expectedParent: UIViewController?) {
-  guard let current = controller.parent, current !== expectedParent else { return }
-  if let tabs = current as? UITabBarController {
-    if #available(iOS 18.0, *), !tabs.tabs.isEmpty {
-      let remaining = tabs.tabs.filter { $0.viewController !== controller }
-      if remaining.count != tabs.tabs.count {
-        tabs.setTabs(remaining, animated: false)
-      }
-    } else {
-      let remaining = (tabs.viewControllers ?? []).filter { $0 !== controller }
-      tabs.setViewControllers(remaining, animated: false)
-    }
-  }
-  if let current = controller.parent, current !== expectedParent {
-    controller.willMove(toParent: nil)
-    controller.viewIfLoaded?.removeFromSuperview()
-    controller.removeFromParent()
   }
 }
 
@@ -158,7 +143,6 @@ private final class WorkspaceColumn: UIViewController {
 
   override func viewDidLoad() {
     super.viewDidLoad()
-    detachFromForeignParent(stack, keeping: self)
     addChild(stack)
     stack.view.frame = view.bounds
     stack.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -275,8 +259,6 @@ private final class WorkspacePair: UIViewController, UISplitViewControllerDelega
     }
     if showsSplit {
       applySplitBehavior()
-      detachFromForeignParent(primary, keeping: split)
-      detachFromForeignParent(secondary, keeping: split)
       split.setViewController(primary, for: .primary)
       split.setViewController(secondary, for: .secondary)
     }
@@ -284,7 +266,6 @@ private final class WorkspacePair: UIViewController, UISplitViewControllerDelega
     let toolbarItems = (primary as? UINavigationController)?.topViewController?.toolbarItems
     (primary as? UINavigationController)?.setToolbarHidden(toolbarItems?.isEmpty ?? true, animated: false)
     mounted = next
-    detachFromForeignParent(next, keeping: self)
     addChild(next)
     next.view.frame = view.bounds
     next.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]

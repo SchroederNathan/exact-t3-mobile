@@ -13,15 +13,15 @@
     }
   ],
   "modules": [
-    "workspace-tab-bar",
-    "workspace-composer-metrics",
-    "workspace-composer-editor",
-    "workspace-filter-menu",
-    "workspace-usage-chart",
-    "workspace-tool-label",
-    "workspace-markdown-table",
-    "workspace-working-island",
-    "workspace-thread-scroll"
+    { "tag": "workspace-tab-bar", "hosts": ["ios"] },
+    { "tag": "workspace-composer-metrics", "hosts": ["ios"] },
+    { "tag": "workspace-composer-editor", "hosts": ["ios"] },
+    { "tag": "workspace-filter-menu", "hosts": ["ios"] },
+    { "tag": "workspace-usage-chart", "hosts": ["ios"] },
+    { "tag": "workspace-tool-label", "hosts": ["ios"] },
+    { "tag": "workspace-markdown-table", "hosts": ["ios"] },
+    { "tag": "workspace-working-island", "hosts": ["ios"] },
+    { "tag": "workspace-thread-scroll", "hosts": ["ios"] }
   ],
   "app": {
     "id": "com.exact.t3code.ios",

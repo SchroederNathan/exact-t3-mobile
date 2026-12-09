@@ -12,7 +12,7 @@ final class WorkspaceTabTests: XCTestCase {
             app.descendants(matching: .any).matching(NSPredicate(format: "label == %@ AND (elementType == %d OR elementType == %d)", "Environments", XCUIElement.ElementType.cell.rawValue, XCUIElement.ElementType.button.rawValue)).firstMatch.tap()
         }
         addEnvironment.tap()
-        let form = app.staticTexts["Tap to scan"].firstMatch
+        let form = app.buttons["pair-scan"].firstMatch
         XCTAssertTrue(form.waitForExistence(timeout: 3))
         let usage = app.buttons["workspace-tab-usage"].firstMatch
         try XCTSkipUnless(usage.isHittable, "This layout hides workspace tabs on detail screens")
