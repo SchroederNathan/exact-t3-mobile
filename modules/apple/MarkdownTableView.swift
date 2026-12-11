@@ -111,7 +111,13 @@ private final class MarkdownTableView: UIView, UIContextMenuInteractionDelegate 
   private func updateAppearance() {
     for text in texts {
       text.enumerateAttribute(MarkdownTable.ink, in: NSRange(location: 0, length: text.length)) { ink, range, _ in
-        text.addAttribute(.foregroundColor, value: ink as? String == "link" ? link : (ink as? String == "code" ? code : foreground), range: range)
+        let isLink = ink as? String == "link"
+        text.addAttribute(.foregroundColor, value: isLink ? link : (ink as? String == "code" ? code : foreground), range: range)
+        if isLink && user {
+          text.addAttribute(.underlineStyle, value: NSUnderlineStyle.single.rawValue, range: range)
+        } else if isLink {
+          text.removeAttribute(.underlineStyle, range: range)
+        }
       }
     }
     setNeedsDisplay()
@@ -144,8 +150,11 @@ private final class MarkdownTableView: UIView, UIContextMenuInteractionDelegate 
     manager.addTextContainer(container)
     storage.addLayoutManager(manager)
     manager.ensureLayout(for: container)
-    let glyph = manager.glyphIndex(for: CGPoint(x: point.x - frame.minX, y: point.y - frame.minY), in: container)
+    let localPoint = CGPoint(x: point.x - frame.minX, y: point.y - frame.minY)
+    let glyph = manager.glyphIndex(for: localPoint, in: container)
     guard glyph < manager.numberOfGlyphs else { return }
+    let glyphRect = manager.boundingRect(forGlyphRange: NSRange(location: glyph, length: 1), in: container)
+    guard glyphRect.insetBy(dx: -4, dy: -4).contains(localPoint) else { return }
     let character = manager.characterIndexForGlyph(at: glyph)
     guard character < text.length, let href = text.attribute(MarkdownTable.href, at: character, effectiveRange: nil) as? String,
           let kind = text.attribute(MarkdownTable.linkKind, at: character, effectiveRange: nil) as? String else { return }

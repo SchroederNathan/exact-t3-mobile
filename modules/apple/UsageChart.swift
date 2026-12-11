@@ -53,6 +53,28 @@ private struct UsagePlot: View {
     }
   }
 
+  private func segmentHeights(
+    for segments: [UsageChartPeriod.Segment],
+    periodSum: Double,
+    barHeight: CGFloat
+  ) -> [CGFloat] {
+    guard !segments.isEmpty, periodSum > 0, barHeight > 0 else { return [] }
+    let count = CGFloat(segments.count)
+    if barHeight <= count {
+      return Array(repeating: barHeight / count, count: segments.count)
+    }
+    let remaining = barHeight - count
+    return segments.map { segment in
+      1 + remaining * CGFloat(max(0, amount(segment)) / periodSum)
+    }
+  }
+
+  private func tokenCountLabel(_ value: Double) -> String {
+    guard value.isFinite, value > 0 else { return "0 tokens" }
+    let formatted = value.rounded().formatted(.number.precision(.fractionLength(0)))
+    return "\(formatted) tokens"
+  }
+
   var body: some View {
     GeometryReader { proxy in
       let totalHeight = max(0, proxy.size.height)
@@ -61,16 +83,19 @@ private struct UsagePlot: View {
         ForEach(model.periods) { period in
           let nonEmpty = period.segments.filter { amount($0) > 0 }
           let periodSum = nonEmpty.reduce(0.0) { $0 + amount($1) }
-          let barHeight = peak > 0 && periodSum > 0 ? max(2, totalHeight * CGFloat(periodSum / peak)) : 0
+          let barHeight = peak > 0 && periodSum > 0
+            ? min(totalHeight, max(2, totalHeight * CGFloat(periodSum / peak)))
+            : 0
+          let ordered = Array(nonEmpty.reversed())
+          let heights = segmentHeights(for: ordered, periodSum: periodSum, barHeight: barHeight)
           VStack(spacing: 0) {
             Spacer(minLength: 0)
             if barHeight > 0 {
               VStack(spacing: 0) {
-                ForEach(Array(nonEmpty.reversed().enumerated()), id: \.element.provider) { _, segment in
-                  let fraction = periodSum > 0 ? amount(segment) / periodSum : 0
+                ForEach(Array(ordered.enumerated()), id: \.element.provider) { index, segment in
                   Rectangle()
                     .fill(color(segment.provider))
-                    .frame(height: max(1, barHeight * CGFloat(fraction)))
+                    .frame(height: heights[index])
                 }
               }
               .frame(maxWidth: .infinity)
@@ -90,8 +115,8 @@ private struct UsagePlot: View {
           .accessibilityLabel(period.label)
           .accessibilityValue(
             model.showsCost
-              ? periodSum.formatted(.currency(code: "USD"))
-              : "\(Int(periodSum.rounded()).formatted()) tokens"
+              ? (periodSum.isFinite ? periodSum : 0).formatted(.currency(code: "USD"))
+              : tokenCountLabel(periodSum)
           )
         }
       }
