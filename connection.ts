@@ -3973,6 +3973,13 @@ export class DirectSession {
     });
   }
 
+  orderKeyFor(threadId: string, list: "pinned" | "active"): string | null {
+    const shell = this.shells.get(threadId);
+    if (!shell) return null;
+    const raw = list === "pinned" ? shell.pinOrderKey : shell.activeOrderKey;
+    return typeof raw === "string" && raw.trim() ? raw.trim() : null;
+  }
+
   async reorderThread(
     id: string,
     key: string,

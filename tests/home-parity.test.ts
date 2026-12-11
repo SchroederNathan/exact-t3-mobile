@@ -207,4 +207,41 @@ describe("PR 4 home list sorting, search, filters, snooze, and row status parity
     const mid = betweenOrderKey("g", "m");
     expect(mid > "g" && mid < "m").toBe(true);
   });
+
+  test("betweenOrderKey preserves strict lexicographic order across boundaries and base62 keys, and orderKeyFor separates pinned vs active keys", () => {
+    const cases: Array<[string | null, string | null]> = [
+      [null, null],
+      [null, "b"],
+      [null, "a"],
+      ["a", "b"],
+      ["ab", "ac"],
+      ["m", "ma"],
+      ["a0", "a1"],
+      ["A", "a"],
+      ["z", null],
+    ];
+    for (const [low, high] of cases) {
+      const key = betweenOrderKey(low, high);
+      if (low) expect(key > low).toBe(true);
+      if (high) expect(key < high).toBe(true);
+    }
+
+    const session = new DirectSession({ id: "env", label: "Mac", url: "http://127.0.0.1:3773", enabled: true, status: "Connected", machineSymbol: "macmini" });
+    session.open({ readyState: 1, bufferedAmount: 0, send() {}, close() {} });
+    session.receive(JSON.stringify({
+      _tag: "Chunk",
+      requestId: "1",
+      values: [{
+        kind: "snapshot",
+        snapshot: {
+          projects: [{ id: "p1", title: "App", workspaceRoot: "/app" }],
+          threads: [
+            { id: "t1", projectId: "p1", title: "Pinned", pinnedAt: "2026-11-11T10:00:00Z", pinOrderKey: "g", activeOrderKey: "z", updatedAt: "2026-11-11T10:00:00Z", createdAt: "2026-11-11T10:00:00Z" },
+          ],
+        },
+      }],
+    }));
+    expect(session.orderKeyFor("t1", "pinned")).toBe("g");
+    expect(session.orderKeyFor("t1", "active")).toBe("z");
+  });
 });

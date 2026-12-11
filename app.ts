@@ -2038,17 +2038,23 @@ const sources: Sources = {
       const currentRow = byId.get(id);
       if (!currentRow) return { ok: false, error: "This thread is no longer available." };
       const isPinned = currentRow.pinRank >= 0;
+      const listKind = isPinned ? "pinned" : "active";
       const beforeId = direction === "up" ? orderedIds[targetIndex - 1] : orderedIds[targetIndex];
       const afterId = direction === "up" ? orderedIds[targetIndex] : orderedIds[targetIndex + 1];
       const keyOf = (tid: string | undefined) => {
         if (!tid) return null;
+        const neighbor = threadIdentity(tid);
+        if (neighbor.environmentId === session.environment.id) {
+          const live = session.orderKeyFor(neighbor.threadId, listKind);
+          if (live) return live;
+        }
         const row = byId.get(tid);
         if (!row) return null;
-        return row.activeOrderKey || null;
+        return !isPinned && row.activeOrderKey ? row.activeOrderKey : null;
       };
       const orderKey = betweenOrderKey(keyOf(beforeId), keyOf(afterId));
       await awaitReply(
-        session.reorderThread(threadId, key, isPinned ? "pinned" : "active", orderKey, auth),
+        session.reorderThread(threadId, key, listKind, orderKey, auth),
         native,
       );
       return { ok: true, error: "" };

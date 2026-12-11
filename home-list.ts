@@ -98,21 +98,59 @@ function codeUnitCompare(left: string, right: string): number {
   return left < right ? -1 : left > right ? 1 : 0;
 }
 
-export function betweenOrderKey(before: string | null, after: string | null): string {
-  const low = (before ?? "").toLowerCase().replace(/[^a-z]/g, "");
-  const high = (after ?? "").toLowerCase().replace(/[^a-z]/g, "");
-  const aCode = "a".charCodeAt(0);
-  const zCode = "z".charCodeAt(0);
+const LOWER_ALPHABET = "abcdefghijklmnopqrstuvwxyz";
+const BASE62_ALPHABET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+
+function midpointInAlphabet(low: string, high: string, alphabet: string): string | null {
+  const maxIndex = alphabet.length;
+  const midChar = alphabet[Math.floor(maxIndex / 2)]!;
   let prefix = "";
-  let index = 0;
-  while (index < 24) {
-    const lowChar = index < low.length ? low.charCodeAt(index) : aCode;
-    const highChar = high ? (index < high.length ? high.charCodeAt(index) : zCode + 1) : zCode + 1;
-    if (highChar - lowChar > 1) {
-      return prefix + String.fromCharCode(Math.floor((lowChar + highChar) / 2));
+  let diverged = false;
+  for (let index = 0; index < 32; index++) {
+    const lo = index < low.length ? alphabet.indexOf(low[index]!) : 0;
+    const hi =
+      !high || diverged
+        ? maxIndex
+        : index < high.length
+          ? alphabet.indexOf(high[index]!)
+          : maxIndex;
+    if (lo < 0 || hi < 0) return null;
+    if (hi - lo > 1) {
+      const candidate = prefix + alphabet[Math.floor((lo + hi) / 2)]!;
+      if ((!low || low < candidate) && (!high || candidate < high)) return candidate;
     }
-    prefix += String.fromCharCode(lowChar);
-    index++;
+    if (lo < hi) {
+      prefix += alphabet[lo]!;
+      diverged = true;
+    } else if (lo === hi) {
+      if (high && index >= low.length && index < high.length && lo === 0) {
+        return null;
+      }
+      prefix += alphabet[lo]!;
+    } else {
+      return null;
+    }
+  }
+  const fallback = `${low}${midChar}`;
+  return (!low || low < fallback) && (!high || fallback < high) ? fallback : null;
+}
+
+export function betweenOrderKey(before: string | null, after: string | null): string {
+  const low = (before ?? "").trim();
+  const high = (after ?? "").trim();
+  if (!low && !high) return "n";
+  if (low && high && low >= high) {
+    return `${low}n`;
+  }
+  const lowerOnly = (!low || /^[a-z]+$/.test(low)) && (!high || /^[a-z]+$/.test(high));
+  if (lowerOnly) {
+    const mid = midpointInAlphabet(low, high, LOWER_ALPHABET);
+    if (mid) return mid;
+  }
+  const base62Only = (!low || /^[0-9A-Za-z]+$/.test(low)) && (!high || /^[0-9A-Za-z]+$/.test(high));
+  if (base62Only) {
+    const mid = midpointInAlphabet(low, high, BASE62_ALPHABET);
+    if (mid) return mid;
   }
   return `${low}n`;
 }
