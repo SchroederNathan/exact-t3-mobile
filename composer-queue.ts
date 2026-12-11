@@ -37,7 +37,9 @@ export function projectComposerQueue(
 ): ComposerQueueState {
   const allRuns = [...runs];
   const byId = new Map([...messages].map(message => [text(message.id), message]));
-  const active = allRuns.find(run => ["preparing", "starting", "running", "waiting"].includes(text(run.status)));
+  const active = allRuns
+    .filter(run => ["preparing", "starting", "running", "waiting"].includes(text(run.status)))
+    .sort((left, right) => Number(right.ordinal ?? 0) - Number(left.ordinal ?? 0))[0];
   const providerThread = [...providerThreads].find(thread => thread.id === active?.providerThreadId);
   const activeSession = [...sessions].find(session => session.id === providerThread?.providerSessionId);
   const turns = record(record(activeSession?.capabilities).turns);
@@ -55,7 +57,7 @@ export function projectComposerQueue(
     });
   return {
     items,
-    held: allRuns.some(run => run.status === "queued" && run.queueHeld === true),
+    held: allRuns.some(run => run.status === "queued" && !run.delegatedTaskId && run.queueHeld === true),
     ready,
     activeRunId: text(active?.id),
     canSendNow: !active || (active.status === "running" && active.activeAttemptId != null &&

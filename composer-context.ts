@@ -46,9 +46,21 @@ function contextObject(serialized: string): RecordValue | undefined {
  * send boundary also prevents display-only metadata from becoming part of the
  * wire context envelope.
  */
-export function pruneComposerContext(value: string, serializedContext = ""): string {
+export function pruneComposerContext(
+  value: string,
+  serializedContext = "",
+  keepEditorLabels = false,
+): string {
   const context = contextObject(serializedContext);
-  if (!context || !Array.isArray(context.records)) return "";
+  if (!context) return "";
+  const editorLabels =
+    keepEditorLabels && context.editorLabels && typeof context.editorLabels === "object"
+      ? record(context.editorLabels)
+      : null;
+  const hasEditorLabels = editorLabels !== null && Object.keys(editorLabels).length > 0;
+  if (!Array.isArray(context.records)) {
+    return hasEditorLabels ? JSON.stringify({ version: Number(context.version) || 1, records: [], editorLabels }) : "";
+  }
 
   const referenced = new Set<string>();
   const contextPattern = /!?(?:\[[^\]\n]*\])\(t3-context:\/\/v1\/[a-z][a-z0-9-]{0,39}\/([^\s)]+)\)/gu;
@@ -68,10 +80,15 @@ export function pruneComposerContext(value: string, serializedContext = ""): str
       const contextId = text(entry.contextId);
       return contextId !== "" && referenced.has(contextId);
     });
-  if (records.length === 0) return "";
+  if (records.length === 0 && !hasEditorLabels) return "";
 
   const { editorLabels: _editorLabels, ...wireContext } = context;
-  return JSON.stringify({ ...wireContext, version: Number(context.version) || 1, records });
+  return JSON.stringify({
+    ...wireContext,
+    version: Number(context.version) || 1,
+    records,
+    ...(hasEditorLabels ? { editorLabels } : {}),
+  });
 }
 
 function basename(path: string): string {
@@ -100,8 +117,11 @@ export function composerDocumentTokens(value: string, serializedContext = ""): s
     const source = match[0];
     const start = match.index ?? 0;
     const end = start + source.length;
-    const contextId = match[3] ?? "";
-    const entry = byId.get(contextId);
+    let contextId = match[3] ?? "";
+    try {
+      contextId = decodeURIComponent(contextId);
+    } catch {}
+    const entry = byId.get(contextId) ?? byId.get(match[3] ?? "");
     const kind = text(entry?.kind) || text(match[2]);
     const label = text(match[1]) || text(entry?.label);
     add({
@@ -117,13 +137,14 @@ export function composerDocumentTokens(value: string, serializedContext = ""): s
       detail: kind === "file" || kind === "image" ? composerAttachmentSize(entry?.sizeBytes) : "",
     });
   }
-  const filePattern = /(^|\s)\[([^\]\n]*)\]\(([^)\s]+)\)(?=\s|$)/gu;
+  const filePattern = /(^|\s)\[((?:\\.|[^\]\n])*)\]\(([^)\s]+)\)(?=\s|$)/gu;
   for (const match of value.matchAll(filePattern)) {
     const source = match[0];
     const prefix = match[1] ?? "";
     let path = match[3] ?? "";
     try { path = decodeURIComponent(path); } catch { continue; }
-    if (!path || text(match[2]) !== basename(path)) continue;
+    const unescapedLabel = text(match[2]).replace(/\\([[\]\\])/gu, "$1");
+    if (!path || unescapedLabel !== basename(path)) continue;
     const start = (match.index ?? 0) + prefix.length;
     const end = start + source.length - prefix.length;
     if (!hasCommittedBoundary(end)) continue;
@@ -190,7 +211,7 @@ export function removeComposerContextOnce(value: string, source: string, seriali
   if (!source) return { text: value, context: serializedContext };
   const idx = value.indexOf(source);
   const nextText = idx >= 0 ? `${value.slice(0, idx)}${value.slice(idx + source.length)}` : value;
-  const nextContext = pruneComposerContext(nextText, serializedContext);
+  const nextContext = pruneComposerContext(nextText, serializedContext, true);
   return { text: nextText, context: nextContext };
 }
 
@@ -351,7 +372,11 @@ export function parseNativeComposerEvent(value: string, currentContext = "") {
     ];
     const deduped = [...new Map(records.map((entry) => [text(entry.contextId), entry])).values()];
     if (!Array.isArray(nativeState.records)) {
-      context = deduped.length > 0
+      const hasEditorLabels =
+        existing?.editorLabels &&
+        typeof existing.editorLabels === "object" &&
+        Object.keys(record(existing.editorLabels)).length > 0;
+      context = deduped.length > 0 || hasEditorLabels
         ? JSON.stringify({ ...(existing ?? {}), version: 1, records: deduped })
         : "";
     }

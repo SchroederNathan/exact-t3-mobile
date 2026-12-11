@@ -225,6 +225,7 @@ export function composerSources(boundary: ComposerSourcesBoundary) {
             .flatMap((entry) => entry.threads(0))
             .filter((thread) => thread.id !== id)
             .filter((thread) => !query || thread.title.toLocaleLowerCase().includes(query.toLocaleLowerCase()))
+            .slice(0, 20)
             .map((thread) => threadContextRow(thread))
             .filter((entry): entry is NonNullable<typeof entry> => entry !== null);
           const environments = sources

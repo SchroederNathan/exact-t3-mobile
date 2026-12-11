@@ -4926,15 +4926,17 @@ export class DirectSession {
         now > 0 && cached.hasSnooze ? status(thread, now) : cached.baseStatus;
       let isWorking = cached.rawWorking;
       const graceEligible = !cached.settled && (rowStatus === "" || rowStatus === "Done");
-      if (cached.rawWorking) {
-        this.previouslyWorking.add(id);
-        this.workingExitGrace.delete(id);
-      } else if (this.previouslyWorking.has(id)) {
-        this.previouslyWorking.delete(id);
-        if (now > 0 && graceEligible) {
-          this.workingExitGrace.set(id, { exitedAt: clockNow, returnAt: clockNow });
-        } else {
+      if (now > 0) {
+        if (cached.rawWorking) {
+          this.previouslyWorking.add(id);
           this.workingExitGrace.delete(id);
+        } else if (this.previouslyWorking.has(id)) {
+          this.previouslyWorking.delete(id);
+          if (graceEligible) {
+            this.workingExitGrace.set(id, { exitedAt: clockNow, returnAt: clockNow });
+          } else {
+            this.workingExitGrace.delete(id);
+          }
         }
       }
       const grace = this.workingExitGrace.get(id);

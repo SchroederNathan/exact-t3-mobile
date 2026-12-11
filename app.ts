@@ -2409,7 +2409,7 @@ const sources: Sources = {
       else if (field === "defaultWorkspaceMode") patch = { defaultWorkspaceMode: value };
       else if (field === "linkedEnvironmentsEnabled") patch = { linkedEnvironmentsEnabled: value === "true" };
       else if (field === "ghqCloneLayout") patch = { ghqCloneLayout: value === "true" };
-      else if (field === "worktreeBranchPrefix") patch = { worktreeBranchPrefix: value };
+      else if (field === "worktreeBranchPrefix") patch = { worktrees: { branchPrefix: value }, worktreeBranchPrefix: value };
       else return { ok: false, error: "Unsupported setting." };
       await awaitReply(session.updateServerSettings(patch), native);
       return { ok: true, error: "" };
