@@ -89,7 +89,7 @@ members T3Code
           addNavigating = ""
           addFlow = AddFlow(addFlow, previousPath=addFlow.path, path=reply.path, pathEdited=true)
       case none
-        nav = nav
+        addNavigating = ""
 
   action submitAddRepository
     if not addSubmitting and addView.repository.buttonEnabled
@@ -142,7 +142,8 @@ members T3Code
           send taskPrefsSaved = rememberTaskProject(reply.environmentId, reply.projectId)
           if here
             blur()
-            nav = replace(go(split ? threadNav : nav, path("thread", addFlow.draftKey)), path("thread", reply.key))
+            let root = split ? go(select(threadNav, "threadDetail"), "/detail") : go(nav, "/")
+            nav = push(root, path("thread", reply.key))
       case none
         nav = nav
 
@@ -176,6 +177,6 @@ members T3Code
           taskAlertBody = reply.error
           showModal("task-alert")
         else if reply.removed and activeDraftKey != "" and stampProject(threadDraft(savedDrafts, draftEdits, activeDraftKey)) == reply.projectId
-          nav = go(split ? threadNav : nav, "/")
+          nav = split ? go(select(threadNav, "threadDetail"), "/detail") : go(nav, "/")
       case none
         nav = nav

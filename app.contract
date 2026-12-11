@@ -2251,7 +2251,18 @@ component T3Code
     nav = threadRoute.name == "terminal" ? replace(base, path("terminal", id, next)) : push(base, path("terminal", id, next))
 
   action closeTerminal
-    nav = back(nav)
+    match terminalClosed
+      case some(reply)
+        if reply.ok
+          nav = back(nav)
+        else
+          taskAlertTitle = "Could not close terminal"
+          taskAlertBody = reply.error != "" ? reply.error : "The terminal session could not be closed."
+          showModal("task-alert")
+      case none
+        taskAlertTitle = "Could not close terminal"
+        taskAlertBody = "The terminal session could not be closed."
+        showModal("task-alert")
 
   action editTerminalInput(value: string)
     terminalInput = value

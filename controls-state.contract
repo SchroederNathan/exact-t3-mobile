@@ -142,4 +142,5 @@ members T3Code
             answeredQuestionKeys = answeredQuestionKeys.concat([reply.key])
           questionDrafts = questionDrafts.filter(draft => reply.drafts.filter(sentDraft => sentDraft.key == draft.key and sentDraft.questionId == draft.questionId and sentDraft.revision == draft.revision).length == 0)
       case none
-        sendingControls = sendingControls
+        if not pending(controlSent)
+          sendingControls = []
