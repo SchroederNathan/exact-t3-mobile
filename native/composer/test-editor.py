@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Run the production UIKit composer in an isolated simulator with a small seam stub."""
+import json
 import pathlib
 import plistlib
 import subprocess
@@ -12,6 +13,29 @@ def run(args, **kwargs):
     return subprocess.run([str(arg) for arg in args], check=True, **kwargs)
 
 
+def pick_simulator_spec():
+    data = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "-j", "runtimes", "devicetypes"], text=True))
+    runtimes = [r for r in data.get("runtimes", []) if r.get("isAvailable") and "iOS" in r.get("identifier", "")]
+    if not runtimes:
+        raise RuntimeError("No available iOS simulator runtime found")
+    runtimes.sort(
+        key=lambda r: (
+            tuple(int(part) for part in str(r.get("version", "0")).split(".") if part.isdigit()),
+            len(r.get("supportedDeviceTypes", [])),
+        ),
+        reverse=True,
+    )
+    for runtime in runtimes:
+        supported = [
+            d for d in runtime.get("supportedDeviceTypes", [])
+            if d.get("productFamily") == "iPhone" and "iPhone" in d.get("identifier", "")
+        ]
+        if supported:
+            preferred = next((d for d in supported if "Pro" in d.get("name", "")), supported[-1])
+            return preferred["identifier"], runtime["identifier"]
+    raise RuntimeError("No compatible iPhone simulator device type and runtime found")
+
+
 with tempfile.TemporaryDirectory(prefix="exact-composer-probe-") as temporary:
     app = pathlib.Path(temporary) / "ComposerProbe.app"
     app.mkdir()
@@ -20,7 +44,8 @@ with tempfile.TemporaryDirectory(prefix="exact-composer-probe-") as temporary:
     sdk = subprocess.check_output(["xcrun", "--sdk", "iphonesimulator", "--show-sdk-path"], text=True).strip()
     run(["xcrun", "--sdk", "iphonesimulator", "swiftc", "-target", "arm64-apple-ios17.0-simulator", "-sdk", sdk, ROOT / "native/composer/tests/EditorProbe.swift", ROOT / "modules/apple/ComposerEditor.swift", ROOT / "modules/apple/ComposerClipboard.swift", ROOT / "modules/apple/ComposerMetrics.swift", "-o", app / "ComposerProbe"])
     run(["codesign", "--force", "--sign", "-", app])
-    simulator = subprocess.check_output(["xcrun", "simctl", "create", "Exact Composer Probe", "com.apple.CoreSimulator.SimDeviceType.iPhone-17e", "com.apple.CoreSimulator.SimRuntime.iOS-27-2"], text=True).strip()
+    device_type, runtime = pick_simulator_spec()
+    simulator = subprocess.check_output(["xcrun", "simctl", "create", "Exact Composer Probe", device_type, runtime], text=True).strip()
     try:
         run(["xcrun", "simctl", "boot", simulator])
         run(["xcrun", "simctl", "bootstatus", simulator, "-b"], capture_output=True)
