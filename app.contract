@@ -27,6 +27,11 @@ keyframes undoArrival
 keyframes undoDeparture
   to opacity=0
 
+shape AppDelivery
+  version: string
+  buildNumber: string
+  production: bool
+
 shape UndoViewport
   prefersReducedMotion: bool
   horizontalViewportSegments: number
@@ -948,6 +953,11 @@ component T3Code
   state composerWide = false
   state composerThumbnailLimit = 1
   state reviewRetry = 0
+  state linkedFileRetry = 0
+  state showLicenses = false
+  state gitNoticeTitle = ""
+  state gitNoticeDescription = ""
+  resource appDelivery = exactDelivery() as shape AppDelivery else empty()
   state terminalClock = 0
   state terminalFontSize = 10.5 persist
   state composerReturnBehavior = "send" persist
@@ -962,7 +972,7 @@ component T3Code
   state observedBlocks: BlockRef[] = []
   state wrappedCodes: BlockRef[] = []
   mutation markdownLink as shape MarkdownLink then afterMarkdownLink
-  resource linkedFile = loadLinkedFile(threadRoute.name == "linkedFile" ? threadRoute.params.id : "", threadRoute.name == "linkedFile" ? threadRoute.params.file : "", threadRoute.name == "linkedFile" ? threadRoute.params.line : "0", threadRoute.name == "linkedFile" ? threadRoute.params.column : "0", newTask.environmentId, newTask.cwd) as shape FilePreview else empty()
+  resource linkedFile = loadLinkedFile(threadRoute.name == "linkedFile" ? threadRoute.params.id : "", threadRoute.name == "linkedFile" ? threadRoute.params.file : "", threadRoute.name == "linkedFile" ? threadRoute.params.line : "0", threadRoute.name == "linkedFile" ? threadRoute.params.column : "0", newTask.environmentId, newTask.cwd, linkedFileRetry) as shape FilePreview else empty()
   derive markdownLinkError = failed(markdownLink) ? "This link could not be opened." : match markdownLink { case some(link) => link.originRoute == `${threadRoute.id}` ? link.error : "", case none => "" }
   resource savedDrafts = loadDrafts() as shape ThreadDraft[] else empty()
   mutation savedDraft as shape DraftReceipt queue then afterDraftSave
@@ -2219,7 +2229,17 @@ component T3Code
 
 
   action loadInspector
-    send inspected = inspectThread(current.params.id, current.params.kind, inspectorPath, newTask.environmentId, newTask.cwd)
+    if threadRoute.name == "inspector"
+      send inspected = inspectThread(threadRoute.params.id, threadRoute.params.kind, inspectorPath, newTask.environmentId, newTask.cwd)
+
+  action retryLinkedFile
+    linkedFileRetry = linkedFileRetry + 1
+
+  action toggleLicenses
+    showLicenses = not showLicenses
+
+  action confirmClearClientCache
+    showModal("clear-cache-confirm")
 
   action openTerminal(id: string, terminalId: string)
     let base = split ? threadNav : nav
@@ -2848,6 +2868,8 @@ component T3Code
 
   action openGitOverview
     if activeThreadId != "" and activeThreadHasMessage
+      gitNoticeTitle = ""
+      gitNoticeDescription = ""
       gitNewBranch = ""
       gitWorktreeBase = gitStatus.refName == "" ? "main" : gitStatus.refName
       gitWorktreeBranch = ""
@@ -2902,8 +2924,13 @@ component T3Code
     if gitError == ""
       gitCommitMessage = ""
       gitExcludedFiles = []
+      gitNoticeTitle = match gitActionResult { case some(reply) => reply.ok ? reply.result.toastTitle : "", case none => "" }
+      gitNoticeDescription = match gitActionResult { case some(reply) => reply.ok ? reply.result.toastDescription : "", case none => "" }
       if threadRoute.name == "gitCommit"
         nav = back(nav)
+    else
+      gitNoticeTitle = ""
+      gitNoticeDescription = ""
 
   action openLinkedPullRequest(url: string, number: number)
     match first(pullRequests.items.filter(item => (number > 0 and item.number == number and (url == "" or item.url == url)) or (url != "" and item.url == url)))
@@ -3446,8 +3473,11 @@ component T3Code
                             text "Client" font-size=16 font-weight=500
                             text "T3 Code Exact" font-size=15 color="muted"
                           row align-items="center" justify-content="space-between" min-height=56 padding="12px 16px" border-bottom="1px solid row-separator"
+                            text "Version" font-size=16 font-weight=500
+                            text (appDelivery.version != "" ? (appDelivery.buildNumber != "" ? `${appDelivery.version} (${appDelivery.buildNumber})` : appDelivery.version) : "Development") font-size=15 color="muted" font-variant-numeric="tabular-nums" testId="about-version"
+                          row align-items="center" justify-content="space-between" min-height=56 padding="12px 16px" border-bottom="1px solid row-separator"
                             text "Platform" font-size=16 font-weight=500
-                            text (device.kind == "web" ? "Web" : split ? "iOS Split" : "iOS") font-size=15 color="muted"
+                            text `${device.kind == "web" ? "Web" : split ? "iOS Split" : "iOS"}${appDelivery.production ? "" : " · Dev"}` font-size=15 color="muted"
                           row align-items="center" justify-content="space-between" min-height=56 padding="12px 16px"
                             text "Connected environments" font-size=16 font-weight=500
                             text `${catalog.environments.filter(env => env.status == "Connected").length} of ${catalog.environments.length}` font-size=15 color="muted" font-variant-numeric="tabular-nums"
@@ -3459,8 +3489,25 @@ component T3Code
                               text "Cached thread snapshots" font-size=16 font-weight=500
                               text `${settingsOverview.cachedEnvironments} environment${settingsOverview.cachedEnvironments == 1 ? "" : "s"}` font-size=13 color="muted"
                             text storageBytesLabel(settingsOverview.cachedShellSizeBytes) font-size=15 color="muted" font-variant-numeric="tabular-nums"
-                          button press=clearClientCacheAction disabled=pending(clearedCache) appearance="none" width="100%" min-height=56 padding="12px 16px" display="flex" align-items="center" justify-content="center" color="danger" font-size=16 font-weight=600 testId="about-clear-cache"
+                          button press=confirmClearClientCache disabled=pending(clearedCache) appearance="none" width="100%" min-height=56 padding="12px 16px" display="flex" align-items="center" justify-content="center" color="danger" font-size=16 font-weight=600 testId="about-clear-cache"
                             text (pending(clearedCache) ? "Clearing…" : "Clear cached snapshots")
+                      column gap=8
+                        text "Acknowledgements" font-size=14 line-height="20px" color="muted" padding="0 8px"
+                        column border-radius=24 background-color="card" overflow="hidden"
+                          button press=toggleLicenses appearance="none" width="100%" box-sizing="border-box" display="flex" align-items="center" justify-content="space-between" gap=12 min-height=56 padding="12px 16px" border-bottom=(showLicenses ? "1px solid row-separator" : "none") color="foreground" text-align="left" aria-expanded=showLicenses testId="about-licenses-toggle"
+                            text "Open-source licenses" font-size=16 font-weight=500
+                            image (showLicenses ? "symbol:icon.disclose-up" : "symbol:icon.disclose-down") width=12 height=12 color="chevron"
+                          if showLicenses
+                            column gap=10 padding="12px 16px" testId="about-licenses-body"
+                              column gap=2
+                                text "React Native Enriched Markdown" font-size=14 font-weight=600
+                                text "MIT License · Copyright (c) 2025 Software Mansion" font-size=13 color="muted"
+                              column gap=2
+                                text "Tree-sitter & 18 language grammars" font-size=14 font-weight=600
+                                text "MIT / Apache-2.0 Licenses · bundled syntax highlighting runtime and parsers" font-size=13 color="muted"
+                              column gap=2
+                                text "DM Sans" font-size=14 font-weight=600
+                                text "SIL Open Font License 1.1 · Colophon Foundry" font-size=13 color="muted"
                       if settingsActionNotice != ""
                         text settingsActionNotice font-size=14 color="muted" padding="0 8px" testId="about-notice"
               if e.name == "settingsArchive"
@@ -4181,9 +4228,16 @@ component T3Code
                   header
                     text e.params.file role="heading" aria-level=2
                   if pending(linkedFile)
-                    text "Loading…" color="muted" padding=16
+                    row align-items="center" gap=8 padding=16
+                      progress width=16 height=16
+                      text "Loading…" color="muted"
                   else if failed(linkedFile) or linkedFile.error != ""
-                    text (failed(linkedFile) ? "This file could not be opened." : linkedFile.error) color="danger" padding=16 testId="linked-file-error"
+                    column padding=16 gap=10 align-items="flex-start"
+                      text (failed(linkedFile) ? "This file could not be opened." : linkedFile.error) color="danger" testId="linked-file-error"
+                      button press=retryLinkedFile buttonStyle="bordered" min-height=44 testId="linked-file-retry"
+                        text "Retry"
+                  else if linkedFile.lines.length == 0
+                    text "This file is empty." color="muted" padding=16 testId="linked-file-empty"
                   else
                     list id="linked-file-lines" appearance="none" virtualized=true flex=1 min-height=0 estimated-item-height=23 padding="12px 0"
                       for line in linkedFile.lines key=line.id
@@ -4261,12 +4315,17 @@ component T3Code
                           case none
                             view
                     if pending(inspected)
-                      text "Loading…" color="muted"
+                      row align-items="center" gap=8 padding="12px 0"
+                        progress width=16 height=16
+                        text "Loading…" color="muted"
                     else
                       match inspected
                         case some(result)
                           if result.error != ""
-                            text result.error color="-exact-system-red"
+                            column gap=10 align-items="flex-start" padding="12px 0"
+                              text result.error color="danger" testId="inspector-error"
+                              button press=loadInspector buttonStyle="bordered" min-height=44 testId="inspector-retry"
+                                text "Retry"
                           else
                             column gap=10
                               text result.title font-size=21 font-weight=700
@@ -4280,7 +4339,10 @@ component T3Code
                                       if item.detail != ""
                                         text item.detail font-size=13 color="muted"
                         case none
-                          view
+                          column gap=10 align-items="flex-start" padding="12px 0"
+                            text "Nothing loaded yet." color="muted" testId="inspector-empty"
+                            button press=loadInspector buttonStyle="bordered" min-height=44 testId="inspector-retry"
+                              text "Reload"
               if e.name == "gitOverview"
                 column navigationKey=`${e.id}` navigationScroll="git-overview" navigationPresentation="modal" navigationDetent="75% large" navigationInitialDetent="75%" navigationGrabber="visible" background-color="screen" position="absolute" inset=0 display="flex" flex-direction="column"
                   header
@@ -4293,12 +4355,22 @@ component T3Code
                       image "symbol:sf/arrow.clockwise"
                   scroll id="git-overview" flex=1 min-height=0 padding=16
                     if gitError != ""
-                      text gitError color="danger" padding-bottom=12 testId="git-overview-error"
-                    if pending(gitStatus)
+                      row role="alert" padding="10px 12px" margin-bottom=12 border-radius=12 background-color="danger-fill" border="1px solid danger-edge"
+                        text gitError color="danger" font-size=13 testId="git-overview-error"
+                    if gitNoticeTitle != ""
+                      column role="status" aria-live="polite" gap=2 padding="10px 12px" margin-bottom=12 border-radius=12 background-color="card" border="1px solid border-subtle" testId="git-overview-notice"
+                        text gitNoticeTitle color="status-done" font-size=14 font-weight=600
+                        if gitNoticeDescription != ""
+                          text gitNoticeDescription color="muted" font-size=13
+                    if pending(gitStatus) and not gitStatus.isRepo and gitStatus.refName == ""
                       row align-items="center" gap=8 padding=12
                         progress width=18 height=18
                         text "Checking repository status…" color="muted" testId="git-overview-loading"
                     else
+                      if pending(gitStatus)
+                        row align-items="center" gap=8 padding-bottom=10
+                          progress width=14 height=14
+                          text "Refreshing status…" font-size=13 color="muted" testId="git-overview-refreshing"
                       section
                         text "Source control" font-size=17 font-weight=700 padding-bottom=4
                         if gitStatus.workingFiles.length > 0
@@ -4381,7 +4453,7 @@ component T3Code
                     if gitStatus.isDefaultRef
                       text "You’re on the default branch. You can create a new branch when committing." color="status-warning" padding-bottom=12 testId="git-default-branch"
                     text "Commit message" font-weight=500
-                    input value=gitCommitMessage input=editGitCommitMessage placeholder="Describe your changes…" aria-label="Commit message" testId="git-commit-message" min-height=90 padding=12 background-color="card" border-radius=12
+                    textarea value=gitCommitMessage input=editGitCommitMessage placeholder="Describe your changes…" aria-label="Commit message" rows=4 field-sizing="content" width="100%" box-sizing="border-box" testId="git-commit-message" min-height=96 padding=12 background-color="card" border="1px solid border-subtle" border-radius=12 font-size=15
                     text "Leave empty to generate a message automatically." font-size=13 color="muted" padding-bottom=12
                     text "Changed files" font-weight=700
                     row align-items="center" justify-content="space-between" gap=10
@@ -5255,6 +5327,12 @@ component T3Code
           text "Cancel"
         button press=confirmPullAction destructive=(pullConfirmAction == "close") commandfor="pull-action-confirm" command="close" testId="pull-action-confirm-ok"
           text (pullConfirmAction == "close" ? "Close pull request" : pullConfirmMethod == "squash" ? "Squash and merge" : "Merge pull request")
+      dialog id="clear-cache-confirm" role="alertdialog" aria-label="Clear cached snapshots?"
+        text "Cached thread lists on this device will be removed and reloaded from your connected environments."
+        button commandfor="clear-cache-confirm" command="close" testId="about-clear-cache-cancel"
+          text "Cancel"
+        button press=clearClientCacheAction destructive=true commandfor="clear-cache-confirm" command="close" testId="about-clear-cache-confirm"
+          text "Clear cache"
       column id="terminal-menu" popover="auto" role="menu" aria-label="Terminal"
         for script in terminalMenu.scripts key=script.id
           button role="menuitem" press=runTerminalScript(activeThreadId, script.id) popovertarget="terminal-menu" popovertargetaction="hide" disabled=(not terminalMenu.canOperate)
