@@ -29,6 +29,7 @@ keyframes undoDeparture
 
 shape UndoViewport
   prefersReducedMotion: bool
+  horizontalViewportSegments: number
 
 routes nav
   tab threads "/"
@@ -1695,6 +1696,7 @@ component T3Code
   state undoAccessKey = ""
   state undoingPin = false
   resource undoViewport = exactViewport() as shape UndoViewport
+  derive usageFolded = undoViewport.horizontalViewportSegments == 2
   mutation snoozeRestored as shape Reply then afterSnoozeRestored
   action afterSnoozeRestored
     match snoozeRestored
@@ -4819,36 +4821,51 @@ component T3Code
                       button press=refreshUsage buttonStyle="glass" aria-label="Refresh usage" testId="usage-refresh" disabled=(usageView == "Limits" ? pending(refreshedLimits) : pending(usageReport))
                         image "symbol:refresh"
                   scroll id="usage" resize=measureUsage flex=1 min-height=0 background-color="screen"
-                    column padding="16px 20px 0" width="100%" max-width="67.5rem" box-sizing="border-box" align-self="center"
-                      if usageWide
-                        row align-items="center" gap=12 width="100%" box-sizing="border-box"
-                          if usageView == "Limits"
-                            view flex=1
-                          else
-                            row role="radiogroup" aria-label="Usage period" flex=1 box-sizing="border-box"
+                    if usageFolded
+                      row align-items="center" width="100%" padding-top=16 box-sizing="border-box"
+                        column width="env(viewport-segment-width 0 0)" flex-shrink=0 padding="0 20px" box-sizing="border-box" min-width=0
+                          if usageView != "Limits"
+                            row role="radiogroup" aria-label="Usage period" width="100%" min-width=0 box-sizing="border-box"
                               for days in [1, 7, 30, 90] key=days
-                                button role="radio" press=selectUsageDays(days) aria-checked=(usageDays == days) aria-label=(days == 1 ? "Past 24 hours" : `Past ${days} days`) testId=`usage-period-${days}` flex=1
+                                button role="radio" press=selectUsageDays(days) aria-checked=(usageDays == days) aria-label=(days == 1 ? "Past 24 hours" : `Past ${days} days`) testId=`usage-period-${days}` flex=1 min-width=0
                                   text (days == 1 ? "24h" : `${days}d`)
-                          row role="radiogroup" aria-label="Usage view" flex=1 box-sizing="border-box"
+                        view width="calc(env(viewport-segment-left 1 0) - env(viewport-segment-width 0 0))" flex-shrink=0
+                        column flex=1 min-width=0 padding="0 20px" box-sizing="border-box"
+                          row role="radiogroup" aria-label="Usage view" width="100%" min-width=0 box-sizing="border-box"
                             for metric in ["Cost", "Tokens", "Limits"] key=metric
-                              button role="radio" aria-checked=(usageView == metric) press=selectUsageView(metric) testId=`usage-view-${metric}` flex=1
+                              button role="radio" aria-checked=(usageView == metric) press=selectUsageView(metric) testId=`usage-view-${metric}` flex=1 min-width=0
                                 text metric
-                      else
-                        row role="radiogroup" aria-label="Usage view" width="100%" box-sizing="border-box"
-                          for metric in ["Cost", "Tokens", "Limits"] key=metric
-                            button role="radio" aria-checked=(usageView == metric) press=selectUsageView(metric) testId=`usage-view-${metric}` flex=1
-                              text metric
+                    else
+                      column padding="16px 20px 0" width="100%" max-width="67.5rem" min-width=0 box-sizing="border-box" align-self="center"
+                        if usageWide
+                          row align-items="center" gap=12 width="100%" min-width=0 box-sizing="border-box"
+                            if usageView == "Limits"
+                              view flex=1
+                            else
+                              row role="radiogroup" aria-label="Usage period" flex=1 min-width=0 box-sizing="border-box"
+                                for days in [1, 7, 30, 90] key=days
+                                  button role="radio" press=selectUsageDays(days) aria-checked=(usageDays == days) aria-label=(days == 1 ? "Past 24 hours" : `Past ${days} days`) testId=`usage-period-${days}` flex=1 min-width=0
+                                    text (days == 1 ? "24h" : `${days}d`)
+                            row role="radiogroup" aria-label="Usage view" flex=1 min-width=0 box-sizing="border-box"
+                              for metric in ["Cost", "Tokens", "Limits"] key=metric
+                                button role="radio" aria-checked=(usageView == metric) press=selectUsageView(metric) testId=`usage-view-${metric}` flex=1 min-width=0
+                                  text metric
+                        else
+                          row role="radiogroup" aria-label="Usage view" width="100%" min-width=0 box-sizing="border-box"
+                            for metric in ["Cost", "Tokens", "Limits"] key=metric
+                              button role="radio" aria-checked=(usageView == metric) press=selectUsageView(metric) testId=`usage-view-${metric}` flex=1 min-width=0
+                                text metric
                     if failed(environmentState) or displayEnvironments.length == 0
-                      column padding="64px 21px" align-items="center"
+                      column width="100%" min-width=0 box-sizing="border-box" padding=(usageFolded ? "64px 21px 64px calc(env(viewport-segment-left 1 0, 0px) + 21px)" : "64px 21px") align-items="center"
                         text (failed(environmentState) ? "Can’t load environments." : not environmentState.loaded or pending(environmentState) or pending(catalog) ? "Loading environments…" : usageView == "Limits" ? "Select an environment to see limits." : "Connect an environment to see usage.") testId="usage-status" font="-exact-body" text-align="center" color="muted"
                     else if usageView == "Limits"
                       UsageLimitsView(providers=usageLimitProviders, wide=usageWide, barWidth=limitBarWidth, hasConnected=hasConnectedUsageEnv, refreshError=usageLimitsError, measureBar=measureLimitBar, openAccount=openLimitAccount)
                     else
-                      column padding="24px 20px 128px" width="100%" max-width="67.5rem" box-sizing="border-box" align-self="center" gap=20
-                        if not usageWide
-                          row role="radiogroup" aria-label="Usage period" width="100%" box-sizing="border-box"
+                      column padding="24px 20px 128px" width="100%" max-width="67.5rem" min-width=0 box-sizing="border-box" align-self="center" gap=20
+                        if not usageWide and not usageFolded
+                          row role="radiogroup" aria-label="Usage period" width="100%" min-width=0 box-sizing="border-box"
                             for days in [1, 7, 30, 90] key=days
-                              button role="radio" press=selectUsageDays(days) aria-checked=(usageDays == days) aria-label=(days == 1 ? "Past 24 hours" : `Past ${days} days`) testId=`usage-period-${days}` flex=1
+                              button role="radio" press=selectUsageDays(days) aria-checked=(usageDays == days) aria-label=(days == 1 ? "Past 24 hours" : `Past ${days} days`) testId=`usage-period-${days}` flex=1 min-width=0
                                 text (days == 1 ? "24h" : `${days}d`)
                         if pending(usageReport) and not usageReport.hasData
                           text "Scanning provider transcripts…" padding="48px 0" color="muted" text-align="center" testId="usage-loading"
