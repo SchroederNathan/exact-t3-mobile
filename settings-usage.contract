@@ -24,6 +24,7 @@ shape LimitWindow
   paceStatus: string
   paceLabel: string
   pacePercent: number
+  runwayLabel: string
   nextRefillLabel: string
   columns: LimitColumn[]
 
@@ -88,6 +89,7 @@ shape MergedUsage
   costByType: UsageMixSegment[]
   costBySpeed: UsageMixSegment[]
   speedPremium: string
+  efficiencyNote: string
   modelsByCost: UsageModelRow[]
   modelsByTokens: UsageModelRow[]
 
@@ -268,6 +270,8 @@ component UsageLimitsView
                     text window.paceLabel font-size=12 line-height="16px" color="foreground-tertiary" flex-shrink=0 testId=`limit-pace-${provider.id}-${window.id}`
                 if window.paceLabel != "" and wide
                   text window.paceLabel font-size=12 line-height="16px" color="foreground-tertiary" testId=`limit-pace-${provider.id}-${window.id}`
+                if window.runwayLabel != ""
+                  text window.runwayLabel font-size=12 line-height="16px" color="status-warning" font-variant-numeric="tabular-nums" testId=`limit-runway-${provider.id}-${window.id}`
                 if window.nextRefillLabel != ""
                   row align-items="center" gap=4 padding-top=2
                     image "symbol:refresh" width=11 height=11 color="muted" flex-shrink=0
@@ -452,6 +456,10 @@ component UsageCostDashboard
             UsageChart(data=usage.chart, metric=metric, environment="merged", native=native, wide=wide, unpriced=(not usage.priced))
         if not wide and providers.length > 0
           UsageProviderListCard(rows=providers, compact=false)
+        if usage.efficiencyNote != ""
+          row align-items="center" gap=8 padding="10px 14px" border-radius=16 background-color="card" border="1px solid border-subtle" testId="usage-efficiency-note"
+            image "symbol:sparkles" width=14 height=14 color="primary-text" flex-shrink=0
+            text usage.efficiencyNote font-size=13 line-height="18px" color="muted" flex=1 min-width=0
         if usage.totals.length > 0
           column gap=8
             text "Totals" font-size=14 line-height="20px" color="muted" padding="0 8px"

@@ -315,6 +315,7 @@ export interface MergedUsageView {
     percent: number;
   }>;
   speedPremium: string;
+  efficiencyNote: string;
   modelsByCost: Array<{
     key: string;
     provider: string;
@@ -357,6 +358,7 @@ export function emptyMergedUsage(error = ""): MergedUsageView {
     costByType: [],
     costBySpeed: [],
     speedPremium: "",
+    efficiencyNote: "",
     modelsByCost: [],
     modelsByTokens: [],
   };
@@ -741,6 +743,18 @@ export function mergeEnvironmentUsage(
       };
     });
 
+  let efficiencyNote = "";
+  if (costUsd > 0 && speedCost.premium > 0 && speedCost.premium / costUsd >= 0.15) {
+    efficiencyNote = `Fast mode added ${formatUsd(speedCost.premium)} (${formatSharePercent(speedCost.premium / costUsd)} of spend).`;
+    if (cacheSavingsUsd >= 1) {
+      efficiencyNote += ` Prompt caching saved ${formatUsd(cacheSavingsUsd)}.`;
+    }
+  } else if (observedInput >= 100_000 && cachedShare < 0.25 && costUsd >= 1) {
+    efficiencyNote = `Only ${formatSharePercent(cachedShare)} of input tokens hit prompt cache; keeping sessions warm can lower cost.`;
+  } else if (cacheSavingsUsd >= 1 && costUsd > 0) {
+    efficiencyNote = `Prompt caching saved ${formatUsd(cacheSavingsUsd)} (${formatSharePercent(cachedShare)} cache hit rate).`;
+  }
+
   return {
     hasData: true,
     error: "",
@@ -764,6 +778,7 @@ export function mergeEnvironmentUsage(
     costByType,
     costBySpeed,
     speedPremium: hasSpeedMix && speedCost.premium > 0 ? `${formatUsd(speedCost.premium)} premium` : "",
+    efficiencyNote,
     modelsByCost,
     modelsByTokens,
   };
