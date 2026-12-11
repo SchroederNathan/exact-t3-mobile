@@ -2402,9 +2402,8 @@ component T3Code
       builtSidebarTabs = builtSidebarTabs.concat([name])
       nav = select(nav, name)
     else if split and name == "settings"
-      let target = select(settingsNav, "settingsDetail")
       let page = lastSettingsPage != "" ? lastSettingsPage : "/environments"
-      nav = depth(target) == 1 ? push(target, page) : target
+      nav = depth(settingsNav) == 1 ? push(settingsNav, page) : settingsNav
     else
       nav = select(nav, split and name == "threads" ? "threadDetail" : split and name == "pullRequests" ? "pullRequestDetail" : split and name == "settings" ? "settingsDetail" : name)
 
@@ -2687,7 +2686,7 @@ component T3Code
 
   action addEnvironment
     pairErrorDismissed = true
-    nav = split ? push(select(settingsNav, "settingsDetail"), "/environments/new") : push(nav, "/environments/new")
+    nav = split ? push(settingsNav, "/environments/new") : push(nav, "/environments/new")
 
   action addEnvironmentFromHome
     pairErrorDismissed = true
@@ -2761,8 +2760,7 @@ component T3Code
       sidebarHidden = true
     let url = path("pullRequest", projectId, `${number}`)
     if split
-      let base = select(pullNav, "pullRequestDetail")
-      nav = depth(base) == 2 and top(base).name == "pullRequest" ? replace(base, url) : push(go(base, "/pulls/detail"), url)
+      nav = depth(pullNav) == 2 and top(pullNav).name == "pullRequest" ? replace(pullNav, url) : push(go(select(pullNav, "pullRequestDetail"), "/pulls/detail"), url)
     else
       nav = push(nav, url)
 
@@ -2785,8 +2783,7 @@ component T3Code
     if not split and query != ""
       query = ""
     if split
-      let base = select(threadNav, "threadDetail")
-      nav = depth(base) == 2 and top(base).name == "thread" ? replace(base, url) : push(go(base, "/detail"), url)
+      nav = depth(threadNav) == 2 and top(threadNav).name == "thread" ? replace(threadNav, url) : push(go(select(threadNav, "threadDetail"), "/detail"), url)
     else
       nav = go(nav, url)
 
