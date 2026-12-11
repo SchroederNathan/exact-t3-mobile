@@ -5514,8 +5514,8 @@ component T3Code
           text "More"
           text (not activeThreadHasMessage ? "Available after the first message" : "Branches, worktrees, links, and repository details")
       row role="tablist" aria-label="Workspace" testId="tabs" padding-right=(device.kind == "web" and visibleTab == "threads" ? 64 : 0) display=(device.rail or (atRoot and device.kind == "web") ? "flex" : "none")
-        button role="tab" aria-label="Chats" aria-controls="panel-threads" aria-selected=(nav.tab == "threads") press=selectTab("threads") testId="tab-threads" flex=1 min-width=0
-          image (device.kind == "web" ? "symbol:messages" : "symbol:sf/text.bubble")
+        button role="tab" appearance="none" aria-label="Chats" aria-controls="panel-threads" aria-selected=(nav.tab == "threads") press=selectTab("threads") testId="tab-threads" flex=1 min-width=0 display="flex" flex-direction="column" justify-content="center" align-items="center" padding="0 8px" gap=3 border="none" background-color="transparent" color=(visibleTab == "threads" ? "tab-selected" : "tab-muted") font-size="0.75rem" font-weight=500
+          image (device.kind == "web" ? "symbol:messages" : "symbol:sf/text.bubble") width=20 height=20 color=(visibleTab == "threads" ? "tab-selected" : "tab-muted")
           text "Chats" max-width="100%" line-clamp=1
         button role="tab" aria-controls="panel-threadDetail" aria-selected=(nav.tab == "threadDetail") press=selectTab("threadDetail") testId="tab-threadDetail" display="none"
           image "symbol:sf/text.bubble"
@@ -5533,11 +5533,11 @@ component T3Code
         button role="tab" aria-controls="panel-pullRequestDetail" aria-selected=(nav.tab == "pullRequestDetail") press=selectTab("pullRequestDetail") testId="tab-pullRequestDetail" display="none"
           image "assets/pull-request.png"
           text "Pull Request"
-        button role="tab" aria-label="Usage" aria-controls="panel-usage" aria-selected=(nav.tab == "usage") press=selectTab("usage") testId="tab-usage" flex=1 min-width=0
-          image (device.kind == "web" ? "symbol:chart" : "symbol:sf/chart.bar.xaxis")
+        button role="tab" appearance="none" aria-label="Usage" aria-controls="panel-usage" aria-selected=(nav.tab == "usage") press=selectTab("usage") testId="tab-usage" flex=1 min-width=0 display="flex" flex-direction="column" justify-content="center" align-items="center" padding="0 8px" gap=3 border="none" background-color="transparent" color=(visibleTab == "usage" ? "tab-selected" : "tab-muted") font-size="0.75rem" font-weight=500
+          image (device.kind == "web" ? "symbol:chart" : "symbol:sf/chart.bar.xaxis") width=20 height=20 color=(visibleTab == "usage" ? "tab-selected" : "tab-muted")
           text "Usage" max-width="100%" line-clamp=1
-        button role="tab" aria-label="Settings" aria-controls="panel-settings" aria-selected=(nav.tab == "settings") press=selectTab("settings") testId="tab-settings" flex=1 min-width=0
-          image "symbol:settings"
+        button role="tab" appearance="none" aria-label="Settings" aria-controls="panel-settings" aria-selected=(nav.tab == "settings") press=selectTab("settings") testId="tab-settings" flex=1 min-width=0 display="flex" flex-direction="column" justify-content="center" align-items="center" padding="0 8px" gap=3 border="none" background-color="transparent" color=(visibleTab == "settings" ? "tab-selected" : "tab-muted") font-size="0.75rem" font-weight=500
+          image "symbol:settings" width=20 height=20 color=(visibleTab == "settings" ? "tab-selected" : "tab-muted")
           text "Settings" max-width="100%" line-clamp=1
         button role="tab" aria-controls="panel-settingsDetail" aria-selected=(nav.tab == "settingsDetail") press=selectTab("settingsDetail") testId="tab-settingsDetail" display="none"
           image "symbol:settings"
