@@ -2602,6 +2602,7 @@ export class DirectSession {
     this.configReady = false;
     this.configRequest = "";
     this.faviconRequests.clear();
+    this.favicons.clear();
     this.clonesRequest = "";
     this.clones = null;
     this.closeRecoverable = false;
@@ -4246,6 +4247,7 @@ export class DirectSession {
     this.configReady = false;
     this.configRequest = "";
     this.faviconRequests.clear();
+    this.favicons.clear();
     this.switching = undefined;
     this.threadRequest = "";
     this.terminalMetadataRequest = "";
@@ -4412,9 +4414,19 @@ export class DirectSession {
           if (this.threadRequest && id === this.threadRequest) this.transcript(item);
           if (id === this.terminalMetadataRequest) {
             if (item.type === "snapshot") {
-              this.terminals.clear();
-              this.terminalOutputStates.clear();
-              for (const terminal of records(item.terminals)) this.applyTerminalSummary(terminal);
+              const incoming = new Set<string>();
+              for (const terminal of records(item.terminals)) {
+                const summary = this.terminalSummary(terminal);
+                if (!summary) continue;
+                incoming.add(this.terminalKey(summary.threadId, summary.terminalId));
+                this.applyTerminalSummary(terminal);
+              }
+              for (const existingKey of [...this.terminals.keys()]) {
+                if (!incoming.has(existingKey)) {
+                  this.terminals.delete(existingKey);
+                  this.terminalOutputStates.delete(existingKey);
+                }
+              }
             } else if (item.type === "upsert") this.applyTerminalSummary(item.terminal);
             else if (item.type === "remove") {
               this.terminals.delete(this.terminalKey(string(item.threadId), string(item.terminalId)));
@@ -4458,11 +4470,11 @@ export class DirectSession {
           this.configReady = false;
           this.configRequest = "";
         }
-        if (id === this.clonesRequest) {
+        if (Boolean(this.clonesRequest) && id === this.clonesRequest) {
           this.clonesRequest = "";
           this.clones ??= [];
         }
-        const threadEnded = id === this.threadRequest;
+        const threadEnded = Boolean(this.threadRequest) && id === this.threadRequest;
         if (threadEnded) {
           this.switching = undefined;
           this.threadRequest = "";
@@ -4491,15 +4503,14 @@ export class DirectSession {
           this.faviconRequests.delete(id);
           const relativeUrl = string(object(exit.value).relativeUrl);
           const favicon = this.favicons.get(projectId);
-          if (
-            !error &&
-            relativeUrl &&
-            favicon &&
-            !new URL(relativeUrl, this.environment.url).pathname.endsWith(
-              "/project-favicon-missing",
-            )
-          )
-            favicon.url = new URL(relativeUrl, this.environment.url).toString();
+          if (!error && relativeUrl && favicon) {
+            try {
+              const resolved = new URL(relativeUrl, this.environment.url);
+              if (!resolved.pathname.endsWith("/project-favicon-missing")) {
+                favicon.url = resolved.toString();
+              }
+            } catch {}
+          }
         }
         this.replies.get(id)?.({ ok: !error, error });
         this.replies.delete(id);

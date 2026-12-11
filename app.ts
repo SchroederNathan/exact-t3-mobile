@@ -20,7 +20,7 @@ import { CodeHighlights, codeRuns, type CodeRun } from "./code-highlight";
 import { parseFileLink, parseThreadLink, resolveThreadLink } from "./markdown-links";
 import { markdownBlocks } from "./markdown";
 import { regroupNavigation } from "./navigation";
-import { loadDrafts, saveDraft, restoreDrafts, parseSendSelection, parseLaunch, parseTaskStamp, type Draft } from "./drafts";
+import { loadDrafts, removeDrafts, saveDraft, restoreDrafts, parseSendSelection, parseLaunch, parseTaskStamp, type Draft } from "./drafts";
 import { RpcFailure } from "./attachment-session";
 import { mediaSources, writeMediaData } from "./media-sources";
 import {
@@ -336,33 +336,31 @@ async function cleanupRemovedEnvironmentData(storage: Storage, environmentId: st
     await writeShellCacheFile(storage);
   }
   // Remove local drafts and model drafts owned by this environment.
+  const ownedDraftIds = new Set<string>();
+  const encodedPrefix = `${encodeURIComponent(environmentId)}:`;
+  const ownedByEnvironment = (draft: Draft) => {
+    if (draft.id.startsWith(encodedPrefix) || draft.task?.environmentId === environmentId) return true;
+    if (draft.id.startsWith(`composer-edit:${encodedPrefix}`)) return true;
+    if (draft.id.startsWith("question:")) {
+      const colon = draft.id.indexOf(":", "question:".length);
+      if (colon > "question:".length && draft.id.slice(colon + 1).startsWith(encodedPrefix)) return true;
+    }
+    return false;
+  };
   try {
-    const drafts = await loadDrafts(storage);
-    const encodedPrefix = `${encodeURIComponent(environmentId)}:`;
-    const ownedDrafts = drafts.filter(
-      (draft) =>
-        draft.id.startsWith(encodedPrefix) ||
-        draft.task?.environmentId === environmentId,
-    );
-    for (const draft of ownedDrafts) {
+    const removed = await removeDrafts(storage, ownedByEnvironment);
+    for (const draft of removed) {
+      ownedDraftIds.add(draft.id);
       for (const attachment of draft.attachments) {
         await removeOwnedAttachmentFile(storage, attachment.path);
       }
-      await saveDraft(storage, {
-        ...draft,
-        text: "",
-        context: "",
-        attachments: [],
-        pendingSend: null,
-        task: null,
-        revision: draft.revision + 1,
-      });
     }
   } catch {}
   try {
     const saved = await loadModelDrafts(storage);
-    const encodedPrefix = `${encodeURIComponent(environmentId)}:`;
-    const filtered = saved.filter((entry) => !entry.id.startsWith(encodedPrefix));
+    const filtered = saved.filter(
+      (entry) => !entry.id.startsWith(encodedPrefix) && !ownedDraftIds.has(entry.id),
+    );
     if (filtered.length !== saved.length) {
       composerSettings.restore(filtered);
       await saveModelDrafts(storage, filtered);

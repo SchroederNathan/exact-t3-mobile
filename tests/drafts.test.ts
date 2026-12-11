@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import {
   loadDrafts,
+  removeDrafts,
   saveDraft as writeDraft,
   emptyDraft,
   restoreDrafts,
@@ -253,4 +254,31 @@ test("structured inline context and fresh-session intent survive saves, reload, 
   await expect(writeDraft(storage, { ...reloaded[0]!, context: "" })).rejects.toThrow("different content");
   await writeDraft(storage, { ...reloaded[0]!, revision: 4, text: "", context: "", freshContext: false, pendingSend: null });
   expect((await loadDrafts(fixture(state.contents).storage))[0]).toEqual({ ...emptyDraft("env:thread"), revision: 4 });
+});
+
+test("removeDrafts deletes new-task drafts cleanly and restoreDrafts retains context-only new-task drafts", async () => {
+  const { storage, state } = fixture();
+  const task = {
+    environmentId: "env-a",
+    projectId: "env-a:p1",
+    createdAt: "2026-12-11T10:00:00.000Z",
+    cloning: false,
+    workspace: null,
+  };
+  await writeDraft(storage, {
+    ...emptyDraft("new-task~1"),
+    revision: 1,
+    context: JSON.stringify({ version: 1, records: [] }),
+    task,
+  });
+  await writeDraft(storage, {
+    ...emptyDraft("env-b:t1"),
+    revision: 1,
+    text: "Keep me",
+  });
+  const loaded = await loadDrafts(fixture(state.contents).storage);
+  expect(restoreDrafts(loaded).map((d) => d.id)).toEqual(["new-task~1", "env-b:t1"]);
+  const removed = await removeDrafts(storage, (draft) => draft.task?.environmentId === "env-a");
+  expect(removed.map((d) => d.id)).toEqual(["new-task~1"]);
+  expect((await loadDrafts(fixture(state.contents).storage)).map((d) => d.id)).toEqual(["env-b:t1"]);
 });
