@@ -616,6 +616,7 @@ shape PullCounts
 
 shape PullRequestDetail
   discussionAccess: string
+  writable: bool
   canReply: bool
   canResolve: bool
   counts: PullCounts
@@ -1437,6 +1438,9 @@ component T3Code
   state pullCommentDraft = ""
   state pullActionError = ""
   state pullActionNotice = ""
+  state pullConfirmAction = ""
+  state pullConfirmMethod = ""
+  derive pullWritable = currentPullDetail and pullRequestDetail.writable
   mutation pullCommentPosted as shape Reply refreshes pullRequestActivity then afterPullComment
   mutation pullReviewSubmitted as shape Reply refreshes pullRequestDetail, pullRequestActivity then afterPullReview
   mutation pullActionRan as shape Reply refreshes pullRequestDetail, pullRequests then afterPullAction
@@ -2700,6 +2704,8 @@ component T3Code
       pullPageIndex = 0
 
   action openPullRequest(projectId: string, number: number)
+    pullActionError = ""
+    pullActionNotice = ""
     if device.overlay
       sidebarHidden = true
     let url = path("pullRequest", projectId, `${number}`)
@@ -2989,8 +2995,25 @@ component T3Code
       case none
         pullActionError = ""
 
+  action requestPullAction(actionName: string, method: string)
+    if pullRefs.length == 1 and pullWritable
+      if actionName == "merge" or actionName == "close"
+        pullConfirmAction = actionName
+        pullConfirmMethod = method
+        showModal("pull-action-confirm")
+      else
+        runPullActionNow(actionName, method)
+
+  action confirmPullAction
+    if pullConfirmAction != ""
+      let actionName = pullConfirmAction
+      let method = pullConfirmMethod
+      pullConfirmAction = ""
+      pullConfirmMethod = ""
+      runPullActionNow(actionName, method)
+
   action runPullActionNow(actionName: string, method: string)
-    if pullRefs.length == 1
+    if pullRefs.length == 1 and pullWritable
       pullActionError = ""
       pullActionNotice = ""
       send pullActionRan = runPullRequestAction(pullRefs, actionName, method)
@@ -4556,6 +4579,12 @@ component T3Code
                         case some(pull)
                           column gap=14
                             PullIdentity(pull=pull, detail=pullRequestDetail, loaded=currentPullDetail, now=time.epochAtZero + threadListClock, copy=copyMessage)
+                            if pullActionError != ""
+                              row role="alert" padding="10px 12px" border-radius=12 background-color="danger-fill" border="1px solid danger-edge"
+                                text pullActionError color="danger" font-size=13 testId="pull-action-error"
+                            if pullActionNotice != ""
+                              row role="status" aria-live="polite" padding="10px 12px" border-radius=12 background-color="card" border="1px solid border-subtle"
+                                text pullActionNotice color="status-done" font-size=13 testId="pull-action-notice"
                             row role="tablist" aria-label="Pull request sections" min-width=0 width="100%" testId="pull-sections"
                               for section in ["Overview", "Activity"] key=section
                                 button role="tab" aria-selected=(visiblePullSection == section) press=choosePullSection(section) flex=1 min-width=0 testId=`pull-section-${section}`
@@ -4612,20 +4641,17 @@ component T3Code
                                   text "No activity matches these filters." padding="21px 0" color="muted" testId="pull-request-activity-empty"
                                 if correctActivity and pullRequestActivity.truncated and activityKind != "Commits"
                                   text "More activity is available on the provider." font-size="0.8125rem" color="muted" testId="pull-activity-partial"
-                                column gap=8 padding-top=12
-                                  if pullActionError != ""
-                                    text pullActionError color="danger" font-size=13 testId="pull-action-error"
-                                  if pullActionNotice != ""
-                                    text pullActionNotice color="status-done" font-size=13 testId="pull-action-notice"
-                                  textarea value=pullCommentDraft input=editPullComment placeholder="Leave a comment or review…" aria-label="Pull request comment" rows=2 field-sizing="content" width="100%" box-sizing="border-box" padding="10px 12px" border-radius=14 background-color="card" border="1px solid border-subtle" font-size=15 testId="pull-comment-input"
-                                  row gap=8 flex-wrap="wrap"
-                                    button press=postPullCommentAction disabled=(pending(pullCommentPosted) or pullCommentDraft.trim() == "") appearance="none" padding="9px 14px" border-radius=12 background-color="AccentColor" color="white" font-size=14 font-weight=600 testId="pull-comment-submit"
-                                      text (pending(pullCommentPosted) ? "Posting…" : "Comment")
-                                    if pull.state == "open"
-                                      button press=submitPullReviewAction("approve") disabled=pending(pullReviewSubmitted) appearance="none" padding="9px 14px" border-radius=12 background-color="card" border="1px solid border-subtle" color="status-done" font-size=14 font-weight=600 testId="pull-review-approve"
-                                        text "Approve"
-                                      button press=submitPullReviewAction("request-changes") disabled=(pending(pullReviewSubmitted) or pullCommentDraft.trim() == "") appearance="none" padding="9px 14px" border-radius=12 background-color="card" border="1px solid border-subtle" color="danger" font-size=14 font-weight=600 testId="pull-review-changes"
-                                        text "Request changes"
+                                if pullWritable
+                                  column gap=8 padding-top=12
+                                    textarea value=pullCommentDraft input=editPullComment placeholder="Leave a comment or review…" aria-label="Pull request comment" rows=2 field-sizing="content" width="100%" box-sizing="border-box" padding="10px 12px" border-radius=14 background-color="card" border="1px solid border-subtle" font-size=15 testId="pull-comment-input"
+                                    row gap=8 flex-wrap="wrap"
+                                      button press=postPullCommentAction disabled=(pending(pullCommentPosted) or pullCommentDraft.trim() == "") opacity=(pending(pullCommentPosted) or pullCommentDraft.trim() == "" ? 0.45 : 1) appearance="none" min-height=44 padding="9px 14px" border-radius=12 background-color="AccentColor" color="white" font-size=14 font-weight=600 testId="pull-comment-submit"
+                                        text (pending(pullCommentPosted) ? "Posting…" : "Comment")
+                                      if pull.state == "open"
+                                        button press=submitPullReviewAction("approve") disabled=pending(pullReviewSubmitted) opacity=(pending(pullReviewSubmitted) ? 0.45 : 1) appearance="none" min-height=44 padding="9px 14px" border-radius=12 background-color="card" border="1px solid border-subtle" color="status-done" font-size=14 font-weight=600 testId="pull-review-approve"
+                                          text "Approve"
+                                        button press=submitPullReviewAction("request-changes") disabled=(pending(pullReviewSubmitted) or pullCommentDraft.trim() == "") opacity=(pending(pullReviewSubmitted) or pullCommentDraft.trim() == "" ? 0.45 : 1) appearance="none" min-height=44 padding="9px 14px" border-radius=12 background-color="card" border="1px solid border-subtle" color="danger" font-size=14 font-weight=600 testId="pull-review-changes"
+                                          text "Request changes"
                             if visiblePullSection == "Overview"
                               row align-items="center" min-height=60 gap=7
                                 column flex=1 min-width=0 gap=3.5
@@ -4644,7 +4670,7 @@ component T3Code
                               else
                                 for file in visiblePullFiles key=file.path
                                   column min-width=0
-                                    button press=openPullFile(pull.routeKey, pull.number, file.path) aria-label=`View diff for ${file.path}, ${file.additions} additions, ${file.deletions} deletions${viewedScope and viewedFiles.paths.includes(file.path) ? ", viewed" : ""}` min-height=49 testId=`pull-file-${file.path}`
+                                    button press=openPullFile(pull.routeKey, pull.number, file.path) aria-label=`View diff for ${file.path}, ${file.additions} ${file.additions == 1 ? "addition" : "additions"}, ${file.deletions} ${file.deletions == 1 ? "deletion" : "deletions"}${viewedScope and viewedFiles.paths.includes(file.path) ? ", viewed" : ""}` min-height=49 testId=`pull-file-${file.path}`
                                       row min-width=0 align-items="center" gap=7
                                         column flex=1 min-width=0 gap=1.75
                                           text file.name font-size="0.875rem" font-weight=500 line-clamp=2
@@ -5223,6 +5249,12 @@ component T3Code
           text "Cancel"
         button press=removeEnvironment destructive=true commandfor="remove-environment" command="close" testId="environment-remove-confirm"
           text "Remove"
+      dialog id="pull-action-confirm" role="alertdialog" aria-label=(pullConfirmAction == "close" ? "Close pull request?" : pullConfirmMethod == "squash" ? "Squash and merge pull request?" : "Merge pull request?")
+        text (pullConfirmAction == "close" ? "This closes the pull request without merging its changes." : pullConfirmMethod == "squash" ? "This squashes all commits and merges this pull request into its base branch." : "This creates a merge commit and merges this pull request into its base branch.")
+        button commandfor="pull-action-confirm" command="close" testId="pull-action-confirm-cancel"
+          text "Cancel"
+        button press=confirmPullAction destructive=(pullConfirmAction == "close") commandfor="pull-action-confirm" command="close" testId="pull-action-confirm-ok"
+          text (pullConfirmAction == "close" ? "Close pull request" : pullConfirmMethod == "squash" ? "Squash and merge" : "Merge pull request")
       column id="terminal-menu" popover="auto" role="menu" aria-label="Terminal"
         for script in terminalMenu.scripts key=script.id
           button role="menuitem" press=runTerminalScript(activeThreadId, script.id) popovertarget="terminal-menu" popovertargetaction="hide" disabled=(not terminalMenu.canOperate)
@@ -5255,14 +5287,14 @@ component T3Code
         match selectedPullRequest
           case some(pull)
             if pullActive and activePullRoute.name == "pullRequest"
-              if pull.state == "open"
+              if pullWritable and pull.state == "open"
                 button role="menuitem" press=submitPullReviewAction("approve") popovertarget="pull-link-menu" popovertargetaction="hide" testId="pull-action-approve"
                   image "symbol:sf/checkmark.circle"
                   text "Approve"
-                button role="menuitem" press=runPullActionNow("merge", "squash") popovertarget="pull-link-menu" popovertargetaction="hide" testId="pull-action-squash"
+                button role="menuitem" press=requestPullAction("merge", "squash") popovertarget="pull-link-menu" popovertargetaction="hide" testId="pull-action-squash"
                   image "symbol:sf/arrow.triangle.merge"
                   text "Squash and merge"
-                button role="menuitem" press=runPullActionNow("merge", "merge") popovertarget="pull-link-menu" popovertargetaction="hide" testId="pull-action-merge"
+                button role="menuitem" press=requestPullAction("merge", "merge") popovertarget="pull-link-menu" popovertargetaction="hide" testId="pull-action-merge"
                   image "symbol:sf/arrow.triangle.merge"
                   text "Create a merge commit"
                 if pull.isDraft
@@ -5271,9 +5303,9 @@ component T3Code
                 else
                   button role="menuitem" press=runPullActionNow("draft", "") popovertarget="pull-link-menu" popovertargetaction="hide" testId="pull-action-draft"
                     text "Convert to draft"
-                button role="menuitem" destructive=true press=runPullActionNow("close", "") popovertarget="pull-link-menu" popovertargetaction="hide" testId="pull-action-close"
+                button role="menuitem" destructive=true press=requestPullAction("close", "") popovertarget="pull-link-menu" popovertargetaction="hide" testId="pull-action-close"
                   text "Close pull request"
-              else if pull.state == "closed"
+              else if pullWritable and pull.state == "closed"
                 button role="menuitem" press=runPullActionNow("reopen", "") popovertarget="pull-link-menu" popovertargetaction="hide" testId="pull-action-reopen"
                   text "Reopen pull request"
               if pull.url != ""

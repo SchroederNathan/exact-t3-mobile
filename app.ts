@@ -2791,7 +2791,7 @@ const sources: Sources = {
     return ref ? [ref] : [];
   },
   loadPullRequestDetail: async ([matches], store, _storage, native) => {
-    const empty = { ready: true, error: "", description: [], discussionAccess:"", ...discussionGrants({},false), author: "", counts:pullCounts({}), key:"", additions: 0, deletions: 0, changedFiles: 0, checksState: "", viewedKey: "", items: [] };
+    const empty = { ready: true, error: "", description: [], discussionAccess:"", writable: false, ...discussionGrants({},false), author: "", counts:pullCounts({}), key:"", additions: 0, deletions: 0, changedFiles: 0, checksState: "", viewedKey: "", items: [] };
     if (matches.length !== 1) return empty;
     const row = matches[0];
     try {
@@ -2805,7 +2805,7 @@ const sources: Sources = {
         ready: true,
         error: "",
         description: markdownBlocks(string(value.body) || string(value.description), `${row.routeKey}:${row.number}`),
-        discussionAccess, ...discussionGrants(value,writable),
+        discussionAccess, writable, ...discussionGrants(value,writable),
         author: string(authorValue.login) || string(authorValue.name) || string(value.author),
         additions: Number(value.additions ?? 0),
         deletions: Number(value.deletions ?? 0),
