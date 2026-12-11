@@ -38,3 +38,15 @@ test("only a user question can be deferred; recent unadopted messages get two mi
   expect(canDeferThread({latestUserMessageAt:message}, now + 120001)).toBe(true);
   expect(canDeferThread({latestUserMessageAt:message, latestRunStartedAt:message}, now)).toBe(true);
 });
+
+test("rate-limited threads prepend an Until limit resets snooze option when reset time is in the future", () => {
+  const now = new Date(2026, 10, 29, 17, 0, 0).getTime();
+  const futureReset = now + 95 * 60_000;
+  const rows = snoozeChoices(undefined, now, { includeIndefinite: true, limitResetAt: futureReset });
+  expect(rows[0]?.id).toBe("until-limit-reset");
+  expect(rows[0]?.label).toBe("Until limit resets");
+  expect(snoozeDeadline(rows[0], now)).toBe(futureReset);
+
+  const pastRows = snoozeChoices(undefined, now, { includeIndefinite: true, limitResetAt: now - 1000 });
+  expect(pastRows.some((r) => r.id === "until-limit-reset")).toBe(false);
+});

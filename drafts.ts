@@ -231,6 +231,7 @@ function kept(draft: Draft): boolean {
   return (
     !draft.task ||
     draft.text.trim() !== "" ||
+    draft.context.trim() !== "" ||
     draft.attachments.length > 0 ||
     (draft.pendingSend !== null && draft.pendingSend.state !== "accepted")
   );
@@ -284,4 +285,21 @@ export async function saveDraft(storage: DraftStorage, input: unknown): Promise<
   ).filter((entry) => entry.id === draft.id || kept(entry));
   await storage.fs.atomicWriteFile(FILE, new TextEncoder().encode(JSON.stringify(next)));
   return draft;
+}
+
+export async function removeDrafts(
+  storage: DraftStorage,
+  predicate: (draft: Draft) => boolean,
+): Promise<Draft[]> {
+  const drafts = await loadDrafts(storage);
+  const removed: Draft[] = [];
+  const remaining: Draft[] = [];
+  for (const draft of drafts) {
+    if (predicate(draft)) removed.push(draft);
+    else remaining.push(draft);
+  }
+  if (removed.length > 0) {
+    await storage.fs.atomicWriteFile(FILE, new TextEncoder().encode(JSON.stringify(remaining)));
+  }
+  return removed;
 }

@@ -20,7 +20,7 @@ import { CodeHighlights, codeRuns, type CodeRun } from "./code-highlight";
 import { parseFileLink, parseThreadLink, resolveThreadLink } from "./markdown-links";
 import { markdownBlocks } from "./markdown";
 import { regroupNavigation } from "./navigation";
-import { loadDrafts, saveDraft, restoreDrafts, parseSendSelection, parseLaunch, parseTaskStamp, type Draft } from "./drafts";
+import { loadDrafts, removeDrafts, saveDraft, restoreDrafts, parseSendSelection, parseLaunch, parseTaskStamp, type Draft } from "./drafts";
 import { RpcFailure } from "./attachment-session";
 import { mediaSources, writeMediaData } from "./media-sources";
 import {
@@ -336,33 +336,31 @@ async function cleanupRemovedEnvironmentData(storage: Storage, environmentId: st
     await writeShellCacheFile(storage);
   }
   // Remove local drafts and model drafts owned by this environment.
+  const ownedDraftIds = new Set<string>();
+  const encodedPrefix = `${encodeURIComponent(environmentId)}:`;
+  const ownedByEnvironment = (draft: Draft) => {
+    if (draft.id.startsWith(encodedPrefix) || draft.task?.environmentId === environmentId) return true;
+    if (draft.id.startsWith(`composer-edit:${encodedPrefix}`)) return true;
+    if (draft.id.startsWith("question:")) {
+      const colon = draft.id.indexOf(":", "question:".length);
+      if (colon > "question:".length && draft.id.slice(colon + 1).startsWith(encodedPrefix)) return true;
+    }
+    return false;
+  };
   try {
-    const drafts = await loadDrafts(storage);
-    const encodedPrefix = `${encodeURIComponent(environmentId)}:`;
-    const ownedDrafts = drafts.filter(
-      (draft) =>
-        draft.id.startsWith(encodedPrefix) ||
-        draft.task?.environmentId === environmentId,
-    );
-    for (const draft of ownedDrafts) {
+    const removed = await removeDrafts(storage, ownedByEnvironment);
+    for (const draft of removed) {
+      ownedDraftIds.add(draft.id);
       for (const attachment of draft.attachments) {
         await removeOwnedAttachmentFile(storage, attachment.path);
       }
-      await saveDraft(storage, {
-        ...draft,
-        text: "",
-        context: "",
-        attachments: [],
-        pendingSend: null,
-        task: null,
-        revision: draft.revision + 1,
-      });
     }
   } catch {}
   try {
     const saved = await loadModelDrafts(storage);
-    const encodedPrefix = `${encodeURIComponent(environmentId)}:`;
-    const filtered = saved.filter((entry) => !entry.id.startsWith(encodedPrefix));
+    const filtered = saved.filter(
+      (entry) => !entry.id.startsWith(encodedPrefix) && !ownedDraftIds.has(entry.id),
+    );
     if (filtered.length !== saved.length) {
       composerSettings.restore(filtered);
       await saveModelDrafts(storage, filtered);
@@ -391,7 +389,8 @@ function sessionScope(value: unknown, scope: string): boolean {
 }
 
 const rowAuthCache = new Map<string, Record<string, unknown>>();
-let retainedHomeSearchHits: Array<{ id: string; snippet: string; source: string; messageId: string }> = [];
+type HomeSearchHit = { id: string; snippet: string; source: string; messageId: string; runs: ReturnType<typeof excerptRuns> };
+let retainedHomeSearch = { query: "", hits: [] as HomeSearchHit[] };
 
 async function authorizeRow(id: string, key: string, store: Store) {
   const identity = threadIdentity(id);
@@ -1209,20 +1208,30 @@ const sources: Sources = {
     workingShelfEnabled,
     settledLimit,
     selectedId,
-    now,
+    projectGroupingOrNow,
+    maybeNow,
   ]) => {
+    const projectGrouping = typeof projectGroupingOrNow === "string" ? projectGroupingOrNow : "repository";
+    const now = typeof projectGroupingOrNow === "number" ? projectGroupingOrNow : maybeNow;
     const trimmed = query.trim();
     if (!trimmed) {
-      retainedHomeSearchHits = [];
+      retainedHomeSearch = { query: "", hits: [] };
     } else if (hits.length > 0) {
-      retainedHomeSearchHits = hits;
+      retainedHomeSearch = { query: trimmed, hits };
     }
+    const effectiveHits = trimmed
+      ? hits.length > 0
+        ? hits
+        : retainedHomeSearch.query === trimmed
+          ? retainedHomeSearch.hits
+          : []
+      : [];
     const projected = projectHomeList({
       environments,
       projects,
       threads,
       drafts,
-      hits: trimmed ? (hits.length > 0 ? hits : retainedHomeSearchHits) : [],
+      hits: effectiveHits,
       selectedEnvironment,
       selectedProject,
       query,
@@ -1233,8 +1242,10 @@ const sources: Sources = {
       settledLimit,
       selectedId,
       now,
+      projectGrouping,
     });
     const byId = new Map(threads.map((thread) => [thread.id, thread]));
+    const hitsById = new Map(effectiveHits.map((hit) => [hit.id, hit]));
     const resolve = (ids: readonly string[]) =>
       ids.flatMap((id) => {
         const thread = byId.get(id);
@@ -1244,7 +1255,17 @@ const sources: Sources = {
       ...projected,
       searchRows: projected.searchRows.flatMap((row) => {
         const thread = byId.get(row.id);
-        return thread ? [{ ...row, thread }] : [];
+        const hit = hitsById.get(row.id);
+        return thread
+          ? [
+              {
+                ...row,
+                excerptSource: hit?.source ?? "",
+                excerptRuns: hit?.runs ?? [],
+                thread,
+              },
+            ]
+          : [];
       }),
       activeThreads: resolve(projected.activeIds),
       workingThreads: resolve(projected.workingIds),
@@ -2019,17 +2040,23 @@ const sources: Sources = {
       const currentRow = byId.get(id);
       if (!currentRow) return { ok: false, error: "This thread is no longer available." };
       const isPinned = currentRow.pinRank >= 0;
+      const listKind = isPinned ? "pinned" : "active";
       const beforeId = direction === "up" ? orderedIds[targetIndex - 1] : orderedIds[targetIndex];
       const afterId = direction === "up" ? orderedIds[targetIndex] : orderedIds[targetIndex + 1];
       const keyOf = (tid: string | undefined) => {
         if (!tid) return null;
+        const neighbor = threadIdentity(tid);
+        if (neighbor.environmentId === session.environment.id) {
+          const live = session.orderKeyFor(neighbor.threadId, listKind);
+          if (live) return live;
+        }
         const row = byId.get(tid);
         if (!row) return null;
-        return row.activeOrderKey || null;
+        return !isPinned && row.activeOrderKey ? row.activeOrderKey : null;
       };
       const orderKey = betweenOrderKey(keyOf(beforeId), keyOf(afterId));
       await awaitReply(
-        session.reorderThread(threadId, key, isPinned ? "pinned" : "active", orderKey, auth),
+        session.reorderThread(threadId, key, listKind, orderKey, auth),
         native,
       );
       return { ok: true, error: "" };
@@ -2163,7 +2190,11 @@ const sources: Sources = {
     const selected = environments.filter(
       (env) => env.enabled && (environmentFilter === "" || env.id === environmentFilter),
     );
-    if (!selected.length) return emptyMergedUsage();
+    if (!selected.length) {
+      return emptyMergedUsage(
+        environments.length > 0 ? "Enable an environment in Settings to see usage." : "",
+      );
+    }
     const connected = selected.filter((env) => env.status === "Connected" && Boolean(tokens[env.id]));
     if (!connected.length) {
       return emptyMergedUsage("Waiting for connection…");
@@ -2382,7 +2413,7 @@ const sources: Sources = {
       else if (field === "defaultWorkspaceMode") patch = { defaultWorkspaceMode: value };
       else if (field === "linkedEnvironmentsEnabled") patch = { linkedEnvironmentsEnabled: value === "true" };
       else if (field === "ghqCloneLayout") patch = { ghqCloneLayout: value === "true" };
-      else if (field === "worktreeBranchPrefix") patch = { worktreeBranchPrefix: value };
+      else if (field === "worktreeBranchPrefix") patch = { worktrees: { branchPrefix: value }, worktreeBranchPrefix: value };
       else return { ok: false, error: "Unsupported setting." };
       await awaitReply(session.updateServerSettings(patch), native);
       return { ok: true, error: "" };
@@ -2676,7 +2707,7 @@ const sources: Sources = {
               const statResult = await session.listPullRequestStats(refsNeedingStats);
               for (const rawStat of Array.isArray(statResult.stats) ? statResult.stats : []) {
                 const stat = object(rawStat);
-                const key = `${string(stat.projectId)}:${string(stat.repository)}:${Number(stat.number)}`;
+                const key = `${string(stat.projectId)}:${string(stat.host)}:${string(stat.repository)}:${Number(stat.number)}`;
                 statsByKey.set(key, {
                   additions: Number(stat.additions ?? 0),
                   deletions: Number(stat.deletions ?? 0),
@@ -2689,7 +2720,7 @@ const sources: Sources = {
         const matches = pullListPredicate(page, state, involvement, search,labels,author);
         const items = (Array.isArray(page.entries) ? page.entries : []).flatMap((entry: unknown) => {
             const raw = object(entry);
-            const statKey = `${string(raw.projectId)}:${string(raw.repository)}:${Number(raw.number)}`;
+            const statKey = `${string(raw.projectId)}:${string(raw.host)}:${string(raw.repository)}:${Number(raw.number)}`;
             const stat = statsByKey.get(statKey);
             const enriched = stat ? { ...raw, additions: stat.additions, deletions: stat.deletions } : raw;
             return (!scope || raw.projectId === scope.threadId) && matches(enriched) ? projectPull(enriched, environmentId) : [];
@@ -2760,7 +2791,7 @@ const sources: Sources = {
     return ref ? [ref] : [];
   },
   loadPullRequestDetail: async ([matches], store, _storage, native) => {
-    const empty = { ready: true, error: "", description: [], discussionAccess:"", ...discussionGrants({},false), author: "", counts:pullCounts({}), key:"", additions: 0, deletions: 0, changedFiles: 0, checksState: "", viewedKey: "", items: [] };
+    const empty = { ready: true, error: "", description: [], discussionAccess:"", writable: false, ...discussionGrants({},false), author: "", counts:pullCounts({}), key:"", additions: 0, deletions: 0, changedFiles: 0, checksState: "", viewedKey: "", items: [] };
     if (matches.length !== 1) return empty;
     const row = matches[0];
     try {
@@ -2774,7 +2805,7 @@ const sources: Sources = {
         ready: true,
         error: "",
         description: markdownBlocks(string(value.body) || string(value.description), `${row.routeKey}:${row.number}`),
-        discussionAccess, ...discussionGrants(value,writable),
+        discussionAccess, writable, ...discussionGrants(value,writable),
         author: string(authorValue.login) || string(authorValue.name) || string(value.author),
         additions: Number(value.additions ?? 0),
         deletions: Number(value.deletions ?? 0),
@@ -3311,14 +3342,20 @@ const sources: Sources = {
     }
   },
   loadTurnReview: async ([id, turn, _retry], _store, _storage, native) => {
-    const parsed = Number(turn);
+    const rawTurn = String(turn ?? "");
+    const cumulative = rawTurn.startsWith("all:");
+    const parsed = Number(cumulative ? rawTurn.slice(4) : rawTurn);
     const turnCount = Number.isSafeInteger(parsed) ? parsed : 0;
-    const empty = { threadId: id, turnCount, rows: [], error: "" };
+    const empty = { threadId: id, turnKey: rawTurn, turnCount, rows: [], error: "" };
     if (!id) return empty;
     try {
       const identity = threadIdentity(id);
       const diff = await awaitReply(
-        sessionFor(identity.environmentId).turnDiff(identity.threadId, turnCount),
+        sessionFor(identity.environmentId).turnDiff(
+          identity.threadId,
+          turnCount,
+          cumulative ? 0 : turnCount - 1,
+        ),
         native,
       );
       return { ...empty, rows: projectTurnDiff(diff) };

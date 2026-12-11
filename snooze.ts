@@ -46,7 +46,7 @@ export function customSnoozeDeadline(mode: string, field: string, amount: string
 export function snoozeChoices(
   settings: unknown,
   now: number,
-  options?: { includeIndefinite?: boolean },
+  options?: { includeIndefinite?: boolean; limitResetAt?: number },
 ): SnoozeChoice[] {
   const start = new Date(now);
   const candidates: Array<{ bucket: number; choice: SnoozeChoice }> = [];
@@ -94,6 +94,17 @@ export function snoozeChoices(
     if (!results.has(entry.bucket)) results.set(entry.bucket, entry.choice);
   }
   const ordered = [...results.values()];
+  const resetAt = options?.limitResetAt;
+  if (typeof resetAt === "number" && Number.isFinite(resetAt) && resetAt > now) {
+    const resetDate = new Date(resetAt);
+    ordered.unshift({
+      id: "until-limit-reset",
+      label: "Until limit resets",
+      detail: (resetDate.toDateString() === start.toDateString() ? "" : `${weekday.format(resetDate)} `) + clock.format(resetDate),
+      wake: resetAt,
+      minutes: 0,
+    });
+  }
   if (options?.includeIndefinite) {
     ordered.push({ id: "indefinite", label: "Indefinitely", detail: "", wake: INDEFINITE_SNOOZE_MS, minutes: 0 });
   }

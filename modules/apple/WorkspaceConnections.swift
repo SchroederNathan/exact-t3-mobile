@@ -133,6 +133,8 @@ final class WorkspaceConnections: NSObject, URLSessionWebSocketDelegate, @unchec
     var wakesOnEvent = false
   }
   private var receipts: [String: Receipt] = [:]
+  private var completedReceipts: [String] = []
+  private var completedReceiptSet = Set<String>()
   private var connections: [String: Connection] = [:]
   private var events: [[String: Any]] = []
   private var bufferedBytes = 0
@@ -152,6 +154,7 @@ final class WorkspaceConnections: NSObject, URLSessionWebSocketDelegate, @unchec
   private var backgroundedAt: Date?
   private var backgroundTaskId: UIBackgroundTaskIdentifier = .invalid
   private var backgroundGraceWorkItem: DispatchWorkItem?
+  private var backgroundGraceGeneration: UInt64 = 0
 
   // Expo mobile parity constants (packages/client-runtime/src/connection/supervisor.ts & rpc/protocol.ts).
   private let pingInterval: TimeInterval = 5.0
@@ -326,6 +329,10 @@ final class WorkspaceConnections: NSObject, URLSessionWebSocketDelegate, @unchec
           if owner == nil || requestedOwner != owner {
             if owner != nil {
               NSLog("WorkspaceConnections: JS runtime owner reset; recreating %d connections", connections.count)
+              for receipt in receipts.values { receipt.reply?.fail("The connection session reset.") }
+              receipts.removeAll()
+              completedReceipts.removeAll(keepingCapacity: true)
+              completedReceiptSet.removeAll(keepingCapacity: true)
               for connection in connections.values { connection.stop() }
               connections.removeAll()
               events.removeAll(keepingCapacity: true)
@@ -487,7 +494,11 @@ final class WorkspaceConnections: NSObject, URLSessionWebSocketDelegate, @unchec
       if request["cancel"] as? Bool == true {
         if let id = request["receipt"] as? String {
           receipts.removeValue(forKey: id)
+          completedReceiptSet.remove(id)
         }
+        return [:]
+      }
+      if let id = request["receipt"] as? String, completedReceiptSet.remove(id) != nil {
         return [:]
       }
       let (id, receipt) = try receipt(request)
@@ -503,6 +514,15 @@ final class WorkspaceConnections: NSObject, URLSessionWebSocketDelegate, @unchec
     }
   }
 
+  private func recordCompletedReceipt(_ id: String) {
+    guard !id.isEmpty, completedReceiptSet.insert(id).inserted else { return }
+    completedReceipts.append(id)
+    if completedReceipts.count > 128 {
+      let oldest = completedReceipts.removeFirst()
+      completedReceiptSet.remove(oldest)
+    }
+  }
+
   func later(_ request: [String: Any], reply: ExactReply) {
     guard request["op"] as? String == "connections.wait" else {
       reply.fail("Unknown connection operation.")
@@ -512,6 +532,10 @@ final class WorkspaceConnections: NSObject, URLSessionWebSocketDelegate, @unchec
       let wake = (request["wake"] as? Bool) ?? false
       let afterVersion = request["afterVersion"] as? Int
       if wake && (!events.isEmpty || (afterVersion != nil && eventVersion != afterVersion!)) {
+        if let id = request["receipt"] as? String, UUID(uuidString: id) != nil {
+          receipts.removeValue(forKey: id)
+          recordCompletedReceipt(id)
+        }
         reply.send(["woke": true, "eventVersion": eventVersion])
         return
       }
@@ -525,6 +549,8 @@ final class WorkspaceConnections: NSObject, URLSessionWebSocketDelegate, @unchec
       } else {
         reply.fail("This connection reply is already awaited.")
       }
+    } catch let error as ExactNativeRefusal {
+      reply.fail(error.description)
     } catch {
       reply.fail("Too many connection replies are pending.")
     }
@@ -549,6 +575,8 @@ final class WorkspaceConnections: NSObject, URLSessionWebSocketDelegate, @unchec
     lifecycleObservers.removeAll()
     for receipt in receipts.values { receipt.reply?.fail("The connection session ended.") }
     receipts.removeAll()
+    completedReceipts.removeAll()
+    completedReceiptSet.removeAll()
     for connection in connections.values { connection.stop() }
     connections.removeAll()
     events.removeAll()
@@ -563,6 +591,7 @@ final class WorkspaceConnections: NSObject, URLSessionWebSocketDelegate, @unchec
   }
 
   private func endBackgroundGrace() {
+    backgroundGraceGeneration &+= 1
     backgroundGraceWorkItem?.cancel()
     backgroundGraceWorkItem = nil
     if backgroundTaskId != .invalid {
@@ -577,8 +606,9 @@ final class WorkspaceConnections: NSObject, URLSessionWebSocketDelegate, @unchec
       backgroundedAt = Date()
     }
     endBackgroundGrace()
+    let generation = backgroundGraceGeneration
     let suspend: () -> Void = { [weak self] in
-      guard let self else { return }
+      guard let self, self.backgroundGraceGeneration == generation, self.backgroundedAt != nil else { return }
       self.active = false
       for connection in self.connections.values {
         connection.retryWorkItem?.cancel()
@@ -590,7 +620,11 @@ final class WorkspaceConnections: NSObject, URLSessionWebSocketDelegate, @unchec
     }
     // Grant a 15s grace window in the background so brief app switches do not immediately suspend active turns.
     backgroundTaskId = UIApplication.shared.beginBackgroundTask(withName: "t3-connections-grace") {
-      DispatchQueue.main.async { suspend() }
+      if Thread.isMainThread {
+        suspend()
+      } else {
+        DispatchQueue.main.sync { suspend() }
+      }
     }
     let work = DispatchWorkItem { suspend() }
     backgroundGraceWorkItem = work
@@ -638,8 +672,8 @@ final class WorkspaceConnections: NSObject, URLSessionWebSocketDelegate, @unchec
         if !connection.backpressured {
           receive(connection)
           scheduleHeartbeat(connection)
+          startProbe(connection, reason: probeReason)
         }
-        startProbe(connection, reason: probeReason)
       }
     }
   }
@@ -927,7 +961,7 @@ final class WorkspaceConnections: NSObject, URLSessionWebSocketDelegate, @unchec
     configuration.protocolClasses = []
     configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
     configuration.urlCache = nil
-    let created = URLSession(configuration: configuration)
+    let created = URLSession(configuration: configuration, delegate: self, delegateQueue: .main)
     probeSession = created
     return created
   }
@@ -1235,6 +1269,7 @@ final class WorkspaceConnections: NSObject, URLSessionWebSocketDelegate, @unchec
 
   private func isPreviewOnlyMessage(_ whole: String, connection: Connection) -> Bool {
     guard !connection.previewRequestIds.isEmpty,
+          whole.utf8.count <= 65_536,
           whole.contains("\"Exit\""),
           let raw = whole.data(using: .utf8),
           let json = try? JSONSerialization.jsonObject(with: raw) else {
@@ -1271,6 +1306,7 @@ final class WorkspaceConnections: NSObject, URLSessionWebSocketDelegate, @unchec
     var woken = 0
     for key in keys {
       guard let receipt = receipts.removeValue(forKey: key), let reply = receipt.reply else { continue }
+      recordCompletedReceipt(key)
       reply.send(["woke": true, "eventVersion": eventVersion])
       woken += 1
     }

@@ -305,14 +305,33 @@ export function poolLimitReports(reports: LimitReport[], now: number) {
           const elapsed = elapsedShareFor(item.window.resets, item.window.duration, now);
           return elapsed === null
             ? []
-            : [{ used: item.window.used, elapsed, weight: weightByMember.get(member)! }];
+            : [{ used: item.window.used, elapsed, durationMs: item.window.duration * 60_000, weight: weightByMember.get(member)! }];
         });
         const timedWeight = timed.reduce((sum, t) => sum + t.weight, 0);
         const timedUsed = timedWeight > 0 ? timed.reduce((sum, t) => sum + t.used * t.weight, 0) / timedWeight : 0;
         const meanElapsed =
           timedWeight > 0 ? timed.reduce((sum, t) => sum + t.elapsed * t.weight, 0) / timedWeight : null;
+        const meanDurationMs =
+          timedWeight > 0 ? timed.reduce((sum, t) => sum + t.durationMs * t.weight, 0) / timedWeight : 0;
         const paceInfo = meanElapsed === null ? { key: "", label: "" } : paceStatusOf(timedUsed, meanElapsed);
         const pacePercent = meanElapsed === null ? -1 : Math.round((1 - meanElapsed) * 100);
+        let runwayLabel = "";
+        if (
+          paceInfo.key === "ahead" &&
+          remaining > 0 &&
+          meanElapsed !== null &&
+          meanElapsed >= 0.05 &&
+          timedUsed > 0 &&
+          meanDurationMs > 0
+        ) {
+          const elapsedMs = meanElapsed * meanDurationMs;
+          const remainingWindowMs = (1 - meanElapsed) * meanDurationMs;
+          const runwayMs = (elapsedMs * (100 - timedUsed)) / timedUsed;
+          const shortfallMs = remainingWindowMs - runwayMs;
+          if (runwayMs >= 60_000 && shortfallMs >= 60_000) {
+            runwayLabel = `Runs out in ~${formatDurationCompact(runwayMs)} (${formatDurationCompact(shortfallMs)} before reset)`;
+          }
+        }
 
         const resets = entriesList
           .flatMap(([member, item]) => {
@@ -362,6 +381,7 @@ export function poolLimitReports(reports: LimitReport[], now: number) {
           paceStatus: paceInfo.key,
           paceLabel: paceInfo.label,
           pacePercent,
+          runwayLabel,
           nextRefillLabel,
           columns,
         };
@@ -374,13 +394,14 @@ export function poolLimitReports(reports: LimitReport[], now: number) {
       provider: labelFor(driver),
       environment: "",
       notice: "",
-      windows: windows.map(({ id, label, remaining, paceStatus, paceLabel, pacePercent, nextRefillLabel, columns }) => ({
+      windows: windows.map(({ id, label, remaining, paceStatus, paceLabel, pacePercent, runwayLabel, nextRefillLabel, columns }) => ({
         id,
         label,
         remaining,
         paceStatus,
         paceLabel,
         pacePercent,
+        runwayLabel,
         nextRefillLabel,
         columns,
       })),

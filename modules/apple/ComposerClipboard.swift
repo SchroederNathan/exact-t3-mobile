@@ -6,6 +6,7 @@ enum ComposerClipboard {
   static let fragmentType = "app.t3.context-fragment"
   private static let maximumCharacters = 16_000_000
   private static let supportedKinds = Set(["thread", "environment", "review-comment"])
+  private static let htmlFragmentPattern = try! NSRegularExpression(pattern: #"data-t3-context-fragment\s*=\s*(?:"([^"]+)"|'([^']+)')"#)
 
   static func write(text: String, contextJSON: String, environmentId: String) {
     var item: [String: Any] = ["public.utf8-plain-text": text]
@@ -37,8 +38,10 @@ enum ComposerClipboard {
     // Thread records must take the same transfer path as attachment records. The
     // owning TypeScript layer resolves the source environment and applies peer-link
     // access rules; merging a thread-only envelope natively would bypass that check.
-    guard records.contains(where: { ["image", "file", "thread"].contains($0["kind"] as? String ?? "") }),
-          let data = try? JSONSerialization.data(withJSONObject: ["version": 1, "source": payload["source"]!, "records": records]),
+    guard let source = payload["source"] as? [String: Any],
+          let environmentId = nonempty(source["environmentId"]),
+          records.contains(where: { ["image", "file", "thread"].contains($0["kind"] as? String ?? "") }),
+          let data = try? JSONSerialization.data(withJSONObject: ["version": 1, "source": ["environmentId": environmentId], "records": records]),
           let fragment = String(data: data, encoding: .utf8) else { return nil }
     return (text, fragment)
   }
@@ -62,8 +65,7 @@ enum ComposerClipboard {
     if let payload = decode(board.data(forPasteboardType: fragmentType).flatMap { String(data: $0, encoding: .utf8) }) { return (text, payload) }
     if let data = board.data(forPasteboardType: "public.html"), data.count <= maximumCharacters * 9 + 4096,
        let html = String(data: data, encoding: .utf8) {
-      let expression = try! NSRegularExpression(pattern: #"data-t3-context-fragment\s*=\s*(?:"([^"]+)"|'([^']+)')"#)
-      if let match = expression.firstMatch(in: html, range: NSRange(location: 0, length: (html as NSString).length)) {
+      if let match = htmlFragmentPattern.firstMatch(in: html, range: NSRange(location: 0, length: (html as NSString).length)) {
         let range = match.range(at: match.range(at: 1).location == NSNotFound ? 2 : 1)
         if let payload = decode((html as NSString).substring(with: range).removingPercentEncoding) { return (text, payload) }
       }
@@ -99,7 +101,7 @@ enum ComposerClipboard {
         defer { if scoped { file.stopAccessingSecurityScopedResource() } }
         let values = try file.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
         guard values.isRegularFile == true, values.isSymbolicLink != true, let size = values.fileSize, size > 0, size <= 2_000_000_000 else { throw ClipboardError("The pasted file could not be read.") }
-        let name = String(file.lastPathComponent.prefix(255))
+        let name = safeFilename(file.lastPathComponent)
         guard !name.isEmpty, name != ".", name != "..", !name.contains("\\"), !name.contains("\0") else { throw ClipboardError("The pasted file name is invalid.") }
         let (url, path) = try target(name)
         try FileManager.default.copyItem(at: file, to: url)
@@ -148,6 +150,23 @@ enum ComposerClipboard {
     guard let data = try? JSONSerialization.data(withJSONObject: ["version": 1, "records": records]),
           let json = String(data: data, encoding: .utf8) else { return existing }
     return json
+  }
+
+  private static func safeFilename(_ raw: String, maxBytes: Int = 255) -> String {
+    guard raw.utf8.count > maxBytes else { return raw }
+    let ext = (raw as NSString).pathExtension
+    let suffix = !ext.isEmpty && ext.utf8.count <= 32 ? ".\(ext)" : ""
+    let stem = suffix.isEmpty ? raw : String(raw.dropLast(suffix.count))
+    let budget = max(1, maxBytes - suffix.utf8.count)
+    var prefix = ""
+    var bytes = 0
+    for character in stem {
+      let length = String(character).utf8.count
+      if bytes + length > budget { break }
+      prefix.append(character)
+      bytes += length
+    }
+    return prefix.isEmpty ? String(raw.prefix(1)) : prefix + suffix
   }
 
   private static func object(_ text: String) -> [String: Any]? {

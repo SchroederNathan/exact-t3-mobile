@@ -130,16 +130,24 @@ final class EditorProbe: UIResponder, UIApplicationDelegate {
     check(!input.attributedText.string.contains("@src/a.ts"), "context source is compact in display")
     check(input.selectedRange.location == mention.location + 1, "source caret maps over emoji and chip")
     let contextAttachment = input.attributedText.attribute(.attachment, at: mention.location, effectiveRange: nil) as! NSTextAttachment
-    for (interaction, label) in [(UITextItemInteraction.invokeDefaultAction, "default action"), (.presentActions, "attachment actions"), (.preview, "system preview")] {
-      check(input.delegate?.textView?(input, shouldInteractWith: contextAttachment, in: NSRange(location: mention.location, length: 1), interaction: interaction) == false, "context blocks UIKit \(label)")
-    }
-    check(input.delegate?.textView?(input, shouldInteractWith: NSTextAttachment(), in: NSRange(location: 0, length: 1), interaction: .invokeDefaultAction) == true, "ordinary attachments retain UIKit interaction")
+    check(input.delegate?.responds(to: #selector(UITextViewDelegate.textView(_:primaryActionFor:defaultAction:))) == true, "composer implements iOS 17 primaryActionFor delegate")
+    check(input.delegate?.responds(to: #selector(UITextViewDelegate.textView(_:menuConfigurationFor:defaultMenu:))) == true, "composer implements iOS 17 menuConfigurationFor delegate")
+    check(!ComposerEditorInstance.allowsAttachmentInteraction(contextAttachment), "context blocks UIKit text item interaction")
+    check(ComposerEditorInstance.allowsAttachmentInteraction(NSTextAttachment()), "ordinary attachments retain UIKit interaction")
     let chipActions = editor.view.accessibilityElements?.compactMap { $0 as? UIAccessibilityElement } ?? []
     check(chipActions.count == 1 && chipActions[0].accessibilityLabel == "a.ts" && chipActions[0].accessibilityTraits.contains(.button), "inline context exposes a labeled accessibility button")
     check(chipActions[0].accessibilityActivate() && events.messages.last?["context"] as? String == "@src/a.ts", "accessibility activation opens the matching context")
     input.selectedRange = NSRange(location: mention.location, length: 1)
     input.copy(nil)
     check(UIPasteboard.general.string == "@src/a.ts", "copy preserves complete context source")
+    input.selectedRange = NSRange(location: mention.location, length: 0)
+    input.copy(nil)
+    check(UIPasteboard.general.string == "@src/a.ts", "empty-selection copy does not overwrite clipboard")
+    input.isEditable = false
+    input.selectedRange = NSRange(location: mention.location, length: 1)
+    input.cut(nil)
+    check(input.attributedText.string.contains("\u{FFFC}"), "read-only cut does not mutate composer")
+    input.isEditable = true
     input.selectedRange = NSRange(location: mention.location + 1, length: 0)
     input.deleteBackward()
     let edit = events.messages.last { $0["kind"] as? String == "edit" }!
@@ -280,14 +288,14 @@ final class EditorProbe: UIResponder, UIApplicationDelegate {
     check(pasteInput.text == beforeImageText && transfer["revision"] as? Int == 2, "remote attachment identifiers are never inserted before transfer")
     let threadReference = "[Source thread](t3-context://v1/thread/remote_thread)"
     let threadRecord: [String: Any] = ["version": 1, "kind": "thread", "contextId": "remote_thread", "label": "Source thread", "environmentId": "peer-env", "threadId": "thread-42", "title": "Source thread"]
-    let threadEnvelope = try! JSONSerialization.data(withJSONObject: ["version": 1, "source": ["environmentId": "peer-env"], "records": [threadRecord]])
+    let threadEnvelope = try! JSONSerialization.data(withJSONObject: ["version": 1, "source": ["environmentId": "peer-env", "extra": "drop-me"], "records": [threadRecord]])
     UIPasteboard.general.items = [["public.utf8-plain-text": threadReference, ComposerClipboard.fragmentType: threadEnvelope]]
     let beforeThreadEnvelopeText = pasteInput.text
     pasteInput.paste(nil)
     let structuredThreadPaste = pasteEvents.messages.last { $0["kind"] as? String == "pasteFragment" && $0["pastedText"] as? String == threadReference }!
     let structuredThreadPayload = try! JSONSerialization.jsonObject(with: Data((structuredThreadPaste["context"] as! String).utf8)) as! [String: Any]
     let structuredThreadRecords = structuredThreadPayload["records"] as! [[String: Any]]
-    check((structuredThreadPayload["source"] as? [String: Any])?["environmentId"] as? String == "peer-env" && structuredThreadRecords[0]["threadId"] as? String == "thread-42" && pasteInput.text == beforeThreadEnvelopeText, "structured thread context routes through TypeScript transfer resolution without native merge")
+    check((structuredThreadPayload["source"] as? [String: Any])?["environmentId"] as? String == "peer-env" && (structuredThreadPayload["source"] as? [String: Any])?["extra"] == nil && structuredThreadRecords[0]["threadId"] as? String == "thread-42" && pasteInput.text == beforeThreadEnvelopeText, "structured thread context routes through TypeScript transfer resolution without native merge or untrusted source keys")
     let mixedReference = "\(threadReference) \(remoteReference)"
     let mixedEnvelope = try! JSONSerialization.data(withJSONObject: ["version": 1, "source": ["environmentId": "peer-env"], "records": [threadRecord, remoteRecord]])
     UIPasteboard.general.items = [["public.utf8-plain-text": mixedReference, ComposerClipboard.fragmentType: mixedEnvelope]]

@@ -583,4 +583,81 @@ describe("PR 2 connection, retry, and pairing parity", () => {
     const result = await answer("loadCatalog", ["", "", [], 0], store, storage, null);
     expect(result.environments).toEqual([]);
   });
+
+  test("draftSettings preserves auto and auto-accept-edits defaults and woke threads advance visit watermark", () => {
+    const sent: string[] = [];
+    const session = new DirectSession(
+      normalizeEnvironment({
+        id: "env-modes",
+        label: "Mac",
+        url: "http://127.0.0.1:3773",
+        enabled: true,
+        status: "Connected",
+        machineSymbol: "macmini",
+      }),
+    );
+    session.open({ readyState: 1, bufferedAmount: 0, send: (d) => sent.push(String(d)), close() {} });
+    const reqs = sent.map((raw) => JSON.parse(raw) as { id: string; tag: string });
+    const shellReq = reqs.find((r) => r.tag === "orchestration.subscribeShell")!;
+    const configReq = reqs.find((r) => r.tag === "subscribeServerConfig")!;
+    const sendConfig = (defaultRuntimeMode: string) =>
+      session.receive(
+        JSON.stringify({
+          _tag: "Chunk",
+          requestId: configReq.id,
+          values: [
+            {
+              type: "snapshot",
+              config: {
+                capabilities: { threadSnooze: true },
+                settings: { defaultRuntimeMode },
+                providers: [
+                  {
+                    provider: "claudeAgent",
+                    enabled: true,
+                    installed: true,
+                    models: [{ slug: "claude-sonnet-4-6", name: "Claude Sonnet 4.6", isCustom: false }],
+                  },
+                ],
+              },
+            },
+          ],
+        }),
+      );
+    sendConfig("auto");
+    expect(session.draftSettings("p1", null).settings("new-task~1").runtimeMode).toBe("auto");
+    sendConfig("auto-accept-edits");
+    expect(session.draftSettings("p1", null).settings("new-task~2").runtimeMode).toBe("auto-accept-edits");
+
+    session.receive(
+      JSON.stringify({
+        _tag: "Chunk",
+        requestId: shellReq.id,
+        values: [
+          {
+            kind: "snapshot",
+            snapshot: {
+              projects: [{ id: "p1", title: "App", workspaceRoot: "/repo" }],
+              threads: [
+                {
+                  id: "t-woke",
+                  projectId: "p1",
+                  title: "Snoozed thread",
+                  createdAt: "2026-12-02T10:00:00.000Z",
+                  updatedAt: "2026-12-02T10:05:00.000Z",
+                  lastVisitedAt: "2026-12-02T10:05:00.000Z",
+                  snoozedUntil: "2026-12-02T11:00:00.000Z",
+                },
+              ],
+            },
+          },
+        ],
+      }),
+    );
+    const wokeRow = session.threads(Date.parse("2026-12-02T11:05:00.000Z")).find((t) => t.serverThreadId === "t-woke")!;
+    expect(wokeRow.status).toBe("Woke");
+    expect(wokeRow.visit.at).toBe("2026-12-02T11:00:00.000Z");
+    expect(wokeRow.visit.watermark).toBe(Date.parse("2026-12-02T11:00:00.000Z"));
+    expect(wokeRow.visit.urgent).toBe(true);
+  });
 });

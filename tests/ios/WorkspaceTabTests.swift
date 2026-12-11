@@ -17,7 +17,7 @@ final class WorkspaceTabTests: XCTestCase {
         let usage = app.buttons["workspace-tab-usage"].firstMatch
         try XCTSkipUnless(usage.isHittable, "This layout hides workspace tabs on detail screens")
         usage.tap()
-        XCTAssertTrue(app.staticTexts["This month"].firstMatch.waitForExistence(timeout: 3))
+        XCTAssertTrue(app.buttons["Limits"].firstMatch.waitForExistence(timeout: 3))
         settings.tap()
         XCTAssertTrue(form.waitForExistence(timeout: 3))
         settings.tap()

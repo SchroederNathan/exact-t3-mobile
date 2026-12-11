@@ -73,7 +73,7 @@ function scoreField(rawText: string, tokens: readonly string[], phrases: readonl
   for (const phrase of phrases) {
     if (!folded.includes(phrase)) return 0;
   }
-  const words = folded.split(/[^a-z0-9#/_-]+/).filter(Boolean);
+  const words = folded.split(/[^\p{L}\p{N}#/_-]+/u).filter(Boolean);
   let total = phrases.length * weight * 1.4;
   for (const token of tokens) {
     if (folded === token) {
@@ -116,7 +116,7 @@ export function scoreThreadSearch(thread: SearchableThread, query: string, now =
   const projectScore = scoreField(thread.project, words, phrases, 70);
   const branchScore = thread.branch ? scoreField(thread.branch, words, phrases, 65) : 0;
   const termScore = Math.max(0, ...thread.searchTerms.map((term) => scoreField(term, words, phrases, 55)));
-  const combined = [thread.title, thread.project, thread.branch ?? "", ...thread.searchTerms, ...thread.searchReferences].join(" ");
+  const combined = [thread.title, thread.project, thread.branch ?? "", ...thread.searchTerms].join(" ");
   const crossScore = scoreField(combined, words, phrases, 40);
   const base = Math.max(titleScore, projectScore, branchScore, termScore, crossScore);
   if (base <= 0) return 0;
@@ -127,15 +127,26 @@ export function scoreThreadSearch(thread: SearchableThread, query: string, now =
 
 export function excerptRuns(snippet: string, query: string): ExcerptRun[] {
   let normalized = "";
-  const offsets: number[] = [];
+  const starts: number[] = [];
+  const ends: number[] = [];
   let offset = 0;
   for (const char of snippet) {
     const folded = fold(char);
-    for (let index = 0; index < folded.length; index++) offsets.push(offset);
+    const charEnd = offset + char.length;
+    if (folded.length === 0) {
+      if (ends.length > 0) {
+        const prevStart = starts[starts.length - 1]!;
+        for (let i = ends.length - 1; i >= 0 && starts[i] === prevStart; i--) ends[i] = charEnd;
+      }
+    } else {
+      for (let index = 0; index < folded.length; index++) {
+        starts.push(offset);
+        ends.push(charEnd);
+      }
+    }
     normalized += folded;
-    offset += char.length;
+    offset = charEnd;
   }
-  offsets.push(snippet.length);
   const highlighted = new Set<number>();
   const { phrases, words } = parseSearchTokens(query);
   const terms = [...new Set([...phrases, ...words])];
@@ -145,7 +156,9 @@ export function excerptRuns(snippet: string, query: string): ExcerptRun[] {
       const start = normalized.indexOf(term, cursor);
       if (start < 0) break;
       const end = start + term.length;
-      for (let index = offsets[start]!; index < offsets[end]!; index++) highlighted.add(index);
+      if (end > start) {
+        for (let index = starts[start]!; index < ends[end - 1]!; index++) highlighted.add(index);
+      }
       cursor = end;
     }
   }

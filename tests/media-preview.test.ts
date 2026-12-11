@@ -223,3 +223,45 @@ test("media preview peek serves settled cache hits without awaiting native repli
   expect(awaitReplyCalls).toBe(2);
   expect(readCalls).toBe(2);
 });
+
+test("MediaPreviews.clear frees active slots immediately when switching threads under slow loads", async () => {
+  const previews = new MediaPreviews();
+  const resolvers: Array<() => void> = [];
+  const makeTarget = (id: string) => ({
+    source: id,
+    directUrl: "",
+    fragment: "",
+    error: "",
+    mediaFile: { path: `/tmp/${id}.png`, mimeType: "image/png", sizeBytes: 100 },
+  });
+  const refsA = Array.from({ length: 6 }, (_, i) => ({
+    threadId: "env:a",
+    viewKey: "va",
+    messageId: "m1",
+    blockId: `a${i}`,
+    attempt: 0,
+  }));
+  const loadA = previews.load(
+    "scope-a",
+    refsA,
+    1000,
+    (ref) => makeTarget(ref.blockId),
+    () =>
+      new Promise((resolve) => {
+        resolvers.push(() =>
+          resolve({ url: "https://host/a.png", expiresAt: 99_000, fileRevision: "1" }),
+        );
+      }),
+  );
+  // Switch to thread B while all 6 slots on thread A are still hung.
+  const resultB = await previews.load(
+    "scope-b",
+    [{ threadId: "env:b", viewKey: "vb", messageId: "m2", blockId: "b0", attempt: 0 }],
+    1000,
+    () => makeTarget("b0"),
+    async () => ({ url: "https://host/b0.png", expiresAt: 99_000, fileRevision: "2" }),
+  );
+  expect(resultB).toMatchObject([{ blockId: "b0", state: "ready", url: "https://host/b0.png" }]);
+  for (const done of resolvers) done();
+  await loadA;
+});

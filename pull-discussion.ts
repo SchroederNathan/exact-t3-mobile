@@ -21,5 +21,10 @@ export function discussionSeeds(value:Record<string,unknown>) {
 
 export function discussionPage(seed:ReturnType<typeof discussionSeeds>[number],extra:ReturnType<typeof discussionPosts>) {
   const posts=new Map([...extra,...seed.posts].map(post=>[post.id,post]));
-  return [...posts.values()].sort((left,right)=>left.date.localeCompare(right.date)||left.id.localeCompare(right.id));
+  return [...posts.values()].sort((left,right)=>{
+    const leftMs = Date.parse(left.date);
+    const rightMs = Date.parse(right.date);
+    if (Number.isFinite(leftMs) && Number.isFinite(rightMs) && leftMs !== rightMs) return leftMs - rightMs;
+    return left.date.localeCompare(right.date) || left.id.localeCompare(right.id);
+  });
 }

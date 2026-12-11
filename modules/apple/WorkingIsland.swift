@@ -36,6 +36,8 @@ private final class WorkingIslandView: UIView {
   private var showArrow = false
   private var animateLayout = false
   private var installedEffects = false
+  private var capsuleGlassState: (visible: Bool, interactive: Bool, radius: CGFloat)?
+  private var arrowGlassState: (visible: Bool, interactive: Bool, radius: CGFloat)?
   private var arrowPressedOnTouchDown = false
   private var measuredSize = CGSize(width: 1, height: 38.5)
   private var capsuleWidth: CGFloat = 0
@@ -96,6 +98,8 @@ private final class WorkingIslandView: UIView {
     }
     registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (view: WorkingIslandView, _: UITraitCollection) in
       view.installedEffects = false
+      view.capsuleGlassState = nil
+      view.arrowGlassState = nil
       view.setNeedsLayout()
     }
     updateTypography()
@@ -118,7 +122,8 @@ private final class WorkingIslandView: UIView {
     actionButton.alpha = actionButton.isEnabled ? 1 : 0.5
     actionButton.isHidden = !hasAction
     actionButton.isAccessibilityElement = hasAction
-    actionButton.accessibilityLabel = props["action-accessibility-label"] ?? actionButton.currentTitle
+    let customActionLabel = props["action-accessibility-label"]?.trimmingCharacters(in: .whitespacesAndNewlines)
+    actionButton.accessibilityLabel = (customActionLabel?.isEmpty == false) ? customActionLabel : actionButton.currentTitle
     actionDivider.isHidden = !hasAction
     showArrow = props["show-arrow"] == "true"
     let symbolName = props["status-symbol"] ?? ""
@@ -144,6 +149,8 @@ private final class WorkingIslandView: UIView {
   override func didMoveToWindow() {
     super.didMoveToWindow()
     installedEffects = false
+    capsuleGlassState = nil
+    arrowGlassState = nil
     setNeedsLayout()
   }
 
@@ -216,11 +223,11 @@ private final class WorkingIslandView: UIView {
       self.arrow.frame = arrowFrame
       self.capsule.alpha = self.hasStatus ? 1 : 0
       self.arrowButton.alpha = self.showArrow ? 1 : 0
-      self.configureGlass(self.capsule, visible: self.hasStatus, interactive: self.reconnect || self.hasAction, radius: height / 2)
+      self.configureGlass(self.capsule, state: &self.capsuleGlassState, visible: self.hasStatus, interactive: self.reconnect || self.hasAction, radius: height / 2)
       // Keep the arrow's glass lens alive while it folds into the status
       // capsule. Only the chevron fades; the shared container then blends the
       // two lenses into one continuous island before the arrow view is hidden.
-      self.configureGlass(self.arrow, visible: self.showArrow || self.hasStatus, interactive: true, radius: height / 2)
+      self.configureGlass(self.arrow, state: &self.arrowGlassState, visible: self.showArrow || self.hasStatus, interactive: true, radius: height / 2)
       self.layoutContent()
     }
     installedEffects = true
@@ -234,7 +241,18 @@ private final class WorkingIslandView: UIView {
     }
   }
 
-  private func configureGlass(_ view: UIVisualEffectView, visible: Bool, interactive: Bool, radius: CGFloat) {
+  private func configureGlass(
+    _ view: UIVisualEffectView,
+    state: inout (visible: Bool, interactive: Bool, radius: CGFloat)?,
+    visible: Bool,
+    interactive: Bool,
+    radius: CGFloat
+  ) {
+    let next = (visible: visible, interactive: interactive, radius: radius)
+    if let current = state, current.visible == next.visible, current.interactive == next.interactive, abs(current.radius - next.radius) <= 0.1 {
+      return
+    }
+    state = next
     view.layer.cornerRadius = radius
     if #available(iOS 26.0, *), hasGlass {
       view.cornerConfiguration = .corners(radius: .fixed(Double(radius)))
@@ -245,7 +263,7 @@ private final class WorkingIslandView: UIView {
       let dark = traitCollection.userInterfaceStyle == .dark
       view.backgroundColor = visible ? (dark ? UIColor(white: 0.1, alpha: 0.9) : UIColor(white: 0.96, alpha: 0.94)) : .clear
       view.layer.borderWidth = visible ? 1 : 0
-      view.layer.borderColor = UIColor.separator.withAlphaComponent(0.3).cgColor
+      view.layer.borderColor = UIColor.separator.resolvedColor(with: traitCollection).withAlphaComponent(0.3).cgColor
     }
   }
 

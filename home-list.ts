@@ -98,21 +98,59 @@ function codeUnitCompare(left: string, right: string): number {
   return left < right ? -1 : left > right ? 1 : 0;
 }
 
-export function betweenOrderKey(before: string | null, after: string | null): string {
-  const low = (before ?? "").toLowerCase().replace(/[^a-z]/g, "");
-  const high = (after ?? "").toLowerCase().replace(/[^a-z]/g, "");
-  const aCode = "a".charCodeAt(0);
-  const zCode = "z".charCodeAt(0);
+const LOWER_ALPHABET = "abcdefghijklmnopqrstuvwxyz";
+const BASE62_ALPHABET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+
+function midpointInAlphabet(low: string, high: string, alphabet: string): string | null {
+  const maxIndex = alphabet.length;
+  const midChar = alphabet[Math.floor(maxIndex / 2)]!;
   let prefix = "";
-  let index = 0;
-  while (index < 24) {
-    const lowChar = index < low.length ? low.charCodeAt(index) : aCode;
-    const highChar = high ? (index < high.length ? high.charCodeAt(index) : zCode + 1) : zCode + 1;
-    if (highChar - lowChar > 1) {
-      return prefix + String.fromCharCode(Math.floor((lowChar + highChar) / 2));
+  let diverged = false;
+  for (let index = 0; index < 32; index++) {
+    const lo = index < low.length ? alphabet.indexOf(low[index]!) : 0;
+    const hi =
+      !high || diverged
+        ? maxIndex
+        : index < high.length
+          ? alphabet.indexOf(high[index]!)
+          : maxIndex;
+    if (lo < 0 || hi < 0) return null;
+    if (hi - lo > 1) {
+      const candidate = prefix + alphabet[Math.floor((lo + hi) / 2)]!;
+      if ((!low || low < candidate) && (!high || candidate < high)) return candidate;
     }
-    prefix += String.fromCharCode(lowChar);
-    index++;
+    if (lo < hi) {
+      prefix += alphabet[lo]!;
+      diverged = true;
+    } else if (lo === hi) {
+      if (high && index >= low.length && index < high.length && lo === 0) {
+        return null;
+      }
+      prefix += alphabet[lo]!;
+    } else {
+      return null;
+    }
+  }
+  const fallback = `${low}${midChar}`;
+  return (!low || low < fallback) && (!high || fallback < high) ? fallback : null;
+}
+
+export function betweenOrderKey(before: string | null, after: string | null): string {
+  const low = (before ?? "").trim();
+  const high = (after ?? "").trim();
+  if (!low && !high) return "n";
+  if (low && high && low >= high) {
+    return `${low}n`;
+  }
+  const lowerOnly = (!low || /^[a-z]+$/.test(low)) && (!high || /^[a-z]+$/.test(high));
+  if (lowerOnly) {
+    const mid = midpointInAlphabet(low, high, LOWER_ALPHABET);
+    if (mid) return mid;
+  }
+  const base62Only = (!low || /^[0-9A-Za-z]+$/.test(low)) && (!high || /^[0-9A-Za-z]+$/.test(high));
+  if (base62Only) {
+    const mid = midpointInAlphabet(low, high, BASE62_ALPHABET);
+    if (mid) return mid;
   }
   return `${low}n`;
 }
@@ -121,12 +159,20 @@ export function buildHomeProjectScopes(
   projects: readonly HomeProjectInput[],
   threads: readonly HomeThreadInput[],
   selectedEnvironment: string,
+  projectGrouping = "repository",
+  environments: readonly HomeEnvironmentInput[] = [],
 ): HomeProjectScope[] {
   const scoped = projects.filter(
     (project) =>
       !project.isScratch &&
       (selectedEnvironment === "" || project.environmentId === selectedEnvironment),
   );
+  const envLabels = new Map(environments.map((env) => [env.id, env.label]));
+  const titleCounts = new Map<string, number>();
+  for (const project of scoped) {
+    const key = (project.title || "Project").toLowerCase();
+    titleCounts.set(key, (titleCounts.get(key) ?? 0) + 1);
+  }
   const activityByProject = new Map<string, number>();
   for (const thread of threads) {
     if (!thread.listed) continue;
@@ -136,19 +182,34 @@ export function buildHomeProjectScopes(
   }
   const grouped = new Map<string, HomeProjectScope>();
   for (const project of scoped) {
-    const groupKey = project.repositoryKey ? `repo:${project.repositoryKey}` : project.id;
+    const groupKey =
+      projectGrouping === "separate"
+        ? project.id
+        : projectGrouping === "repository_path"
+          ? project.repositoryKey
+            ? `repo-path:${project.repositoryKey}::${project.workspaceRoot}`
+            : project.id
+          : project.repositoryKey
+            ? `repo:${project.repositoryKey}`
+            : project.id;
+    const baseTitle = project.title || "Project";
+    const envLabel = envLabels.get(project.environmentId) ?? "";
+    const title =
+      projectGrouping === "separate" && (titleCounts.get(baseTitle.toLowerCase()) ?? 0) > 1 && envLabel
+        ? `${baseTitle} · ${envLabel}`
+        : baseTitle;
     const lastActivity = Math.max(activityByProject.get(project.id) ?? 0, project.updatedAt);
     const existing = grouped.get(groupKey);
     if (existing) {
       existing.projectIds.push(project.id);
       if (lastActivity > existing.lastActivityAt) {
         existing.lastActivityAt = lastActivity;
-        if (project.title) existing.title = project.title;
+        if (project.title) existing.title = title;
       }
     } else {
       grouped.set(groupKey, {
         id: groupKey,
-        title: project.title || "Project",
+        title,
         projectIds: [project.id],
         repositoryKey: project.repositoryKey,
         lastActivityAt: lastActivity,
@@ -175,9 +236,11 @@ export function resolveSelectedProjectScope(
   if (direct) return direct;
   // Preserve matching repository scope across environment switches.
   const previousProject = allProjects.find((project) => project.id === selectedProject);
-  const repoKey = selectedProject.startsWith("repo:")
-    ? selectedProject.slice(5)
-    : previousProject?.repositoryKey ?? "";
+  const repoKey = selectedProject.startsWith("repo-path:")
+    ? selectedProject.slice(10).split("::")[0] ?? ""
+    : selectedProject.startsWith("repo:")
+      ? selectedProject.slice(5)
+      : previousProject?.repositoryKey ?? "";
   if (repoKey) {
     return scopes.find((scope) => scope.repositoryKey === repoKey);
   }
@@ -246,6 +309,7 @@ export function projectHomeList(input: {
   settledLimit: number;
   selectedId: string;
   now: number;
+  projectGrouping?: string;
 }): HomeListProjection {
   const filterEnvironments = input.environments
     .filter((env) => env.enabled)
@@ -258,7 +322,13 @@ export function projectHomeList(input: {
       ? input.selectedEnvironment
       : "";
 
-  const scopes = buildHomeProjectScopes(input.projects, input.threads, validSelectedEnvironment);
+  const scopes = buildHomeProjectScopes(
+    input.projects,
+    input.threads,
+    validSelectedEnvironment,
+    input.projectGrouping ?? "repository",
+    input.environments,
+  );
   const resolvedScope = resolveSelectedProjectScope(input.selectedProject, input.projects, scopes);
   const allowedProjectIds = resolvedScope ? new Set(resolvedScope.projectIds) : null;
 

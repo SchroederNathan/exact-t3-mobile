@@ -60,10 +60,12 @@ function displayMessage(
   pending: boolean,
   attachments: DisplayAttachment[],
   updatedAt: string,
+  messageId = id,
 ) {
   const date = new Date(role === "assistant" ? updatedAt : createdAt);
   return {
     id,
+    messageId,
     role,
     body,
     createdAt,
@@ -567,7 +569,7 @@ export class ThreadHistory {
         const current = this.items.get(row.sourceItemId);
         const retainedRequest =
           current &&
-          ["run_interrupt_request", "approval_request", "user_input_request"].includes(
+          ["run_interrupt_request", "run_interrupt_result", "approval_request", "user_input_request"].includes(
             text(current.type),
           );
         if (
@@ -602,11 +604,13 @@ export class ThreadHistory {
       pending: boolean,
       rawAttachments: unknown = [],
       updatedAt = createdAt,
+      messageId = id,
     ) => {
       if (!id || !["user", "assistant", "system"].includes(role)) return;
       const attachments = displayAttachments(rawAttachments);
       const cached = this.messageCache.get(id);
       const message =
+        cached?.messageId === messageId &&
         cached?.body === body &&
         cached.role === role &&
         cached.createdAt === createdAt &&
@@ -614,7 +618,7 @@ export class ThreadHistory {
         cached.pending === pending &&
         JSON.stringify(cached.attachments) === JSON.stringify(attachments)
           ? cached
-          : displayMessage(id, role, body, createdAt, pending, attachments, updatedAt);
+          : displayMessage(id, role, body, createdAt, pending, attachments, updatedAt, messageId);
       messages.set(id, message);
       rows.push({ id, foldId: "", changes: null, message, activity: null });
     };
@@ -661,6 +665,7 @@ export class ThreadHistory {
           item.streaming === true,
           item.attachments,
           text(item.updatedAt) || text(item.startedAt),
+          text(item.messageId) || row.sourceItemId || key(row),
         );
       }
     } else {
@@ -974,5 +979,35 @@ export class ThreadHistory {
       const fold = folds.get(row.id);
       return fold ? [fold, row] : [row];
     });
+  }
+
+  cumulativeChanges(): { turnCount: number; additions: number; deletions: number; fileCount: number } | null {
+    let latestTurnCount = 0;
+    let additions = 0;
+    let deletions = 0;
+    let anonymousFiles = 0;
+    const files = new Set<string>();
+    for (const checkpoint of this.checkpoints.values()) {
+      const ordinal = sequence(checkpoint.appRunOrdinal) ?? 0;
+      const list = records(checkpoint.files);
+      if (checkpoint.threadId !== this.threadId || checkpoint.status !== "ready" || ordinal < 1 || list.length === 0) {
+        continue;
+      }
+      if (ordinal > latestTurnCount) latestTurnCount = ordinal;
+      for (const file of list) {
+        additions += sequence(file.additions) ?? 0;
+        deletions += sequence(file.deletions) ?? 0;
+        const path = text(file.path) || text(file.filePath);
+        if (path) files.add(path);
+        else anonymousFiles += 1;
+      }
+    }
+    if (latestTurnCount < 1) return null;
+    return {
+      turnCount: latestTurnCount,
+      additions,
+      deletions,
+      fileCount: files.size + anonymousFiles,
+    };
   }
 }

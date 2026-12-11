@@ -24,6 +24,7 @@ shape LimitWindow
   paceStatus: string
   paceLabel: string
   pacePercent: number
+  runwayLabel: string
   nextRefillLabel: string
   columns: LimitColumn[]
 
@@ -88,6 +89,7 @@ shape MergedUsage
   costByType: UsageMixSegment[]
   costBySpeed: UsageMixSegment[]
   speedPremium: string
+  efficiencyNote: string
   modelsByCost: UsageModelRow[]
   modelsByTokens: UsageModelRow[]
 
@@ -181,7 +183,7 @@ component SettingsNavRow
     pressAction: action
   view
     button press=pressAction disabled=disabled appearance="none" width="100%" box-sizing="border-box" display="flex" flex-direction="row" align-items="center" gap=12 min-height=56 padding=(sidebar ? "10px 14px" : "12px 16px") border-radius=(sidebar ? 16 : 0) background-color=(sidebar and selected ? "thread-selected" : "transparent") border-bottom=(divider and not sidebar ? "1px solid row-separator" : "none") opacity=(disabled ? 0.45 : 1) color="foreground" text-align="left" aria-label=label testId=rowTestId
-      image `symbol:sf/${symbol}` width=20 height=20 color=(sidebar and selected ? "foreground" : "icon") flex-shrink=0
+      image symbol width=20 height=20 color=(sidebar and selected ? "foreground" : "icon") flex-shrink=0
       text label flex=1 min-width=0 font-size=16 line-height="22px" font-weight=(sidebar and selected ? 600 : 500) line-clamp=1
       if value != ""
         text value font-size=15 line-height="20px" color="-exact-secondary-label" font-variant-numeric="tabular-nums" flex-shrink=0 line-clamp=1 max-width=140
@@ -220,7 +222,7 @@ component SettingsToggleRow
   view
     row align-items="center" gap=12 min-height=56 padding="12px 16px" border-bottom=(divider ? "1px solid row-separator" : "none") opacity=(disabled ? 0.5 : 1)
       if symbol != ""
-        image `symbol:sf/${symbol}` width=20 height=20 color="icon" flex-shrink=0
+        image symbol width=20 height=20 color="icon" flex-shrink=0
       column flex=1 min-width=0 gap=2
         text title font-size=16 line-height="22px" font-weight=500
         if subtitle != ""
@@ -268,9 +270,11 @@ component UsageLimitsView
                     text window.paceLabel font-size=12 line-height="16px" color="foreground-tertiary" flex-shrink=0 testId=`limit-pace-${provider.id}-${window.id}`
                 if window.paceLabel != "" and wide
                   text window.paceLabel font-size=12 line-height="16px" color="foreground-tertiary" testId=`limit-pace-${provider.id}-${window.id}`
+                if window.runwayLabel != ""
+                  text window.runwayLabel font-size=12 line-height="16px" color="status-warning" font-variant-numeric="tabular-nums" testId=`limit-runway-${provider.id}-${window.id}`
                 if window.nextRefillLabel != ""
                   row align-items="center" gap=4 padding-top=2
-                    image "symbol:sf/arrow.clockwise" width=11 height=11 color="muted" flex-shrink=0
+                    image "symbol:refresh" width=11 height=11 color="muted" flex-shrink=0
                     text window.nextRefillLabel font-size=12 line-height="16px" color="muted" font-variant-numeric="tabular-nums" testId=`limit-refill-${provider.id}-${window.id}`
               column flex=(wide ? "1 1 0px" : "0 0 auto") min-width=0 gap=(wide ? 6 : 8)
                 row gap=4 resize=measureBar
@@ -290,7 +294,7 @@ component UsageLimitsView
                               text `${member.remaining}%` font-size=14 font-weight=700 font-variant-numeric="tabular-nums" flex-shrink=0
                             if member.resetCompact != "" and barWidth >= 150 * window.columns.length
                               row align-items="center" gap=3 padding="2px 6px" border-radius=4 background-color="card" flex-shrink=0
-                                image "symbol:sf/arrow.clockwise" width=10 height=10 color="muted"
+                                image "symbol:refresh" width=10 height=10 color="muted"
                                 text member.resetCompact font-size=11 color="muted" font-variant-numeric="tabular-nums"
                         else
                           text `${member.number}` font-size=12 font-weight=500 font-variant-numeric="tabular-nums" pointer-events="none"
@@ -308,7 +312,7 @@ component UsageLimitsView
                           text `${member.remaining}%` font-size=14 font-weight=500 font-variant-numeric="tabular-nums" flex-shrink=0
                           if member.resetCompact != ""
                             row align-items="center" gap=3 flex-shrink=0
-                              image "symbol:sf/arrow.clockwise" width=11 height=11 color="muted"
+                              image "symbol:refresh" width=11 height=11 color="muted"
                               text member.resetCompact font-size=12 color="muted" font-variant-numeric="tabular-nums"
                           if member.credits > 0
                             row align-items="center" gap=3 flex-shrink=0
@@ -418,7 +422,7 @@ component UsageCostDashboard
                 row gap=6 flex-shrink=0
                   button press=answerAccess(prompt.environmentId, prompt.instanceId, prompt.driver, false) disabled=accessBusy appearance="none" padding="7px 12px" border-radius=12 background-color="input-fill" border="1px solid input-edge" color="muted" font-size=13 font-weight=600 testId=`usage-deny-${prompt.instanceId}`
                     text "Deny"
-                  button press=answerAccess(prompt.environmentId, prompt.instanceId, prompt.driver, true) disabled=accessBusy appearance="none" padding="7px 12px" border-radius=12 background-color="AccentColor" color="white" font-size=13 font-weight=600 testId=`usage-allow-${prompt.instanceId}`
+                  button press=answerAccess(prompt.environmentId, prompt.instanceId, prompt.driver, true) disabled=accessBusy appearance="none" padding="7px 12px" border-radius=12 background-color="brand" color="on-accent" font-size=13 font-weight=600 testId=`usage-allow-${prompt.instanceId}`
                     text "Allow"
       else if usage.error != ""
         column padding="48px 16px" align-items="center" gap=8
@@ -452,6 +456,10 @@ component UsageCostDashboard
             UsageChart(data=usage.chart, metric=metric, environment="merged", native=native, wide=wide, unpriced=(not usage.priced))
         if not wide and providers.length > 0
           UsageProviderListCard(rows=providers, compact=false)
+        if usage.efficiencyNote != ""
+          row align-items="center" gap=8 padding="10px 14px" border-radius=16 background-color="card" border="1px solid border-subtle" testId="usage-efficiency-note"
+            image "symbol:sparkles" width=14 height=14 color="primary-text" flex-shrink=0
+            text usage.efficiencyNote font-size=13 line-height="18px" color="muted" flex=1 min-width=0
         if usage.totals.length > 0
           column gap=8
             text "Totals" font-size=14 line-height="20px" color="muted" padding="0 8px"
@@ -475,13 +483,16 @@ component UsageCostDashboard
             text "By model" font-size=14 line-height="20px" color="muted" padding="0 8px"
             row flex-wrap="wrap" border-radius=24 background-color="card" overflow="hidden" testId="usage-models-card"
               for item, idx in models key=item.key
-                column width=(wide ? "50%" : "100%") box-sizing="border-box" padding="14px 16px" gap=4 border-top=(idx > 0 ? "1px solid border-subtle" : "none") testId=`usage-model-${item.key}`
+                column width=(wide ? "50%" : "100%") box-sizing="border-box" padding="14px 16px" gap=4 border-top=(idx >= (wide ? 2 : 1) ? "1px solid border-subtle" : "none") testId=`usage-model-${item.key}`
                   row align-items="baseline" justify-content="space-between" gap=10
                     row align-items="center" gap=8 min-width=0 flex=1
                       view width=8 height=8 border-radius=4 background-color=providerColor(item.provider) flex-shrink=0
                       text item.model font-size=15 font-weight=500 line-clamp=1 min-width=0
                     text item.value font-size=15 font-weight=500 font-variant-numeric="tabular-nums" flex-shrink=0
                   text item.detail font-size=13 color="muted" line-clamp=1
+      else
+        column padding="48px 16px" align-items="center" gap=8
+          text "No usage recorded for this period." color="muted" text-align="center" font-size=16 line-height="22px" testId="usage-empty"
 
 component ArchivedThreadRowView
   props
@@ -509,8 +520,8 @@ component ArchivedThreadRowView
           button press=onUnarchive(thread.id, thread.accessKey) appearance="none" width=34 height=34 border-radius=17 background-color="subtle" display="flex" align-items="center" justify-content="center" color="foreground" aria-label=`Unarchive ${thread.title}` testId=`archived-unarchive-${thread.id}`
             image "symbol:sf/arrow.uturn.backward" width=14 height=14
       button id=`archived-delete-${thread.id}` press=onDelete(thread.id, thread.accessKey, thread.title) appearance="none" width=68 min-height=56 flex-shrink=0 scroll-snap-align="end" display="flex" align-items="center" justify-content="center" background-color="card" aria-label=`Delete ${thread.title}` testId=`archived-swipe-delete-${thread.id}`
-        row width=40 height=40 border-radius=20 background-color="danger" color="white" align-items="center" justify-content="center"
+        row width=40 height=40 border-radius=20 background-color="danger" color="on-accent" align-items="center" justify-content="center"
           image "symbol:delete" width=16 height=16
       button id=`archived-unarchive-${thread.id}` press=onUnarchive(thread.id, thread.accessKey) appearance="none" width=68 min-height=56 flex-shrink=0 scroll-snap-align="end" display="flex" align-items="center" justify-content="center" background-color="card" aria-label=`Unarchive ${thread.title}` testId=`archived-swipe-unarchive-${thread.id}`
-        row width=40 height=40 border-radius=20 background-color="AccentColor" color="white" align-items="center" justify-content="center"
+        row width=40 height=40 border-radius=20 background-color="brand" color="on-accent" align-items="center" justify-content="center"
           image "symbol:sf/arrow.uturn.backward" width=16 height=16

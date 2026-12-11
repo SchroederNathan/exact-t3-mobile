@@ -32,6 +32,9 @@ final class ComposerEditorInstance: ExactNativeInstance {
     }
   }
   override func destroy() { editor.dispose() }
+  static func allowsAttachmentInteraction(_ attachment: NSTextAttachment) -> Bool {
+    !(attachment is ContextAttachment)
+  }
 }
 
 private final class ContextAttachment: NSTextAttachment {
@@ -59,7 +62,9 @@ private final class ComposerInput: UITextView {
   var submitOnReturn = true
   var onHardwareSubmit: ((Bool) -> Void)?
   override var keyCommands: [UIKeyCommand]? {
-    let modifiers: [UIKeyModifierFlags] = submitOnReturn ? [[], .shift, .command] : [.command, [.command, .shift]]
+    let modifiers: [UIKeyModifierFlags] = submitOnReturn
+      ? (markedTextRange == nil ? [[], .shift, .command] : [.shift, .command])
+      : [.command, [.command, .shift]]
     return (super.keyCommands ?? []) + modifiers.map { flags in
       let command = UIKeyCommand(input: "\r", modifierFlags: flags, action: #selector(returnKey(_:)))
       command.wantsPriorityOverSystemBehavior = true
@@ -74,6 +79,7 @@ private final class ComposerInput: UITextView {
     onHardwareSubmit?(submitOnReturn ? flags.contains(.command) : flags.contains(.shift))
   }
   override func copy(_ sender: Any?) {
+    guard selectedRange.length > 0 else { return }
     if let writeClipboard { writeClipboard() }
     else if let source = copySource?() { UIPasteboard.general.string = source }
     else { super.copy(sender) }
@@ -90,8 +96,9 @@ private final class ComposerInput: UITextView {
     return super.canPerformAction(action, withSender: sender)
   }
   override func cut(_ sender: Any?) {
+    guard isEditable, selectedRange.length > 0 else { return }
     copy(sender)
-    if selectedRange.length > 0 { insertText("") }
+    insertText("")
   }
 }
 
@@ -184,8 +191,8 @@ private final class ComposerEditorView: UIView, UITextViewDelegate, UIGestureRec
         action.accessibilityTraits = .button
         action.accessibilityFrameInContainerSpace = input.convert(frame, to: self)
         action.activate = { [weak self] in
-          guard let self, range.location < self.input.attributedText.length,
-                self.input.attributedText.attribute(.attachment, at: range.location, effectiveRange: nil) as? ContextAttachment === attachment else { return false }
+          guard let self, let attributed = self.input.attributedText, range.location < attributed.length,
+                attributed.attribute(.attachment, at: range.location, effectiveRange: nil) as? ContextAttachment === attachment else { return false }
           return self.activateContext(attachment.source, wasFocused: self.input.isFirstResponder)
         }
         result.append(action)
@@ -248,8 +255,12 @@ private final class ComposerEditorView: UIView, UITextViewDelegate, UIGestureRec
     super.layoutSubviews()
     scheduleFocus()
     if abs(bounds.width - lastWidth) > 0.5 {
-      lastWidth = bounds.width
-      render(selection: sourceSelection())
+      if tokens.isEmpty {
+        lastWidth = bounds.width
+      } else if input.markedTextRange == nil {
+        lastWidth = bounds.width
+        render(selection: sourceSelection())
+      }
     }
     measure()
   }
@@ -391,6 +402,7 @@ private final class ComposerEditorView: UIView, UITextViewDelegate, UIGestureRec
   }
   func replaceAll(_ value: String) {
     source = value
+    tokenJSON = "[]"
     tokens = []
     render(selection: NSRange(location: (value as NSString).length, length: 0))
     nativeRevision += 1
@@ -446,8 +458,17 @@ private final class ComposerEditorView: UIView, UITextViewDelegate, UIGestureRec
   func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
     return true
   }
-  func textView(_ textView: UITextView, shouldInteractWith attachment: NSTextAttachment, in range: NSRange, interaction: UITextItemInteraction) -> Bool {
-    !(attachment is ContextAttachment)
+  func textView(_ textView: UITextView, primaryActionFor textItem: UITextItem, defaultAction: UIAction) -> UIAction? {
+    if case .textAttachment(let attachment) = textItem.content, !ComposerEditorInstance.allowsAttachmentInteraction(attachment) {
+      return nil
+    }
+    return defaultAction
+  }
+  func textView(_ textView: UITextView, menuConfigurationFor textItem: UITextItem, defaultMenu: UIMenu) -> UITextItem.MenuConfiguration? {
+    if case .textAttachment(let attachment) = textItem.content, !ComposerEditorInstance.allowsAttachmentInteraction(attachment) {
+      return nil
+    }
+    return UITextItem.MenuConfiguration(menu: defaultMenu)
   }
   @objc private func contextTapped(_ gesture: UITapGestureRecognizer) {
     if let source = contextSource(at: gesture.location(in: input)) { _ = activateContext(source, wasFocused: contextTapStartedFocused) }
@@ -465,10 +486,10 @@ private final class ComposerEditorView: UIView, UITextViewDelegate, UIGestureRec
     return true
   }
   private func contextSource(at point: CGPoint) -> String? {
-    guard let position = input.closestPosition(to: point) else { return nil }
+    guard let position = input.closestPosition(to: point), let attributed = input.attributedText else { return nil }
     let nearest = input.offset(from: input.beginningOfDocument, to: position)
-    for offset in [nearest, nearest - 1] where offset >= 0 && offset < input.attributedText.length {
-      guard let context = input.attributedText.attribute(.attachment, at: offset, effectiveRange: nil) as? ContextAttachment,
+    for offset in [nearest, nearest - 1] where offset >= 0 && offset < attributed.length {
+      guard let context = attributed.attribute(.attachment, at: offset, effectiveRange: nil) as? ContextAttachment,
             let start = input.position(from: input.beginningOfDocument, offset: offset),
             let end = input.position(from: start, offset: 1), let range = input.textRange(from: start, to: end),
             input.selectionRects(for: range).contains(where: { $0.rect.insetBy(dx: -2, dy: -2).contains(point) }) else { continue }

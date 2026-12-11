@@ -31,7 +31,12 @@ export function activityEvents(value: Record<string,unknown>) {
     const id = string(commit.oid) || string(commit.id);
     if (id) events.push({...event("commit",id,records(commit.authors)[0],commit.messageHeadline ?? commit.subject ?? commit.message,commit.committedDate ?? commit.createdAt),summary:"committed",bot:false});
   }
-  return events.sort((left,right)=>left.date.localeCompare(right.date));
+  return events.sort((left,right)=>{
+    const leftMs = Date.parse(left.date);
+    const rightMs = Date.parse(right.date);
+    if (Number.isFinite(leftMs) && Number.isFinite(rightMs) && leftMs !== rightMs) return leftMs - rightMs;
+    return left.date.localeCompare(right.date);
+  });
 }
 
 export function activityTimeline(events:readonly ReturnType<typeof event>[],kind:string,bots:boolean,resolved:boolean,newest:boolean) {

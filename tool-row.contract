@@ -99,7 +99,7 @@ component ToolRow
           else
             text label flex=1 min-width=0 min-height=19 line-clamp=1 pointer-events="none" testId=`tool-title-${rowId}`
           row width=14 height=14 align-items="center" justify-content="center" flex-shrink=0
-            image (attempt >= 0 ? "symbol:sf/chevron.up" : "symbol:sf/chevron.down") width=11 height=11
+            image (attempt >= 0 ? "symbol:icon.disclose-up" : "symbol:icon.disclose-down") width=11 height=11
       if attempt >= 0 and not disclosureOnly
         column padding-top=(tool.category == "reasoning" ? 0 : 2) padding-bottom=(tool.category == "reasoning" ? 0 : 4) gap=6 min-width=0
           if panels.length == 0
@@ -165,7 +165,7 @@ component ToolOutputImage
         column align-items="center" justify-content="center" width="100%" min-height=96 padding=12 box-sizing="border-box" gap=6 background-color="bubble" border-radius=12
           text "Image unavailable" font-size=14 color="muted"
           text (source.error != "" ? source.error : failure) font-size=12 color="muted" overflow-wrap="break-word"
-          button press=retry(threadId, retryRowId) appearance="none" min-height=32 color="AccentColor" aria-label="Retry image" testId=`retry-tool-image-${rowId}-${index}`
+          button press=retry(threadId, retryRowId) appearance="none" min-height=32 color="primary-text" aria-label="Retry image" testId=`retry-tool-image-${rowId}-${index}`
             text "Retry image"
       else if source.url != ""
         button press=open(threadId, rowId, index) appearance="none" display="flex" width="100%" border-radius=8 overflow="hidden" aria-label=`Open ${source.alt}` testId=`open-tool-image-${rowId}-${index}`

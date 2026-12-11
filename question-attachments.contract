@@ -42,7 +42,7 @@ component QuestionAttachments
             image "symbol:sf/photo.on.rectangle"
             text "Photo Library"
           button press=pick(target.draft.id, false) role="menuitem"
-            image "symbol:sf/folder"
+            image "symbol:icon.directory"
             text "Choose File"
       if target.draft.attachments.length > 0
         ComposerAttachments(items=target.draft.attachments, uploads=uploads, remove=removeItem, retry=retryItem, preview=previewItem)

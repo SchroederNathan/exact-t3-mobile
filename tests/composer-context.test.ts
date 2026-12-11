@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { composerContextDetail, composerDocument, parseNativeComposerEvent, pruneComposerContext, selectComposerItem } from "../composer-context";
+import { composerContextDetail, composerDocument, parseNativeComposerEvent, pruneComposerContext, removeComposerContextOnce, selectComposerItem } from "../composer-context";
 
 test("prunes context records whose native chips were deleted", () => {
   const context = JSON.stringify({
@@ -149,5 +149,28 @@ test("unavailable thread chips keep their identity and available threads have no
   expect(JSON.parse(composerDocument(value, context).tokens)).toMatchObject([
     { kind: "thread", label: "Remote · unavailable", detail: "", symbol: "symbol:sf/text.bubble" },
     { kind: "thread", label: "Local", detail: "", symbol: "symbol:sf/text.bubble" },
+  ]);
+});
+
+test("composer preserves skill editorLabels on chip removal, decodes encoded contextIds, and parses bracketed file chips", () => {
+  const ctx = JSON.stringify({
+    version: 1,
+    editorLabels: { "skill:review": { label: "Code Review", path: "/skills/review.md" } },
+    records: [{ version: 1, kind: "thread", contextId: "mac/t1", label: "Thread" }],
+  });
+  const encodedText = "Use $review with [Thread](t3-context://v1/thread/mac%2Ft1) ";
+  const tokens = JSON.parse(composerDocument(encodedText, ctx).tokens);
+  expect(tokens.find((t: { kind?: string }) => t.kind === "thread")).toMatchObject({ label: "Thread", contextId: "mac/t1" });
+
+  const afterRemove = removeComposerContextOnce(encodedText, "[Thread](t3-context://v1/thread/mac%2Ft1)", ctx);
+  expect(JSON.parse(afterRemove.context)).toMatchObject({
+    editorLabels: { "skill:review": { label: "Code Review", path: "/skills/review.md" } },
+    records: [],
+  });
+  expect(pruneComposerContext(afterRemove.text, afterRemove.context)).toBe("");
+
+  const routeFile = composerDocument("Edit [\\[id\\].tsx](app/%5Bid%5D.tsx) ", "");
+  expect(JSON.parse(routeFile.tokens)).toMatchObject([
+    { type: "mention", value: "app/[id].tsx", label: "[id].tsx" },
   ]);
 });

@@ -147,6 +147,10 @@ final class AttachmentPreview: NSObject, QLPreviewControllerDataSource,
       }
       presenter.present(controller, animated: !UIAccessibility.isReduceMotionEnabled) { [self] in
         guard active === presentation else { return }
+        if controller.presentingViewController == nil {
+          finish(controller)
+          return
+        }
         presentation.appeared = true
         controller.presentationController?.delegate = self
         resumeDismissal(presentation)
@@ -202,9 +206,17 @@ final class AttachmentPreview: NSObject, QLPreviewControllerDataSource,
 
   private func dismiss(_ presentation: Presentation) {
     presentation.dismissRequested = true
+    if presentation.endRequested && presentation.controller.presentingViewController == nil {
+      finish(presentation.controller)
+      return
+    }
     guard presentation.appeared, !presentation.dismissing,
           !presentation.controller.isBeingPresented, !presentation.controller.isBeingDismissed else { return }
     presentation.dismissing = true
+    if presentation.controller.presentingViewController == nil {
+      finish(presentation.controller)
+      return
+    }
     presentation.controller.dismiss(animated: presentation.animated && !UIAccessibility.isReduceMotionEnabled) { [self] in
       finish(presentation.controller)
     }
@@ -254,7 +266,10 @@ final class AttachmentPreview: NSObject, QLPreviewControllerDataSource,
   }
 
   func previewController(_ controller: QLPreviewController, previewItemAt index: Int) -> QLPreviewItem {
-    active!.items[index]
+    guard let active, active.controller === controller, active.items.indices.contains(index) else {
+      return AttachmentPreviewItem(url: nil, title: "", sourceId: "", state: .error)
+    }
+    return active.items[index]
   }
 
   nonisolated func previewController(_ controller: QLPreviewController, transitionViewFor item: QLPreviewItem) -> UIView? {

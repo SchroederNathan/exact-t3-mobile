@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { usageTotals, usageWindow } from "../usage";
+import { mergeEnvironmentUsage, usageTotals, usageWindow } from "../usage";
 import { limitReports, poolLimitReports } from "../limit-pools";
 
 test("subscription windows show remaining allowance, not used allowance", () => {
@@ -67,4 +67,107 @@ test("past 24 hours spans exactly 24 hours across the fall clock change", () => 
     sinceDay: "2026-11-01", untilDay: "2026-11-01", resolution: "hour", timeZone: "America/Toronto",
     sinceTime: "2026-11-01T04:30:00.000Z", untilTime: "2026-11-02T04:30:00.000Z",
   });
+});
+
+test("mergeEnvironmentUsage deduplicates mirrored sources without sourcePath and tolerates partial buckets", () => {
+  const win = usageWindow(7, new Date("2026-11-03T12:00:00Z"), "UTC");
+  const sharedSource = {
+    status: "ok",
+    distinctSessions: 2,
+    malformedRecords: 1,
+    fingerprint: { provider: "claude", hostId: "shared-host", resolvedHomePath: "/Users/dev/.claude" },
+  };
+  const sharedBucket = {
+    provider: "claude",
+    model: "claude-sonnet-4-6",
+    day: "2026-11-02",
+    totals: { uncachedInputTokens: 100, cachedInputTokens: 50, cacheCreationTokens: 0, outputTokens: 50 },
+    costUsd: 1.25,
+    records: 2,
+    unpricedRecords: 0,
+  };
+  const unpricedBucket = {
+    provider: "codex",
+    model: "gpt-5",
+    day: "2026-11-02",
+    totals: { uncachedInputTokens: 40, outputTokens: 10 },
+    costUsd: null,
+    records: 1,
+    unpricedRecords: 1,
+  };
+  const merged = mergeEnvironmentUsage(
+    [
+      { environmentId: "a", label: "Mac A", summary: { contractVersion: 6, sources: [sharedSource], buckets: [sharedBucket, unpricedBucket] } },
+      { environmentId: "b", label: "Mac B", summary: { contractVersion: 6, sources: [sharedSource], buckets: [sharedBucket] } },
+    ],
+    win,
+    false,
+  );
+  expect(merged.cost).toBe("$1.25");
+  expect(merged.tokens).toBe("250");
+  expect(merged.sourceMessages.some((m) => m.includes("1 malformed"))).toBe(true);
+});
+
+test("poolLimitReports projects burn-rate runway when ahead of pace and silent when under pace", () => {
+  const now = Date.parse("2026-11-10T11:00:00Z");
+  const resetsAt = new Date(now + 4 * 60 * 60_000).toISOString();
+  const provider = (usedPercent: number) => ({
+    instanceId: "claude-1",
+    installed: true,
+    enabled: true,
+    driver: "claudeAgent",
+    usageLimits: {
+      checkedAt: new Date(now).toISOString(),
+      windows: [{ id: "five_hour", kind: "session", label: "Session", usedPercent, resetsAt, windowDurationMins: 300 }],
+    },
+  });
+  const ahead = poolLimitReports(limitReports("env", "Mac", [provider(40)], []), now)[0]!.windows[0]!;
+  expect(ahead.paceStatus).toBe("ahead");
+  expect(ahead.runwayLabel).toBe("Runs out in ~1h 30m (2h 30m before reset)");
+
+  const under = poolLimitReports(limitReports("env", "Mac", [provider(10)], []), now)[0]!.windows[0]!;
+  expect(under.paceStatus).toBe("under");
+  expect(under.runwayLabel).toBe("");
+
+  const exhausted = poolLimitReports(limitReports("env", "Mac", [provider(100)], []), now)[0]!.windows[0]!;
+  expect(exhausted.runwayLabel).toBe("");
+});
+
+test("mergeEnvironmentUsage produces concise efficiency advisories for fast-mode premium and prompt caching", () => {
+  const win = usageWindow(7, new Date("2026-11-03T12:00:00Z"), "UTC");
+  const fastSummary = {
+    contractVersion: 6,
+    sources: [],
+    buckets: [{
+      provider: "claude",
+      model: "claude-opus-4-6",
+      day: "2026-11-02",
+      totals: { uncachedInputTokens: 100_000, cachedInputTokens: 400_000, cacheCreationTokens: 0, outputTokens: 20_000 },
+      costUsd: 20,
+      speedPremiumUsd: 6,
+      fastCostUsd: 12,
+      cacheSavingsUsd: 4.5,
+      records: 10,
+      unpricedRecords: 0,
+    }],
+  };
+  const fastMerged = mergeEnvironmentUsage([{ environmentId: "a", label: "Mac", summary: fastSummary }], win, false);
+  expect(fastMerged.efficiencyNote).toContain("Fast mode added $6.00");
+  expect(fastMerged.efficiencyNote).toContain("Prompt caching saved $4.50");
+
+  const lowCacheSummary = {
+    contractVersion: 6,
+    sources: [],
+    buckets: [{
+      provider: "claude",
+      model: "claude-sonnet-4-6",
+      day: "2026-11-02",
+      totals: { uncachedInputTokens: 180_000, cachedInputTokens: 20_000, cacheCreationTokens: 0, outputTokens: 5_000 },
+      costUsd: 3,
+      records: 5,
+      unpricedRecords: 0,
+    }],
+  };
+  const lowCacheMerged = mergeEnvironmentUsage([{ environmentId: "a", label: "Mac", summary: lowCacheSummary }], win, false);
+  expect(lowCacheMerged.efficiencyNote).toContain("10.0% of input tokens hit prompt cache");
 });

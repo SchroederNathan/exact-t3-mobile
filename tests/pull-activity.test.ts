@@ -11,3 +11,11 @@ test("activity filters keep bot verdicts and incomplete threads, never duplicate
   expect(activityTimeline(events,"Commits",true,true,false).rows.map(row=>row.id)).toEqual(["abc"]);
   expect(activityTimeline(events,"Comments",false,true,false).rows.some(row=>row.id==="closed")).toBe(true);
 });
+
+test("activityEvents sorts mixed timezone offsets by true epoch instant", () => {
+  const events = activityEvents({
+    comments: [{ id: "utc", author: { login: "a" }, body: "first", createdAt: "2026-11-26T14:00:00Z" }],
+    commits: [{ oid: "local", authors: [{ login: "b" }], messageHeadline: "later", committedDate: "2026-11-26T10:00:00-05:00" }],
+  });
+  expect(events.map((e) => e.id)).toEqual(["utc", "local"]);
+});

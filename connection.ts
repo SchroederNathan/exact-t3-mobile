@@ -4,6 +4,7 @@ import { FILE_LIMIT, validateAttachments, type StoredAttachment } from "./attach
 import type { Result, StreamSocket } from "./app.contract.d.ts";
 type SessionSocket = Pick<StreamSocket, "readyState" | "bufferedAmount" | "send" | "close">;
 import { visitMetadata } from "./visit-metadata";
+import { needsServerMessageSearch } from "./search-excerpt";
 import { usageChart, usageTotals, type usageWindow } from "./usage";
 import { limitReports } from "./limit-pools";
 import { pullSearch } from "./pull-search";
@@ -1524,6 +1525,7 @@ export class DirectSession {
       baseStatus: string;
       hasSnooze: boolean;
       wakeAt: number;
+      limitResetAt: number;
       workStarted: string | null;
       statusStartedWorkingAt: number;
       statusStartedWaitingAt: number;
@@ -1620,8 +1622,7 @@ export class DirectSession {
 
   async searchThreadMessages(raw: string, projectId: string) {
     const query = raw.trim().slice(0, 200).trim();
-    const words = query.replace(/^["'`“”‘’]+|["'`“”‘’]+$/g, "").split(/\s+/);
-    if (!words.some(word => Array.from(word).length >= 3 || (Array.from(word).length === 2 && /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/.test(word)))) return [];
+    if (!needsServerMessageSearch(query)) return [];
     const result = await this.query("orchestration.searchThreads", {
       query, limit: 50,
     });
@@ -2569,13 +2570,13 @@ export class DirectSession {
     throw new Error("This inspector is not available.");
   }
 
-  async turnDiff(threadId: string, turnCount: number): Promise<string> {
+  async turnDiff(threadId: string, turnCount: number, fromTurnCount = turnCount - 1): Promise<string> {
     if (!this.shells.has(threadId)) throw new Error("This thread is no longer available.");
-    if (!Number.isSafeInteger(turnCount) || turnCount < 1)
+    if (!Number.isSafeInteger(turnCount) || turnCount < 1 || !Number.isSafeInteger(fromTurnCount) || fromTurnCount < 0 || fromTurnCount >= turnCount)
       throw new Error("This checkpoint is unavailable.");
     const result = await this.query("orchestration.getTurnDiff", {
       threadId,
-      fromTurnCount: turnCount - 1,
+      fromTurnCount,
       toTurnCount: turnCount,
       ignoreWhitespace: false,
     });
@@ -2602,6 +2603,7 @@ export class DirectSession {
     this.configReady = false;
     this.configRequest = "";
     this.faviconRequests.clear();
+    this.favicons.clear();
     this.clonesRequest = "";
     this.clones = null;
     this.closeRecoverable = false;
@@ -3836,15 +3838,22 @@ export class DirectSession {
     } finally { this.autoSettleWrites.delete(operation); }
   }
 
+  private limitResetAtFor(row: ObjectValue | undefined, now: number): number | undefined {
+    if (!row || row.lastErrorClass !== "usage_limit") return undefined;
+    const parsed = timestamp(row.usageLimitResetAt);
+    return parsed > now ? parsed : undefined;
+  }
+
   snoozeMenu(id: string, key: string, now: number) {
     const row = this.shells.get(id);
     const enabled = Boolean(row && listedThread(row) && key && key === this.controlAccessKey() && this.shellLive && this.configReady && object(object(this.config.environment).capabilities).threadSnooze === true);
     const sleeping = enabled && listWakeTime(row!) > now;
     const available = enabled && (sleeping || canDeferThread(row!, now));
+    const limitResetAt = available && !sleeping ? this.limitResetAtFor(row, now) : undefined;
     return {
       available,
       sleeping,
-      choices: available && !sleeping ? snoozeChoices(object(this.config.settings).snoozePresets, now, { includeIndefinite: true }) : [],
+      choices: available && !sleeping ? snoozeChoices(object(this.config.settings).snoozePresets, now, { includeIndefinite: true, limitResetAt }) : [],
     };
   }
 
@@ -3905,7 +3914,9 @@ export class DirectSession {
       await this.query("orchestration.dispatchCommand", { type: "thread.unsnooze", commandId, threadId: id, reason: "user" });
       return "";
     } else {
-      const choices = snoozeChoices(object(this.config.settings).snoozePresets, opened, { includeIndefinite: true });
+      const row = this.shells.get(id);
+      const limitResetAt = this.limitResetAtFor(row, now);
+      const choices = snoozeChoices(object(this.config.settings).snoozePresets, opened, { includeIndefinite: true, limitResetAt });
       const chosen = choices.find(choice => choice.id === choiceId);
       const wake = choiceId === "custom" ? customWake : snoozeDeadline(chosen, now);
       if (!(wake > now) || !Number.isFinite(new Date(wake).getTime())) {
@@ -3971,6 +3982,13 @@ export class DirectSession {
       commandId: crypto.randomUUID(),
       threadId: id,
     });
+  }
+
+  orderKeyFor(threadId: string, list: "pinned" | "active"): string | null {
+    const shell = this.shells.get(threadId);
+    if (!shell) return null;
+    const raw = list === "pinned" ? shell.pinOrderKey : shell.activeOrderKey;
+    return typeof raw === "string" && raw.trim() ? raw.trim() : null;
   }
 
   async reorderThread(
@@ -4082,9 +4100,13 @@ export class DirectSession {
       this.projectSetting(projectId, project, "defaultModelSelection"),
       sticky,
     );
+    const rawRuntimeMode = string(object(this.config.settings).defaultRuntimeMode);
     const runtimeMode =
-      object(this.config.settings).defaultRuntimeMode === "approval-required"
-        ? "approval-required"
+      rawRuntimeMode === "approval-required" ||
+      rawRuntimeMode === "auto" ||
+      rawRuntimeMode === "auto-accept-edits" ||
+      rawRuntimeMode === "full-access"
+        ? rawRuntimeMode
         : "full-access";
     const thread = (id: string) => ({ id, projectId, modelSelection, runtimeMode });
     const policy = { canSwitchProvider: true };
@@ -4235,6 +4257,7 @@ export class DirectSession {
     this.configReady = false;
     this.configRequest = "";
     this.faviconRequests.clear();
+    this.favicons.clear();
     this.switching = undefined;
     this.threadRequest = "";
     this.terminalMetadataRequest = "";
@@ -4401,9 +4424,19 @@ export class DirectSession {
           if (this.threadRequest && id === this.threadRequest) this.transcript(item);
           if (id === this.terminalMetadataRequest) {
             if (item.type === "snapshot") {
-              this.terminals.clear();
-              this.terminalOutputStates.clear();
-              for (const terminal of records(item.terminals)) this.applyTerminalSummary(terminal);
+              const incoming = new Set<string>();
+              for (const terminal of records(item.terminals)) {
+                const summary = this.terminalSummary(terminal);
+                if (!summary) continue;
+                incoming.add(this.terminalKey(summary.threadId, summary.terminalId));
+                this.applyTerminalSummary(terminal);
+              }
+              for (const existingKey of [...this.terminals.keys()]) {
+                if (!incoming.has(existingKey)) {
+                  this.terminals.delete(existingKey);
+                  this.terminalOutputStates.delete(existingKey);
+                }
+              }
             } else if (item.type === "upsert") this.applyTerminalSummary(item.terminal);
             else if (item.type === "remove") {
               this.terminals.delete(this.terminalKey(string(item.threadId), string(item.terminalId)));
@@ -4447,11 +4480,11 @@ export class DirectSession {
           this.configReady = false;
           this.configRequest = "";
         }
-        if (id === this.clonesRequest) {
+        if (Boolean(this.clonesRequest) && id === this.clonesRequest) {
           this.clonesRequest = "";
           this.clones ??= [];
         }
-        const threadEnded = id === this.threadRequest;
+        const threadEnded = Boolean(this.threadRequest) && id === this.threadRequest;
         if (threadEnded) {
           this.switching = undefined;
           this.threadRequest = "";
@@ -4480,15 +4513,14 @@ export class DirectSession {
           this.faviconRequests.delete(id);
           const relativeUrl = string(object(exit.value).relativeUrl);
           const favicon = this.favicons.get(projectId);
-          if (
-            !error &&
-            relativeUrl &&
-            favicon &&
-            !new URL(relativeUrl, this.environment.url).pathname.endsWith(
-              "/project-favicon-missing",
-            )
-          )
-            favicon.url = new URL(relativeUrl, this.environment.url).toString();
+          if (!error && relativeUrl && favicon) {
+            try {
+              const resolved = new URL(relativeUrl, this.environment.url);
+              if (!resolved.pathname.endsWith("/project-favicon-missing")) {
+                favicon.url = resolved.toString();
+              }
+            } catch {}
+          }
         }
         this.replies.get(id)?.({ ok: !error, error });
         this.replies.delete(id);
@@ -4871,6 +4903,7 @@ export class DirectSession {
           baseStatus,
           hasSnooze: thread.snoozedUntil != null || thread.snoozeWakeReason != null,
           wakeAt: listWakeTime(thread),
+          limitResetAt: thread.lastErrorClass === "usage_limit" ? timestamp(thread.usageLimitResetAt) : 0,
           workStarted,
           statusStartedWorkingAt,
           statusStartedWaitingAt,
@@ -4904,15 +4937,17 @@ export class DirectSession {
         now > 0 && cached.hasSnooze ? status(thread, now) : cached.baseStatus;
       let isWorking = cached.rawWorking;
       const graceEligible = !cached.settled && (rowStatus === "" || rowStatus === "Done");
-      if (cached.rawWorking) {
-        this.previouslyWorking.add(id);
-        this.workingExitGrace.delete(id);
-      } else if (this.previouslyWorking.has(id)) {
-        this.previouslyWorking.delete(id);
-        if (now > 0 && graceEligible) {
-          this.workingExitGrace.set(id, { exitedAt: clockNow, returnAt: clockNow });
-        } else {
+      if (now > 0) {
+        if (cached.rawWorking) {
+          this.previouslyWorking.add(id);
           this.workingExitGrace.delete(id);
+        } else if (this.previouslyWorking.has(id)) {
+          this.previouslyWorking.delete(id);
+          if (graceEligible) {
+            this.workingExitGrace.set(id, { exitedAt: clockNow, returnAt: clockNow });
+          } else {
+            this.workingExitGrace.delete(id);
+          }
         }
       }
       const grace = this.workingExitGrace.get(id);
@@ -4925,6 +4960,7 @@ export class DirectSession {
         }
       }
       const history = this.transcripts.get(id);
+      const cumulative = history?.cumulativeChanges() ?? null;
       const rows = history
         ? history.feed().map((row) => {
             if (!row.message?.canFork) return row;
@@ -4983,6 +5019,11 @@ export class DirectSession {
         isScratch: cached.isScratch,
         working: isWorking,
         wakeAt: supportsSnooze ? cached.wakeAt : 0,
+        limitResetAt: supportsSnooze ? cached.limitResetAt : 0,
+        cumulativeTurnCount: cumulative?.turnCount ?? 0,
+        cumulativeAdditions: cumulative?.additions ?? 0,
+        cumulativeDeletions: cumulative?.deletions ?? 0,
+        cumulativeFiles: cumulative?.fileCount ?? 0,
         wokeAt: lifecycle?.state === "woke" ? lifecycle.at : "",
         pinRank: cached.pinRank,
         pinKey: cached.pinKey,
@@ -4999,7 +5040,7 @@ export class DirectSession {
         followsAutoSettle: cached.followsAutoSettle,
         regeneratingTitle: cached.regeneratingTitle,
         status: rowStatus,
-        visit: cached.visit,
+        visit: lifecycle?.state === "woke" ? visitMetadata(thread, lifecycle.at) : cached.visit,
         updatedAt: relativeTime(cached.activityAt, now),
         rows,
         toolViewKey: history ? this.toolViewKey(id) : cached.defaultToolViewKey,

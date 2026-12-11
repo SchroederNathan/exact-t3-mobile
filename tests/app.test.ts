@@ -2100,3 +2100,63 @@ test("native preview waiters wake directly on preview replies, skip empty/cached
   expect((await cancelledPromise).previews).toEqual([]);
   expect(finishes.some((item) => item.cancel === true)).toBe(true);
 });
+
+test("loadHomeList retains hits for the same query without leaking them into a different query", async () => {
+  const store = {} as Store;
+  const storage = {} as Storage;
+  const native = { available: false, call: () => ({}), later: async () => ({}) } as unknown as NativeModule;
+  const thread = (id: string, title: string) => ({
+    id,
+    environmentId: "env-a",
+    projectId: "env-a:p1",
+    project: "App",
+    title,
+    branch: "main",
+    searchReferences: [],
+    searchTerms: [],
+    activityAt: 1000,
+    listed: true,
+    working: false,
+    settled: false,
+    wakeAt: 0,
+    pinRank: -1,
+    returnAt: 0,
+    activeOrderKey: "",
+    sendAt: 0,
+    settledAt: 0,
+  });
+  const threads = [thread("env-a:alpha", "Alpha"), thread("env-a:beta", "Beta")];
+  const hit = {
+    id: "env-a:beta",
+    snippet: "deterministic test conversation",
+    source: "assistant",
+    messageId: "m1",
+    runs: [{ start: 0, text: "deterministic", highlighted: true }],
+  };
+  const first = await sourceAnswer(
+    "loadHomeList",
+    [[], [], threads, [], [hit], "", "", "deterministic", false, false, false, true, 25, "", 2000],
+    store,
+    storage,
+    native,
+  );
+  expect(first.searchRows.map((row: { id: string }) => row.id)).toEqual(["env-a:beta"]);
+
+  const sameQuery = await sourceAnswer(
+    "loadHomeList",
+    [[], [], threads, [], [], "", "", "deterministic", false, false, false, true, 25, "", 2000],
+    store,
+    storage,
+    native,
+  );
+  expect(sameQuery.searchRows.map((row: { id: string }) => row.id)).toEqual(["env-a:beta"]);
+
+  const otherQuery = await sourceAnswer(
+    "loadHomeList",
+    [[], [], threads, [], [], "", "", "Alpha", false, false, false, true, 25, "", 2000],
+    store,
+    storage,
+    native,
+  );
+  expect(otherQuery.searchRows.map((row: { id: string }) => row.id)).toEqual(["env-a:alpha"]);
+});

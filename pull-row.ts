@@ -14,7 +14,7 @@ export function pullRow(value: unknown) {
   const host = string(raw.host);
   const avatarUrl = /^https?:\/\//i.test(rawAvatar)
     ? rawAvatar
-    : author && (host === "github.com" || string(raw.provider) === "github")
+    : author && (host === "github.com" || (!host && string(raw.provider) === "github"))
       ? `https://github.com/${encodeURIComponent(author)}.png?size=64`
       : "";
   const status = raw.state === "merged" ? "Merged" : raw.state === "closed" ? "Closed" : raw.isDraft === true ? "Draft" : "Open";
@@ -38,6 +38,6 @@ export function pullRow(value: unknown) {
     accessible: [ `${raw.provider === "gitlab" ? "Merge request" : "Pull request"} ${raw.number}`, string(raw.title), status,
       conflict ? (raw.baseBranch ? `conflicts with ${raw.baseBranch}` : "has conflicts") : "", `by ${author || "unknown author"}`, review,
       checks ? `checks ${checks}` : "", stackText ? `stack ${stack.position} of ${stack.size}` : "", ...labels.map(label => label.name),
-      `${additions} additions`, `${deletions} deletions` ].filter(Boolean).join(", "),
+      `${additions} ${additions === 1 ? "addition" : "additions"}`, `${deletions} ${deletions === 1 ? "deletion" : "deletions"}` ].filter(Boolean).join(", "),
   };
 }

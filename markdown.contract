@@ -61,6 +61,7 @@ shape TurnChanges
 
 shape Message
   id: string
+  messageId: string
   role: string
   body: string
   createdAt: string
@@ -149,7 +150,7 @@ shape MarkdownPalette
   codeBackground: string
   edge: string
 
-fn markdownPalette(user: bool): MarkdownPalette = MarkdownPalette(body="foreground", link=user ? "foreground" : "AccentColor", inlineCode=user ? "user-inline-code" : "muted", codeBackground=user ? "user-code-surface" : "code-surface", edge=user ? "foreground" : "edge")
+fn markdownPalette(user: bool): MarkdownPalette = MarkdownPalette(body="foreground", link=user ? "foreground" : "primary-text", inlineCode=user ? "user-inline-code" : "muted", codeBackground=user ? "user-code-surface" : "code-surface", edge=user ? "foreground" : "edge")
 
 fn matchingCode(refs: BlockRef[], threadId: string, viewKey: string, messageId: string, blockId: string): BlockRef[] = refs.filter(ref => ref.threadId == threadId and ref.viewKey == viewKey and ref.messageId == messageId and ref.blockId == blockId)
 fn codeRunsFor(batch: CodeBatch, block: MarkdownBlock, viewKey: string): CodeRun[] = match first(batch.highlights.filter(highlight => batch.viewKey == viewKey and highlight.blockId == block.id and highlight.body == block.body and highlight.language == block.language and not block.pending)) { case some(highlight) => highlight.runs, case none => [CodeRun(id="plain", text=block.body, kind=-1)] }
@@ -198,8 +199,8 @@ component MarkdownMessage
         row align-items="center" gap=3.5 margin-top=3.5 padding-right=1.75
           text message.timeLabel font-size=13 line-height="17px" font-weight=500 color="muted" font-variant-numeric="tabular-nums"
           if message.body != ""
-            button press=copy(message.body) appearance="none" display="flex" align-items="center" justify-content="center" width=28 height=28 aria-label="Copy message" color="muted"
-              image "symbol:sf/doc.on.doc" width=13 height=13
+            button press=copy(message.body) appearance="none" display="flex" align-items="center" justify-content="center" min-width=36 min-height=36 aria-label="Copy message" color="muted"
+              image "symbol:copy" width=13 height=13
       else if message.showAssistantMeta
         match changes
           case some(summary)
@@ -207,10 +208,10 @@ component MarkdownMessage
           case none
             view
         row align-items="center" gap=3.5 margin-top=3.5 padding="0 3.5px"
-          button press=copy(message.body) disabled=(message.body == "") appearance="none" display="flex" align-items="center" justify-content="center" width=28 height=28 aria-label="Copy message" color="muted"
-            image "symbol:sf/doc.on.doc" width=13 height=13
+          button press=copy(message.body) disabled=(message.body == "") appearance="none" display="flex" align-items="center" justify-content="center" min-width=36 min-height=36 aria-label="Copy message" color="muted"
+            image "symbol:copy" width=13 height=13
           if message.canFork
-            button press=fork(threadId, message.id) disabled=(forkDisabled or forkBusy) appearance="none" display="flex" align-items="center" justify-content="center" width=28 height=28 aria-label="Fork from this response" color="muted" testId=`fork-${message.id}`
+            button press=fork(threadId, message.id) disabled=(forkDisabled or forkBusy) appearance="none" display="flex" align-items="center" justify-content="center" min-width=36 min-height=36 aria-label="Fork from this response" color="muted" testId=`fork-${message.id}`
               if forkBusy
                 progress width=17 height=17 aria-label="Forking response"
               else
@@ -315,13 +316,13 @@ component MarkdownCode
     copy: action
   view
     column intersect=seenBlock(threadId, viewKey, messageId, block.id, "code") intersect-margin="200px" flex=1 min-width=0 margin-top=4 border-radius=8 border-width=0.333 border-style="solid" border-color=palette.edge background-color=palette.codeBackground overflow="hidden" position="relative" testId=`code-${block.id}`
-      row align-items="center" height=27 flex-shrink=0 padding="0 3.52px 0 12px" transform="translate(0, 2.917px)"
+      row align-items="center" height=36 flex-shrink=0 padding="0 4px 0 12px"
         text block.languageLabel flex=1 min-width=0 margin-right=8.48 line-clamp=1 text-overflow="ellipsis" font-family="system-ui" font-size=12.24 line-height="15px" font-weight=500 color=palette.body opacity=0.6
-        button press=toggleWrap(threadId, viewKey, messageId, block.id) appearance="none" aria-label=(wrapped ? "Disable code wrapping" : "Wrap code") aria-pressed=wrapped color=palette.body opacity=(wrapped ? 1 : 0.6) width=27.333 height=27.333 padding=0 display="flex" align-items="center" justify-content="center" testId=`wrap-${block.id}`
-          image "symbol:sf/text.alignleft" width=10.368 height=10.368
-        button press=copy(block.body) disabled=block.pending appearance="none" aria-label="Copy code" color=palette.body opacity=0.6 width=27.333 height=27.333 padding=0 display="flex" align-items="center" justify-content="center" testId=`copy-code-${block.id}`
-          image "symbol:sf/doc.on.doc" width=10.368 height=10.368
-      view position="absolute" left=0 right=0 top=33.167 height=1 z-index=1 background-color=palette.body opacity=0.2 pointer-events="none"
+        button press=toggleWrap(threadId, viewKey, messageId, block.id) appearance="none" aria-label=(wrapped ? "Disable code wrapping" : "Wrap code") aria-pressed=wrapped color=palette.body opacity=(wrapped ? 1 : 0.6) width=36 height=36 padding=0 display="flex" align-items="center" justify-content="center" testId=`wrap-${block.id}`
+          image "symbol:sf/text.alignleft" width=12 height=12
+        button press=copy(block.body) disabled=block.pending appearance="none" aria-label="Copy code" color=palette.body opacity=0.6 width=36 height=36 padding=0 display="flex" align-items="center" justify-content="center" testId=`copy-code-${block.id}`
+          image "symbol:copy" width=12 height=12
+      view position="absolute" left=0 right=0 top=36 height=1 z-index=1 background-color=palette.body opacity=0.2 pointer-events="none"
       scroll width="100%" min-width=0 overflow-x=(wrapped ? "hidden" : "auto") overflow-y="hidden" testId=`code-scroll-${block.id}`
         row min-width="100%"
           text user-select="text" white-space=(wrapped ? "pre-wrap" : "pre") overflow-wrap=(wrapped ? "break-word" : "normal") width=(wrapped ? "100%" : "auto") flex-shrink=0 box-sizing="border-box" padding="12.333px 12px 12px" font-family="Menlo" font-size=14.4 line-height="23px"

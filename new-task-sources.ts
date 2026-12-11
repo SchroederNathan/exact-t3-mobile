@@ -326,10 +326,15 @@ export function newTaskSources(boundary: NewTaskBoundary): Pick<
         const candidates = projects.filter((entry) => entry.environmentId === environment.id && !entry.isScratch);
         return current !== null && candidates.length > 0 && matchEnvironmentProject(current, candidates) !== null &&
           candidates.some(
-            (entry) =>
-              (current.repositoryKey && entry.repositoryKey === current.repositoryKey) ||
-              entry.workspaceRoot.split("/").at(-1) === current.workspaceRoot.split("/").at(-1) ||
-              entry.title.toLowerCase() === current.title.toLowerCase(),
+            (entry) => {
+              const entryBase = entry.workspaceRoot.split(/[\\/]/).filter(Boolean).at(-1)?.toLowerCase() ?? "";
+              const currentBase = current.workspaceRoot.split(/[\\/]/).filter(Boolean).at(-1)?.toLowerCase() ?? "";
+              return (
+                (current.repositoryKey && entry.repositoryKey === current.repositoryKey) ||
+                (entryBase !== "" && entryBase === currentBase) ||
+                entry.title.toLowerCase() === current.title.toLowerCase()
+              );
+            },
           );
       });
       return eligible.map((environment) => {
@@ -429,7 +434,7 @@ export function newTaskSources(boundary: NewTaskBoundary): Pick<
       });
     },
 
-    startNewTask: async ([currentId, nowMs], _store, storage) => {
+    startNewTask: async ([currentId, nowMs, useLastProject = true], _store, storage) => {
       await loadPrefs(storage);
       let projectId = "";
       let environmentId = "";
@@ -443,7 +448,7 @@ export function newTaskSources(boundary: NewTaskBoundary): Pick<
           }
         } catch {}
       }
-      if (!projectId && prefs.lastProject) {
+      if (!projectId && useLastProject !== false && prefs.lastProject) {
         const { environmentId: lastEnvironment, projectId: lastProject } = prefs.lastProject;
         const raw = lastProject ? rawId(lastProject) : "";
         if (raw && session(lastEnvironment)?.task(raw)) {
@@ -480,6 +485,7 @@ export function newTaskSources(boundary: NewTaskBoundary): Pick<
       try {
         const project = projectId ? session(environmentId)?.task(rawId(projectId)) : null;
         if (!project || project.isScratch) return { ok: true, error: "" };
+        await loadPrefs(storage);
         await writePrefs(storage, { ...prefs, lastProject: { environmentId, projectId } });
         return { ok: true, error: "" };
       } catch (error) {

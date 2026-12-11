@@ -41,7 +41,18 @@ export function pullControlMenu(state: string, involvement: string, draft: strin
 
 export function orderPulls<T extends {updatedAt:string; createdAt:string}>(items: T[], sort: string) {
   if (sort === "updated") return items;
-  return [...items].sort((left,right) => sort === "created" ? (right.createdAt || right.updatedAt).localeCompare(left.createdAt || left.updatedAt) : left.updatedAt.localeCompare(right.updatedAt));
+  const parseInstant = (value: string, fallback: number) => {
+    const ms = Date.parse(value);
+    return Number.isFinite(ms) ? ms : fallback;
+  };
+  return [...items].sort((left,right) => {
+    if (sort === "created") {
+      const a = left.createdAt || left.updatedAt;
+      const b = right.createdAt || right.updatedAt;
+      return parseInstant(b, -Infinity) - parseInstant(a, -Infinity) || b.localeCompare(a);
+    }
+    return parseInstant(left.updatedAt, Infinity) - parseInstant(right.updatedAt, Infinity) || left.updatedAt.localeCompare(right.updatedAt);
+  });
 }
 
 export function pullFacets(items: {author:string;row:{allLabels:{name:string;color:string}[]}}[], labels:string[], author:string) {

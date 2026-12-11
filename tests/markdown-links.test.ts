@@ -19,6 +19,10 @@ test("thread links preserve written escapes, decode hosted segments once, and re
     environmentId: "mac",
     threadId: "thread%2Fpart",
   });
+  expect(parseThreadLink("t3-thread://v2/mac%2Fprod/thread-1")).toEqual({
+    environmentId: "mac/prod",
+    threadId: "thread-1",
+  });
   const refs = [
     { environmentId: "a", threadId: "t" },
     { environmentId: "b", threadId: "t" },
@@ -49,6 +53,7 @@ test("file destinations preserve host paths, Unicode, and positions without inte
       "file:///Users/nate/My%20Project/中文.ts#L8C2",
       { path: "/Users/nate/My Project/中文.ts", line: 8, column: 2 },
     ],
+    ["file://LOCALHOST/src/app.ts:7", { path: "/src/app.ts", line: 7, column: 0 }],
     [
       "/Volumes/ExternalSSD/a%252Fb.ts:4",
       { path: "/Volumes/ExternalSSD/a%2Fb.ts", line: 4, column: 0 },

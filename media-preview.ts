@@ -153,6 +153,7 @@ export class MediaPreviews {
   clear() {
     for (const entry of this.entries.values()) entry.resolve();
     this.entries.clear();
+    this.active.clear();
   }
 
   peek(

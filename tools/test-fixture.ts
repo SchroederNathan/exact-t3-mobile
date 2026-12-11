@@ -231,9 +231,17 @@ function environment(id: string, label: string, secondary = false, port = 0) {
     settings: { favorites: modelFavorites, ...(threadTimeMode ? { snoozePresets: [{kind:"after", minutes:90}, {kind:"at", day:"tomorrow", time:"09:00"}] } : {}) },
     environment: {
       platform: { machine: secondary ? "laptop" : "mac-mini" },
-      ...(threadTimeMode ? { capabilities: { threadSnooze: true, threadTitleRegeneration: !secondary, threadAutoSettleOptOut: !secondary } } : {}),
-      ...(activities || attachments || controls
-        ? { capabilities: { ...activities?.config, ...attachments?.config, ...controls?.config } }
+      ...(threadTimeMode || activities || attachments || controls
+        ? {
+            capabilities: {
+              ...(threadTimeMode
+                ? { threadSnooze: true, threadTitleRegeneration: !secondary, threadAutoSettleOptOut: !secondary }
+                : {}),
+              ...activities?.config,
+              ...attachments?.config,
+              ...controls?.config,
+            },
+          }
         : {}),
     },
     ...(activities || markdown || controls || attachments || composer

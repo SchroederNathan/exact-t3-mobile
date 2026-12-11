@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { betweenOrderKey, projectHomeList, type HomeThreadInput } from "../home-list";
+import { betweenOrderKey, buildHomeProjectScopes, projectHomeList, type HomeThreadInput } from "../home-list";
 import { formatSnoozeWakeLabel, INDEFINITE_SNOOZE_MS, snoozeChoices, snoozeDeadline } from "../snooze";
 import { needsServerMessageSearch, scoreThreadSearch } from "../search-excerpt";
 import { DirectSession } from "../connection";
@@ -206,5 +206,66 @@ describe("PR 4 home list sorting, search, filters, snooze, and row status parity
     expect(failedVisited.status).toBe("");
     const mid = betweenOrderKey("g", "m");
     expect(mid > "g" && mid < "m").toBe(true);
+  });
+
+  test("betweenOrderKey preserves strict lexicographic order across boundaries and base62 keys, and orderKeyFor separates pinned vs active keys", () => {
+    const cases: Array<[string | null, string | null]> = [
+      [null, null],
+      [null, "b"],
+      [null, "a"],
+      ["a", "b"],
+      ["ab", "ac"],
+      ["m", "ma"],
+      ["a0", "a1"],
+      ["A", "a"],
+      ["z", null],
+    ];
+    for (const [low, high] of cases) {
+      const key = betweenOrderKey(low, high);
+      if (low) expect(key > low).toBe(true);
+      if (high) expect(key < high).toBe(true);
+    }
+
+    const session = new DirectSession({ id: "env", label: "Mac", url: "http://127.0.0.1:3773", enabled: true, status: "Connected", machineSymbol: "macmini" });
+    session.open({ readyState: 1, bufferedAmount: 0, send() {}, close() {} });
+    session.receive(JSON.stringify({
+      _tag: "Chunk",
+      requestId: "1",
+      values: [{
+        kind: "snapshot",
+        snapshot: {
+          projects: [{ id: "p1", title: "App", workspaceRoot: "/app" }],
+          threads: [
+            { id: "t1", projectId: "p1", title: "Pinned", pinnedAt: "2026-11-11T10:00:00Z", pinOrderKey: "g", activeOrderKey: "z", updatedAt: "2026-11-11T10:00:00Z", createdAt: "2026-11-11T10:00:00Z" },
+          ],
+        },
+      }],
+    }));
+    expect(session.orderKeyFor("t1", "pinned")).toBe("g");
+    expect(session.orderKeyFor("t1", "active")).toBe("z");
+  });
+
+  test("projectGrouping groups by repository, repository_path, or separate checkouts", () => {
+    const envs = [
+      { id: "mac", label: "Mac", enabled: true },
+      { id: "linux", label: "Linux", enabled: true },
+    ];
+    const projects = [
+      { id: "mac:p1", title: "App", environmentId: "mac", workspaceRoot: "/code/app", isScratch: false, pinned: false, updatedAt: 200, repositoryKey: "gh/org/app" },
+      { id: "linux:p1", title: "App", environmentId: "linux", workspaceRoot: "/code/app", isScratch: false, pinned: false, updatedAt: 150, repositoryKey: "gh/org/app" },
+      { id: "mac:p2", title: "App", environmentId: "mac", workspaceRoot: "/worktrees/app-v2", isScratch: false, pinned: false, updatedAt: 100, repositoryKey: "gh/org/app" },
+    ];
+    const byRepo = buildHomeProjectScopes(projects, [], "", "repository", envs);
+    expect(byRepo).toHaveLength(1);
+    expect(byRepo[0]!.projectIds).toEqual(["mac:p1", "linux:p1", "mac:p2"]);
+
+    const byRepoPath = buildHomeProjectScopes(projects, [], "", "repository_path", envs);
+    expect(byRepoPath).toHaveLength(2);
+    expect(byRepoPath[0]!.projectIds).toEqual(["mac:p1", "linux:p1"]);
+    expect(byRepoPath[1]!.projectIds).toEqual(["mac:p2"]);
+
+    const separate = buildHomeProjectScopes(projects, [], "", "separate", envs);
+    expect(separate).toHaveLength(3);
+    expect(separate.map((s) => s.title)).toEqual(["App · Mac", "App · Linux", "App · Mac"]);
   });
 });
