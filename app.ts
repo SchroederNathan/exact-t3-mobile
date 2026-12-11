@@ -2703,7 +2703,7 @@ const sources: Sources = {
               const statResult = await session.listPullRequestStats(refsNeedingStats);
               for (const rawStat of Array.isArray(statResult.stats) ? statResult.stats : []) {
                 const stat = object(rawStat);
-                const key = `${string(stat.projectId)}:${string(stat.repository)}:${Number(stat.number)}`;
+                const key = `${string(stat.projectId)}:${string(stat.host)}:${string(stat.repository)}:${Number(stat.number)}`;
                 statsByKey.set(key, {
                   additions: Number(stat.additions ?? 0),
                   deletions: Number(stat.deletions ?? 0),
@@ -2716,7 +2716,7 @@ const sources: Sources = {
         const matches = pullListPredicate(page, state, involvement, search,labels,author);
         const items = (Array.isArray(page.entries) ? page.entries : []).flatMap((entry: unknown) => {
             const raw = object(entry);
-            const statKey = `${string(raw.projectId)}:${string(raw.repository)}:${Number(raw.number)}`;
+            const statKey = `${string(raw.projectId)}:${string(raw.host)}:${string(raw.repository)}:${Number(raw.number)}`;
             const stat = statsByKey.get(statKey);
             const enriched = stat ? { ...raw, additions: stat.additions, deletions: stat.deletions } : raw;
             return (!scope || raw.projectId === scope.threadId) && matches(enriched) ? projectPull(enriched, environmentId) : [];

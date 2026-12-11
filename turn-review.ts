@@ -76,7 +76,7 @@ export function projectTurnDiff(diff: string): ReviewRow[] {
       continue;
     }
     if (hunk) {
-      if (line.startsWith(" ") && hunk.oldRemaining > 0 && hunk.newRemaining > 0) {
+      if ((line.startsWith(" ") || line === "") && hunk.oldRemaining > 0 && hunk.newRemaining > 0) {
         append("context", line.slice(1), String(hunk.old++), String(hunk.new++));
         hunk.oldRemaining--;
         hunk.newRemaining--;

@@ -569,7 +569,7 @@ export class ThreadHistory {
         const current = this.items.get(row.sourceItemId);
         const retainedRequest =
           current &&
-          ["run_interrupt_request", "approval_request", "user_input_request"].includes(
+          ["run_interrupt_request", "run_interrupt_result", "approval_request", "user_input_request"].includes(
             text(current.type),
           );
         if (

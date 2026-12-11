@@ -136,3 +136,17 @@ test("preserves unsupported patch text instead of presenting it as an empty diff
     { id: "2", kind: "meta", text: "++merged", oldLine: "", newLine: "" },
   ]);
 });
+
+test("keeps hunk parsing intact across trimmed blank context lines", () => {
+  const rows = projectTurnDiff(
+    ["--- a/app.ts", "+++ b/app.ts", "@@ -1,3 +1,3 @@", " first", "", "-old", "+new"].join("\n"),
+  );
+  expect(rows.map(({ kind, text, oldLine, newLine }) => [kind, text, oldLine, newLine])).toEqual([
+    ["file", "app.ts", "", ""],
+    ["hunk", "@@ -1,3 +1,3 @@", "", ""],
+    ["context", "first", "1", "1"],
+    ["context", "", "2", "2"],
+    ["deletion", "old", "3", ""],
+    ["addition", "new", "", "3"],
+  ]);
+});

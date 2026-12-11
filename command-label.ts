@@ -53,7 +53,7 @@ function shellCommands(command: string, single = false): string[][] | null {
     } else if (char === "#" && !started) {
       while (i < command.length && command[i] !== "\n") i++;
       i--;
-    } else if (";\n|&".includes(char)) {
+    } else if (";\n|&".includes(char) && !(char === "&" && (command[i - 1] === ">" || command[i - 1] === "<"))) {
       if (single) return null;
       finishToken();
       if (tokens.length) commands.push(tokens);

@@ -33,9 +33,12 @@ export function parseThreadLink(href: string): ThreadLink | null {
     return validId(threadId) ? { environmentId: null, threadId } : null;
   }
   const scoped = /^t3-thread:\/\/v2\/([^/]+)\/(.+)$/.exec(href);
-  return scoped && validId(scoped[1]!) && validId(scoped[2]!)
-    ? { environmentId: scoped[1]!, threadId: scoped[2]! }
-    : null;
+  if (scoped) {
+    const environmentId = decode(scoped[1]!);
+    const threadId = scoped[2]!;
+    return validId(environmentId) && validId(threadId) ? { environmentId, threadId } : null;
+  }
+  return null;
 }
 
 export function resolveThreadLink(
@@ -99,7 +102,7 @@ export function parseFileLink(href: string): FileLink | null {
   if (/^file:/i.test(source)) {
     try {
       const url = new URL(source);
-      if (url.host && url.host !== "localhost") return null;
+      if (url.hostname && url.hostname.toLowerCase() !== "localhost") return null;
       source = url.pathname;
       hash = url.hash;
     } catch {

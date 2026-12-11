@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { toolBody, toolSummary } from "../tool-activity";
+import { liveToolTitle, toolBody, toolSummary } from "../tool-activity";
 import {
   appendTerminalOutput,
   EMPTY_TERMINAL_OUTPUT,
@@ -241,4 +241,9 @@ test("command output retains split escapes, carriage returns and cursor edits", 
   output = appendTerminalOutput(output, "1mred\u001b[0m\nsecond\u001b[1A\rGREEN\u001b[K");
   expect(terminalOutputPlainText(output.text)).toBe("progress 2\nGREEN\nsecond");
   expect(output.truncated).toBe(false);
+});
+
+test("liveToolTitle ignores stderr redirections like 2>&1 when naming shell commands", () => {
+  expect(liveToolTitle("command", "cd /repo 2>&1 && pytest -q")).toBe("Running pytest");
+  expect(liveToolTitle("command", "source ~/.zshrc >/dev/null 2>&1 && npm test")).toBe("Running npm");
 });

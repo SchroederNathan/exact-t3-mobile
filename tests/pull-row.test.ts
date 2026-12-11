@@ -24,3 +24,11 @@ test("PR rows suppress inapplicable state rather than inventing badges", () => {
     expect([row.status,row.conflict,row.stackText,row.initial,row.updatedMs,row.labels]).toEqual([status,false,"","?",0,[]]);
   }
 });
+
+test("PR rows do not leak private GitHub Enterprise logins to github.com avatars and pluralize counts", () => {
+  const ghe = pullRow({ state: "open", provider: "github", host: "ghe.corp.example", number: 9, title: "Fix", author: { login: "secret-user" }, additions: 1, deletions: 1 });
+  expect(ghe.avatarUrl).toBe("");
+  expect(ghe.accessible).toContain("1 addition, 1 deletion");
+  const gh = pullRow({ state: "open", provider: "github", host: "github.com", number: 10, title: "Pub", author: { login: "octocat" }, additions: 2, deletions: 0 });
+  expect(gh.avatarUrl).toBe("https://github.com/octocat.png?size=64");
+});
