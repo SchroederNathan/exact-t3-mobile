@@ -4089,9 +4089,13 @@ export class DirectSession {
       this.projectSetting(projectId, project, "defaultModelSelection"),
       sticky,
     );
+    const rawRuntimeMode = string(object(this.config.settings).defaultRuntimeMode);
     const runtimeMode =
-      object(this.config.settings).defaultRuntimeMode === "approval-required"
-        ? "approval-required"
+      rawRuntimeMode === "approval-required" ||
+      rawRuntimeMode === "auto" ||
+      rawRuntimeMode === "auto-accept-edits" ||
+      rawRuntimeMode === "full-access"
+        ? rawRuntimeMode
         : "full-access";
     const thread = (id: string) => ({ id, projectId, modelSelection, runtimeMode });
     const policy = { canSwitchProvider: true };
@@ -5006,7 +5010,7 @@ export class DirectSession {
         followsAutoSettle: cached.followsAutoSettle,
         regeneratingTitle: cached.regeneratingTitle,
         status: rowStatus,
-        visit: cached.visit,
+        visit: lifecycle?.state === "woke" ? visitMetadata(thread, lifecycle.at) : cached.visit,
         updatedAt: relativeTime(cached.activityAt, now),
         rows,
         toolViewKey: history ? this.toolViewKey(id) : cached.defaultToolViewKey,
