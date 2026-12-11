@@ -980,4 +980,34 @@ export class ThreadHistory {
       return fold ? [fold, row] : [row];
     });
   }
+
+  cumulativeChanges(): { turnCount: number; additions: number; deletions: number; fileCount: number } | null {
+    let latestTurnCount = 0;
+    let additions = 0;
+    let deletions = 0;
+    let anonymousFiles = 0;
+    const files = new Set<string>();
+    for (const checkpoint of this.checkpoints.values()) {
+      const ordinal = sequence(checkpoint.appRunOrdinal) ?? 0;
+      const list = records(checkpoint.files);
+      if (checkpoint.threadId !== this.threadId || checkpoint.status !== "ready" || ordinal < 1 || list.length === 0) {
+        continue;
+      }
+      if (ordinal > latestTurnCount) latestTurnCount = ordinal;
+      for (const file of list) {
+        additions += sequence(file.additions) ?? 0;
+        deletions += sequence(file.deletions) ?? 0;
+        const path = text(file.path) || text(file.filePath);
+        if (path) files.add(path);
+        else anonymousFiles += 1;
+      }
+    }
+    if (latestTurnCount < 1) return null;
+    return {
+      turnCount: latestTurnCount,
+      additions,
+      deletions,
+      fileCount: files.size + anonymousFiles,
+    };
+  }
 }

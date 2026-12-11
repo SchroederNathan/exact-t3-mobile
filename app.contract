@@ -338,6 +338,10 @@ shape Thread
   pinRank: number
   wakeAt: number
   limitResetAt: number
+  cumulativeTurnCount: number
+  cumulativeAdditions: number
+  cumulativeDeletions: number
+  cumulativeFiles: number
   searchTerms: string[]
   searchReferences: string[]
   listed: bool
@@ -2107,6 +2111,12 @@ component T3Code
     cancelForkNavigation()
     clearForceStopDialogs()
     nav = push(split ? threadNav : nav, path("turnReview", threadId, `${turnCount}`))
+
+  action openAllThreadChanges(threadId: string, turnCount: number)
+    if threadId != "" and turnCount > 0
+      cancelForkNavigation()
+      clearForceStopDialogs()
+      nav = push(split ? threadNav : nav, path("turnReview", threadId, `all:${turnCount}`))
 
   action retryTurnReview
     reviewRetry = reviewRetry + 1
@@ -4282,8 +4292,8 @@ component T3Code
                 column navigationKey=`${e.id}` navigationScroll="turn-review-lines" position="absolute" inset=0 display="flex" flex-direction="column" background-color="screen"
                   header
                     text "Review" role="heading" aria-level=2
-                    text `Turn ${e.params.turn}`
-                  TurnReviewContent(review=turnReview, loading=(pending(turnReview) or turnReview.threadId != e.params.id or `${turnReview.turnCount}` != e.params.turn), failure=failed(turnReview), retry=retryTurnReview)
+                    text (e.params.turn.startsWith("all:") ? `All changes · Turns 1–${e.params.turn.slice(4)}` : `Turn ${e.params.turn}`)
+                  TurnReviewContent(review=turnReview, loading=(pending(turnReview) or turnReview.threadId != e.params.id or turnReview.turnKey != e.params.turn), failure=failed(turnReview), retry=retryTurnReview)
               if e.name == "inspector"
                 column navigationKey=`${e.id}` navigationScroll="inspector" position="absolute" inset=0 display="flex" flex-direction="column" background-color="screen"
                   header
@@ -4423,6 +4433,13 @@ component T3Code
                           column flex=1 min-width=0 align-items="flex-start"
                             text "Review changes"
                             text "Inspect changes, uncommitted edits, and turn diffs" font-size=13 color="muted"
+                        for activeThread in selectedThread(catalog, activeThreadId) key=activeThread.id
+                          if activeThread.cumulativeTurnCount > 0
+                            button press=openAllThreadChanges(activeThread.id, activeThread.cumulativeTurnCount) disabled=gitBusy appearance="none" display="flex" align-items="center" gap=10 padding="12px 0" width="100%" text-align="left" testId="git-overview-all-changes"
+                              image "symbol:layers" width=20 height=20
+                              column flex=1 min-width=0 align-items="flex-start"
+                                text (activeThread.cumulativeTurnCount > 1 ? `All thread changes (turns 1–${activeThread.cumulativeTurnCount})` : "Thread changes (turn 1)")
+                                text `+${activeThread.cumulativeAdditions} −${activeThread.cumulativeDeletions} · ${activeThread.cumulativeFiles} ${activeThread.cumulativeFiles == 1 ? "file" : "files"}` font-size=13 color="muted" font-variant-numeric="tabular-nums"
                       section
                         text "Branches & worktrees" font-size=17 font-weight=700 padding-top=18 padding-bottom=4
                         column gap=8 background-color="card" padding=12 border-radius=12
@@ -5487,6 +5504,12 @@ component T3Code
           image "symbol:sf/text.bubble"
           text "Review changes"
           text (not activeThreadHasMessage ? "Available after the first message" : "Inspect changes, uncommitted edits, and turn diffs")
+        for activeThread in selectedThread(catalog, activeThreadId) key=activeThread.id
+          if activeThread.cumulativeTurnCount > 0
+            button role="menuitem" press=openAllThreadChanges(activeThread.id, activeThread.cumulativeTurnCount) popovertarget="git-menu" popovertargetaction="hide" testId="git-all-thread-changes"
+              image "symbol:layers"
+              text (activeThread.cumulativeTurnCount > 1 ? "All thread changes" : "Thread changes")
+              text `+${activeThread.cumulativeAdditions} −${activeThread.cumulativeDeletions} · ${activeThread.cumulativeFiles} ${activeThread.cumulativeFiles == 1 ? "file" : "files"}${activeThread.cumulativeTurnCount > 1 ? ` · Turns 1–${activeThread.cumulativeTurnCount}` : ""}`
         button role="menuitem" press=openGitOverview popovertarget="git-menu" popovertargetaction="hide" disabled=(activeThreadId == "" or not activeThreadHasMessage) testId="git-more"
           image "symbol:ellipsis"
           text "More"

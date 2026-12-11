@@ -563,3 +563,14 @@ test("timeline v2 messages expose raw messageId for search jumps", () => {
   expect(msg?.id).toBe(key("item-42"));
   expect(msg?.messageId).toBe("msg-99");
 });
+
+test("cumulativeChanges aggregates unique files, line counts, and latest ordinal across ready checkpoints", () => {
+  const h = history([], [], {
+    checkpoints: [
+      { id: "cp-1", threadId: "thread", status: "ready", appRunOrdinal: 1, files: [{ path: "a.ts", additions: 10, deletions: 2 }] },
+      { id: "cp-2", threadId: "thread", status: "ready", appRunOrdinal: 3, files: [{ path: "a.ts", additions: 4, deletions: 1 }, { path: "b.ts", additions: 7, deletions: 0 }] },
+      { id: "cp-pending", threadId: "thread", status: "pending", appRunOrdinal: 4, files: [{ path: "c.ts", additions: 99, deletions: 0 }] },
+    ],
+  });
+  expect(h.cumulativeChanges()).toEqual({ turnCount: 3, additions: 21, deletions: 3, fileCount: 2 });
+});

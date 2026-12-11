@@ -2570,13 +2570,13 @@ export class DirectSession {
     throw new Error("This inspector is not available.");
   }
 
-  async turnDiff(threadId: string, turnCount: number): Promise<string> {
+  async turnDiff(threadId: string, turnCount: number, fromTurnCount = turnCount - 1): Promise<string> {
     if (!this.shells.has(threadId)) throw new Error("This thread is no longer available.");
-    if (!Number.isSafeInteger(turnCount) || turnCount < 1)
+    if (!Number.isSafeInteger(turnCount) || turnCount < 1 || !Number.isSafeInteger(fromTurnCount) || fromTurnCount < 0 || fromTurnCount >= turnCount)
       throw new Error("This checkpoint is unavailable.");
     const result = await this.query("orchestration.getTurnDiff", {
       threadId,
-      fromTurnCount: turnCount - 1,
+      fromTurnCount,
       toTurnCount: turnCount,
       ignoreWhitespace: false,
     });
@@ -4960,6 +4960,7 @@ export class DirectSession {
         }
       }
       const history = this.transcripts.get(id);
+      const cumulative = history?.cumulativeChanges() ?? null;
       const rows = history
         ? history.feed().map((row) => {
             if (!row.message?.canFork) return row;
@@ -5019,6 +5020,10 @@ export class DirectSession {
         working: isWorking,
         wakeAt: supportsSnooze ? cached.wakeAt : 0,
         limitResetAt: supportsSnooze ? cached.limitResetAt : 0,
+        cumulativeTurnCount: cumulative?.turnCount ?? 0,
+        cumulativeAdditions: cumulative?.additions ?? 0,
+        cumulativeDeletions: cumulative?.deletions ?? 0,
+        cumulativeFiles: cumulative?.fileCount ?? 0,
         wokeAt: lifecycle?.state === "woke" ? lifecycle.at : "",
         pinRank: cached.pinRank,
         pinKey: cached.pinKey,

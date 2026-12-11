@@ -3342,14 +3342,20 @@ const sources: Sources = {
     }
   },
   loadTurnReview: async ([id, turn, _retry], _store, _storage, native) => {
-    const parsed = Number(turn);
+    const rawTurn = String(turn ?? "");
+    const cumulative = rawTurn.startsWith("all:");
+    const parsed = Number(cumulative ? rawTurn.slice(4) : rawTurn);
     const turnCount = Number.isSafeInteger(parsed) ? parsed : 0;
-    const empty = { threadId: id, turnCount, rows: [], error: "" };
+    const empty = { threadId: id, turnKey: rawTurn, turnCount, rows: [], error: "" };
     if (!id) return empty;
     try {
       const identity = threadIdentity(id);
       const diff = await awaitReply(
-        sessionFor(identity.environmentId).turnDiff(identity.threadId, turnCount),
+        sessionFor(identity.environmentId).turnDiff(
+          identity.threadId,
+          turnCount,
+          cumulative ? 0 : turnCount - 1,
+        ),
         native,
       );
       return { ...empty, rows: projectTurnDiff(diff) };
