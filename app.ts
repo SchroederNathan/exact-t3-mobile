@@ -2188,7 +2188,11 @@ const sources: Sources = {
     const selected = environments.filter(
       (env) => env.enabled && (environmentFilter === "" || env.id === environmentFilter),
     );
-    if (!selected.length) return emptyMergedUsage();
+    if (!selected.length) {
+      return emptyMergedUsage(
+        environments.length > 0 ? "Enable an environment in Settings to see usage." : "",
+      );
+    }
     const connected = selected.filter((env) => env.status === "Connected" && Boolean(tokens[env.id]));
     if (!connected.length) {
       return emptyMergedUsage("Waiting for connection…");

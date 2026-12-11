@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { usageTotals, usageWindow } from "../usage";
+import { mergeEnvironmentUsage, usageTotals, usageWindow } from "../usage";
 import { limitReports, poolLimitReports } from "../limit-pools";
 
 test("subscription windows show remaining allowance, not used allowance", () => {
@@ -67,4 +67,43 @@ test("past 24 hours spans exactly 24 hours across the fall clock change", () => 
     sinceDay: "2026-11-01", untilDay: "2026-11-01", resolution: "hour", timeZone: "America/Toronto",
     sinceTime: "2026-11-01T04:30:00.000Z", untilTime: "2026-11-02T04:30:00.000Z",
   });
+});
+
+test("mergeEnvironmentUsage deduplicates mirrored sources without sourcePath and tolerates partial buckets", () => {
+  const win = usageWindow(7, new Date("2026-11-03T12:00:00Z"), "UTC");
+  const sharedSource = {
+    status: "ok",
+    distinctSessions: 2,
+    malformedRecords: 1,
+    fingerprint: { provider: "claude", hostId: "shared-host", resolvedHomePath: "/Users/dev/.claude" },
+  };
+  const sharedBucket = {
+    provider: "claude",
+    model: "claude-sonnet-4-6",
+    day: "2026-11-02",
+    totals: { uncachedInputTokens: 100, cachedInputTokens: 50, cacheCreationTokens: 0, outputTokens: 50 },
+    costUsd: 1.25,
+    records: 2,
+    unpricedRecords: 0,
+  };
+  const unpricedBucket = {
+    provider: "codex",
+    model: "gpt-5",
+    day: "2026-11-02",
+    totals: { uncachedInputTokens: 40, outputTokens: 10 },
+    costUsd: null,
+    records: 1,
+    unpricedRecords: 1,
+  };
+  const merged = mergeEnvironmentUsage(
+    [
+      { environmentId: "a", label: "Mac A", summary: { contractVersion: 6, sources: [sharedSource], buckets: [sharedBucket, unpricedBucket] } },
+      { environmentId: "b", label: "Mac B", summary: { contractVersion: 6, sources: [sharedSource], buckets: [sharedBucket] } },
+    ],
+    win,
+    false,
+  );
+  expect(merged.cost).toBe("$1.25");
+  expect(merged.tokens).toBe("250");
+  expect(merged.sourceMessages.some((m) => m.includes("1 malformed"))).toBe(true);
 });

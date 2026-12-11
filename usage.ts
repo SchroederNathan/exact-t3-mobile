@@ -93,7 +93,7 @@ function providerOrder(left: string, right: string) {
   return priority(left) - priority(right) || left.localeCompare(right);
 }
 
-export function usageChart(buckets: unknown, window: ReturnType<typeof usageWindow>) {
+export function usageChart(buckets: unknown, window: ReturnType<typeof usageWindow>, tolerant = false) {
   const hourly = window.resolution === "hour";
   const step = hourly ? 3600000 : 86400000;
   const start = Date.parse(hourly ? window.sinceTime : window.sinceDay);
@@ -139,8 +139,18 @@ export function usageChart(buckets: unknown, window: ReturnType<typeof usageWind
     const bin = bins.get(key);
     if (!bin) continue;
     const value = bin.get(provider) ?? { tokens: 0, cost: 0 };
-    value.tokens += tokenCount(entry.totals);
-    value.cost += nonnegative(entry.costUsd);
+    if (tolerant) {
+      const totals = fields(entry.totals);
+      value.tokens +=
+        optionalNonnegative(totals.uncachedInputTokens) +
+        optionalNonnegative(totals.cachedInputTokens) +
+        optionalNonnegative(totals.cacheCreationTokens) +
+        optionalNonnegative(totals.outputTokens);
+      value.cost += optionalNonnegative(entry.costUsd);
+    } else {
+      value.tokens += tokenCount(entry.totals);
+      value.cost += nonnegative(entry.costUsd);
+    }
     bin.set(provider, value);
   }
   const periods = [...bins].map(([id, bin]) => {
@@ -486,17 +496,19 @@ export function mergeEnvironmentUsage(
 
   for (const env of ordered) {
     const ownedProviders = new Set<string>();
+    const listedProviders = new Set<string>();
     const ownedPaths = new Set<string>();
     for (const source of env.sources) {
-      if (source.malformedRecords > 0) malformedTotal += source.malformedRecords;
       if ((source.status === "partial" || source.status === "failed") && source.message) {
         messages.add(source.message);
       }
       if (source.status === "missing") continue;
+      if (source.fingerprint.provider) listedProviders.add(source.fingerprint.provider);
       const hasIdentity = Boolean(source.fingerprint.hostId || source.fingerprint.resolvedHomePath);
       const key = hasIdentity ? sourceKey(source.fingerprint) : "";
       const isOwner = !hasIdentity || ownerByFingerprint.get(key)?.source === source;
       if (!isOwner) continue;
+      if (source.malformedRecords > 0) malformedTotal += source.malformedRecords;
       const prov = source.fingerprint.provider;
       if (prov) {
         ownedProviders.add(prov);
@@ -516,7 +528,7 @@ export function mergeEnvironmentUsage(
       const sourcePath = text(bucket.sourcePath);
       if (hasSourceList) {
         if (sourcePath && !ownedPaths.has(`${provider}\0${sourcePath}`)) continue;
-        if (!sourcePath && ownedProviders.size > 0 && !ownedProviders.has(provider)) continue;
+        if (!sourcePath && listedProviders.has(provider) && !ownedProviders.has(provider)) continue;
       }
       ownedBuckets.push(bucket);
       const totals = fields(bucket.totals);
@@ -585,7 +597,7 @@ export function mergeEnvironmentUsage(
 
   const totalTokens = uncachedInputTokens + cachedInputTokens + cacheCreationTokens + outputTokens;
   const priced = records === 0 || records > unpricedRecords;
-  const chartBase = usageChart(ownedBuckets, window);
+  const chartBase = usageChart(ownedBuckets, window, true);
   const activePeriods = chartBase.periods.filter((p) => p.segments.some((s) => s.tokens > 0)).length;
   const periodAverage = activePeriods === 0 ? 0 : totalTokens / activePeriods;
   const observedInput = uncachedInputTokens + cachedInputTokens;

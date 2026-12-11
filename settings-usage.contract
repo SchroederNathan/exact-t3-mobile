@@ -475,13 +475,16 @@ component UsageCostDashboard
             text "By model" font-size=14 line-height="20px" color="muted" padding="0 8px"
             row flex-wrap="wrap" border-radius=24 background-color="card" overflow="hidden" testId="usage-models-card"
               for item, idx in models key=item.key
-                column width=(wide ? "50%" : "100%") box-sizing="border-box" padding="14px 16px" gap=4 border-top=(idx > 0 ? "1px solid border-subtle" : "none") testId=`usage-model-${item.key}`
+                column width=(wide ? "50%" : "100%") box-sizing="border-box" padding="14px 16px" gap=4 border-top=(idx >= (wide ? 2 : 1) ? "1px solid border-subtle" : "none") testId=`usage-model-${item.key}`
                   row align-items="baseline" justify-content="space-between" gap=10
                     row align-items="center" gap=8 min-width=0 flex=1
                       view width=8 height=8 border-radius=4 background-color=providerColor(item.provider) flex-shrink=0
                       text item.model font-size=15 font-weight=500 line-clamp=1 min-width=0
                     text item.value font-size=15 font-weight=500 font-variant-numeric="tabular-nums" flex-shrink=0
                   text item.detail font-size=13 color="muted" line-clamp=1
+      else
+        column padding="48px 16px" align-items="center" gap=8
+          text "No usage recorded for this period." color="muted" text-align="center" font-size=16 line-height="22px" testId="usage-empty"
 
 component ArchivedThreadRowView
   props

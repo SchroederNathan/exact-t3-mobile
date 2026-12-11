@@ -4874,7 +4874,10 @@ component T3Code
                         if pending(usageReport) and not usageReport.hasData
                           text "Scanning provider transcripts…" padding="48px 0" color="muted" text-align="center" testId="usage-loading"
                         else if failed(usageReport)
-                          text "Usage could not be loaded." padding="48px 0" color="muted" text-align="center" testId="usage-loading"
+                          column padding="48px 16px" align-items="center" gap=12
+                            text "Usage could not be loaded." color="danger" text-align="center" testId="usage-failed"
+                            button press=refreshUsage buttonStyle="bordered" min-height=44 testId="usage-retry"
+                              text "Retry"
                         else
                           UsageCostDashboard(usage=usageReport, metric=usageView, days=usageDays, wide=usageWide, native=(device.kind != "web" and device.kind != ""), busy=pending(usageReport), accessBusy=pending(answeredUsageAccess), answerAccess=answerUsageAccessAction)
                   if shareSupport.platform == "ios" and (device.overlay or (not split and not device.rail)) and device.kind != "web"
