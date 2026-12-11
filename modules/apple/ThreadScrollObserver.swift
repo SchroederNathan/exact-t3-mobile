@@ -43,9 +43,14 @@ struct ThreadScrollProbe {
 
   mutating func sample(_ geometry: ThreadScrollGeometry, generation: UInt64, touching: Bool) -> Result {
     guard generation == self.generation, remaining > 0 else { return .inactive }
+    if touching || geometry.userScrolling {
+      remaining = 8
+      quietFrames = 0
+      previous = geometry
+      return .pending
+    }
     remaining -= 1
-    quietFrames = !touching && !geometry.userScrolling && geometry.viewportHeight > 0 && geometry == previous
-      ? quietFrames + 1 : 0
+    quietFrames = geometry.viewportHeight > 0 && geometry == previous ? quietFrames + 1 : 0
     previous = geometry
     if quietFrames >= 2 {
       remaining = 0
@@ -162,6 +167,9 @@ private final class ThreadScrollObserverView: UIView {
   }
 
   private func bindIfNeeded() {
+    if let existing = scroll, existing.window !== window {
+      detach()
+    }
     guard scroll == nil, !targetID.isEmpty else { return }
     var ancestor = superview
     while let scope = ancestor, scope !== window {
@@ -170,7 +178,10 @@ private final class ThreadScrollObserverView: UIView {
         observations = [
           found.observe(\.contentSize) { [weak self] _, _ in MainActor.assumeIsolated { self?.changed() } },
           found.observe(\.contentOffset) { [weak self] _, _ in MainActor.assumeIsolated { self?.changed(motion: true) } },
-          found.observe(\.bounds) { [weak self] _, _ in MainActor.assumeIsolated { self?.changed() } },
+          found.observe(\.bounds, options: [.old, .new]) { [weak self] _, change in
+            guard change.oldValue?.size != change.newValue?.size else { return }
+            MainActor.assumeIsolated { self?.changed() }
+          },
           found.observe(\.contentInset) { [weak self] _, _ in MainActor.assumeIsolated { self?.changed() } },
           found.observe(\.adjustedContentInset) { [weak self] _, _ in MainActor.assumeIsolated { self?.changed() } },
         ]
@@ -246,11 +257,22 @@ private final class ThreadScrollObserverView: UIView {
 
   private func publish(_ geometry: ThreadScrollGeometry, cause: String, settled: Bool) {
     guard !observationKey.contains("\n") else { return }
+    let previous = lastGeometry
     lastGeometry = geometry
     let isSettled = cause == "settled" && settled
-    // `threadScrollObserved` ignores intermediate non-motion geometry samples; wait for settle or user motion.
-    guard isSettled || geometry.userScrolling else { return }
-    let notice = "\(observationKey)\n\(isSettled)\n\(geometry.userScrolling)\n\(geometry.isAtEnd)"
+    let notice: String
+    if targetID == "thread-messages" {
+      // `threadScrollObserved` ignores intermediate non-motion geometry samples; wait for settle or user motion.
+      guard isSettled || geometry.userScrolling else { return }
+      notice = "\(observationKey)\n\(isSettled)\n\(geometry.userScrolling)\n\(geometry.isAtEnd)"
+    } else {
+      let sizeChanged = previous?.contentHeight != geometry.contentHeight || previous?.viewportHeight != geometry.viewportHeight
+      guard isSettled || geometry.userScrolling || sizeChanged else { return }
+      let snap: (Double) -> Int = { value in
+        value.isFinite ? Int((min(max(value, 0), 10_000_000) * 2).rounded()) : 0
+      }
+      notice = "\(observationKey)\n\(isSettled)\n\(geometry.userScrolling)\n\(geometry.isAtEnd)\n\(snap(geometry.contentHeight))\n\(snap(geometry.viewportHeight))\n\(snap(geometry.scrollOffset))"
+    }
     guard notice != lastNotice else { return }
     lastNotice = notice
     let payload = [
