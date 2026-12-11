@@ -391,7 +391,8 @@ function sessionScope(value: unknown, scope: string): boolean {
 }
 
 const rowAuthCache = new Map<string, Record<string, unknown>>();
-let retainedHomeSearchHits: Array<{ id: string; snippet: string; source: string; messageId: string }> = [];
+type HomeSearchHit = { id: string; snippet: string; source: string; messageId: string; runs: ReturnType<typeof excerptRuns> };
+let retainedHomeSearchHits: HomeSearchHit[] = [];
 
 async function authorizeRow(id: string, key: string, store: Store) {
   const identity = threadIdentity(id);
@@ -1217,12 +1218,13 @@ const sources: Sources = {
     } else if (hits.length > 0) {
       retainedHomeSearchHits = hits;
     }
+    const effectiveHits = trimmed ? (hits.length > 0 ? hits : retainedHomeSearchHits) : [];
     const projected = projectHomeList({
       environments,
       projects,
       threads,
       drafts,
-      hits: trimmed ? (hits.length > 0 ? hits : retainedHomeSearchHits) : [],
+      hits: effectiveHits,
       selectedEnvironment,
       selectedProject,
       query,
@@ -1235,6 +1237,7 @@ const sources: Sources = {
       now,
     });
     const byId = new Map(threads.map((thread) => [thread.id, thread]));
+    const hitsById = new Map(effectiveHits.map((hit) => [hit.id, hit]));
     const resolve = (ids: readonly string[]) =>
       ids.flatMap((id) => {
         const thread = byId.get(id);
@@ -1244,7 +1247,17 @@ const sources: Sources = {
       ...projected,
       searchRows: projected.searchRows.flatMap((row) => {
         const thread = byId.get(row.id);
-        return thread ? [{ ...row, thread }] : [];
+        const hit = hitsById.get(row.id);
+        return thread
+          ? [
+              {
+                ...row,
+                excerptSource: hit?.source ?? "",
+                excerptRuns: hit?.runs ?? [],
+                thread,
+              },
+            ]
+          : [];
       }),
       activeThreads: resolve(projected.activeIds),
       workingThreads: resolve(projected.workingIds),
