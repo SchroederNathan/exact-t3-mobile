@@ -42,7 +42,9 @@ final class WorkspaceFilterMenuInstance: ExactNativeInstance {
     guard let query = URLComponents(string: "?" + (props["options-query"] ?? ""))?.queryItems else {
       throw ExactNativeRefusal("filter menu options must be an encoded query")
     }
-    let options = query.map { WorkspaceFilterOption(id: $0.name, title: $0.value ?? "") }
+    let options = query
+      .filter { !$0.name.isEmpty || $0.value != nil }
+      .map { WorkspaceFilterOption(id: $0.name, title: $0.value ?? "") }
     button.apply(props, options: options)
   }
 }
@@ -134,8 +136,10 @@ private final class WorkspaceFilterMenuButton: UIButton {
       }
     }
     label.text = props["chip-label"] ?? ""
-    accessibilityLabel = props["accessibility-label"] ?? label.text
-    accessibilityValue = label.text
+    let customLabel = props["accessibility-label"]?.trimmingCharacters(in: .whitespacesAndNewlines)
+    let chipText = label.text ?? ""
+    accessibilityLabel = (customLabel?.isEmpty == false ? customLabel : chipText)
+    accessibilityValue = (customLabel?.isEmpty == false && customLabel != chipText && !chipText.isEmpty) ? chipText : nil
     accessibilityIdentifier = props["test-id"]
     let nextActive = props["active"] == "true"
     if active != nextActive {

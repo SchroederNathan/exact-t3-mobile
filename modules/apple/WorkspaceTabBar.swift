@@ -134,7 +134,8 @@ final class T3SidebarTabBarView: UIView, UITabBarDelegate {
     guard showsCompose, frame.height > 0 else { return }
     let row = convert(frame, from: tabBar)
     let size = row.height + 8
-    composeButton.frame = CGRect(x: row.maxX + 16, y: row.midY - size / 2, width: size, height: size)
+    let x = effectiveUserInterfaceLayoutDirection == .rightToLeft ? row.minX - 16 - size : row.maxX + 16
+    composeButton.frame = CGRect(x: x, y: row.midY - size / 2, width: size, height: size)
   }
 
   override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
@@ -150,7 +151,7 @@ final class T3SidebarTabBarView: UIView, UITabBarDelegate {
   }
 
   private func tabIcon(_ image: UIImage?) -> UIImage? {
-    guard let image else { return nil }
+    guard let image, image.size.width > 0, image.size.height > 0 else { return nil }
     let canvas = CGSize(width: 28, height: 28)
     let scale = min(24 / image.size.width, 24 / image.size.height)
     let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
@@ -177,10 +178,28 @@ final class T3NativeModule: ExactModule {
   private weak var container: WorkspaceContainer?
   private var tabBars = NSHashTable<WorkspaceTabBarInstance>.weakObjects()
   private var hiddenBackControllers = NSHashTable<UIViewController>.weakObjects()
-  private lazy var attachmentPreview = MainActor.assumeIsolated { AttachmentPreview(context: context) }
-  private lazy var voice = MainActor.assumeIsolated { ComposerVoice(context: context, changed: { [weak self] in self?.context.changed("voice") }) }
-  private lazy var connections = WorkspaceConnections { [weak self] topic in
-    self?.context.changed(topic)
+  private var _attachmentPreview: AttachmentPreview?
+  private var _voice: ComposerVoice?
+  private var _connections: WorkspaceConnections?
+  private var attachmentPreview: AttachmentPreview {
+    if let existing = _attachmentPreview { return existing }
+    let created = MainActor.assumeIsolated { AttachmentPreview(context: context) }
+    _attachmentPreview = created
+    return created
+  }
+  private var voice: ComposerVoice {
+    if let existing = _voice { return existing }
+    let created = MainActor.assumeIsolated { ComposerVoice(context: context, changed: { [weak self] in self?.context.changed("voice") }) }
+    _voice = created
+    return created
+  }
+  private var connections: WorkspaceConnections {
+    if let existing = _connections { return existing }
+    let created = WorkspaceConnections { [weak self] topic in
+      self?.context.changed(topic)
+    }
+    _connections = created
+    return created
   }
 
   override func call(_ request: [String: Any]) throws -> [String: Any] {
@@ -212,9 +231,12 @@ final class T3NativeModule: ExactModule {
 
   override func destroy() {
     MainActor.assumeIsolated {
-      attachmentPreview.end()
-      voice.cancel()
-      connections.destroy()
+      _attachmentPreview?.end()
+      _attachmentPreview = nil
+      _voice?.cancel()
+      _voice = nil
+      _connections?.destroy()
+      _connections = nil
       hiddenBackControllers.removeAllObjects()
     }
   }
@@ -285,8 +307,8 @@ final class T3NativeModule: ExactModule {
 
   override func windowEnded(_ window: ExactWindow) {
     MainActor.assumeIsolated {
-      attachmentPreview.end()
-      voice.cancel()
+      _attachmentPreview?.end()
+      _voice?.cancel()
       probe?.removeFromSuperview()
       probe = nil
     }
@@ -556,6 +578,7 @@ private final class DeviceProbe: UIView {
 private final class ToolbarFollower: NSObject, UINavigationControllerDelegate {
   private weak var module: T3NativeModule?
   private weak var activeController: UIViewController?
+  private var dismissControllers = NSHashTable<UIViewController>.weakObjects()
   private var keyboardVisible = false
   private var observers: [NSObjectProtocol] = []
 
@@ -599,15 +622,33 @@ private final class ToolbarFollower: NSObject, UINavigationControllerDelegate {
 
   func track(_ controller: UIViewController) {
     if controller.navigationController?.topViewController === controller {
+      let previous = activeController
       activeController = controller
+      if let previous, previous !== controller {
+        removeKeyboardDismiss(from: previous)
+      }
       applyKeyboardDismiss(on: controller)
     }
   }
 
   func updateKeyboardDismissItems() {
+    for controller in dismissControllers.allObjects where controller !== activeController {
+      removeKeyboardDismiss(from: controller)
+    }
     if let controller = activeController {
       applyKeyboardDismiss(on: controller)
     }
+  }
+
+  private func removeKeyboardDismiss(from controller: UIViewController) {
+    let item = controller.navigationItem
+    let existing = item.rightBarButtonItems ?? []
+    let cleaned = existing.filter {
+      $0.accessibilityIdentifier != "workspace-dismiss-keyboard"
+        && $0.accessibilityIdentifier != "workspace-dismiss-keyboard-space"
+    }
+    if cleaned.count != existing.count { item.rightBarButtonItems = cleaned }
+    dismissControllers.remove(controller)
   }
 
   private func applyKeyboardDismiss(on controller: UIViewController) {
@@ -620,6 +661,7 @@ private final class ToolbarFollower: NSObject, UINavigationControllerDelegate {
     let needsDismiss = keyboardVisible && module?.currentDevice.rail == true
     guard needsDismiss else {
       if cleaned.count != existing.count { item.rightBarButtonItems = cleaned }
+      dismissControllers.remove(controller)
       return
     }
     let dismiss = UIBarButtonItem(
@@ -633,10 +675,15 @@ private final class ToolbarFollower: NSObject, UINavigationControllerDelegate {
     let space = UIBarButtonItem(barButtonSystemItem: .flexibleSpace, target: nil, action: nil)
     space.accessibilityIdentifier = "workspace-dismiss-keyboard-space"
     item.rightBarButtonItems = [dismiss, space] + cleaned
+    dismissControllers.add(controller)
   }
 
   func navigationController(_ navigationController: UINavigationController, willShow viewController: UIViewController, animated: Bool) {
+    let previous = activeController
     activeController = viewController
+    if let previous, previous !== viewController {
+      removeKeyboardDismiss(from: previous)
+    }
     let hidden = viewController.toolbarItems?.isEmpty ?? true
     if navigationController.isToolbarHidden != hidden {
       navigationController.setToolbarHidden(hidden, animated: animated)

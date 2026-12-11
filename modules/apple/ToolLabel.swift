@@ -87,7 +87,9 @@ private final class ToolLabelView: UIView {
       maskLabel.text = text
       updateSize()
     }
+    let liveChanged = self.live != live
     self.live = live
+    if liveChanged { observeScrolling() }
     updateAnimation()
   }
 
@@ -145,7 +147,7 @@ private final class ToolLabelView: UIView {
 
   private func observeScrolling() {
     scrollObservers.removeAll()
-    guard window != nil, !disposed else { return }
+    guard live, window != nil, !disposed else { return }
     var ancestor = superview
     while let view = ancestor {
       if let scroll = view as? UIScrollView {
