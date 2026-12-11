@@ -15,21 +15,22 @@ test "usage displays server totals and refreshes the selected window"
   clock settle
   expect text "usage-limit-codex-weekly" == "48%"
   expect text "usage-limit-codex-session" == "65%"
-  expect tree has "limit-segment-codex-session-2"
+  expect tree has "limit-segment-codex-session-1"
+  expect tree missing "limit-segment-codex-session-2"
   expect tree missing "limit-segment-codex-weekly-3"
   tap "usage-view-Cost"
   clock data
-  expect text "usage-cost-fixture" == "$1.00"
-  expect tree has "chart-fixture"
+  expect text "usage-cost-total" == "$1.00"
+  expect tree has "chart-card-merged"
   tap "usage-view-Tokens"
   clock settle
-  expect text "usage-tokens-fixture" == "15"
+  expect text "usage-tokens-total" == "15"
   tap "usage-period-1"
   clock data
   clock settle
-  expect text "usage-tokens-fixture" == "7"
+  expect text "usage-tokens-total" == "7"
   tap "usage-view-Cost"
   tap "usage-refresh"
   clock data
   clock settle
-  expect text "usage-cost-fixture" == "$1.50"
+  expect text "usage-cost-total" == "$1.50"
