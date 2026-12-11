@@ -418,7 +418,7 @@ component UsageCostDashboard
                 row gap=6 flex-shrink=0
                   button press=answerAccess(prompt.environmentId, prompt.instanceId, prompt.driver, false) disabled=accessBusy appearance="none" padding="7px 12px" border-radius=12 background-color="input-fill" border="1px solid input-edge" color="muted" font-size=13 font-weight=600 testId=`usage-deny-${prompt.instanceId}`
                     text "Deny"
-                  button press=answerAccess(prompt.environmentId, prompt.instanceId, prompt.driver, true) disabled=accessBusy appearance="none" padding="7px 12px" border-radius=12 background-color="AccentColor" color="white" font-size=13 font-weight=600 testId=`usage-allow-${prompt.instanceId}`
+                  button press=answerAccess(prompt.environmentId, prompt.instanceId, prompt.driver, true) disabled=accessBusy appearance="none" padding="7px 12px" border-radius=12 background-color="brand" color="on-accent" font-size=13 font-weight=600 testId=`usage-allow-${prompt.instanceId}`
                     text "Allow"
       else if usage.error != ""
         column padding="48px 16px" align-items="center" gap=8
@@ -512,8 +512,8 @@ component ArchivedThreadRowView
           button press=onUnarchive(thread.id, thread.accessKey) appearance="none" width=34 height=34 border-radius=17 background-color="subtle" display="flex" align-items="center" justify-content="center" color="foreground" aria-label=`Unarchive ${thread.title}` testId=`archived-unarchive-${thread.id}`
             image "symbol:sf/arrow.uturn.backward" width=14 height=14
       button id=`archived-delete-${thread.id}` press=onDelete(thread.id, thread.accessKey, thread.title) appearance="none" width=68 min-height=56 flex-shrink=0 scroll-snap-align="end" display="flex" align-items="center" justify-content="center" background-color="card" aria-label=`Delete ${thread.title}` testId=`archived-swipe-delete-${thread.id}`
-        row width=40 height=40 border-radius=20 background-color="danger" color="white" align-items="center" justify-content="center"
+        row width=40 height=40 border-radius=20 background-color="danger" color="on-accent" align-items="center" justify-content="center"
           image "symbol:delete" width=16 height=16
       button id=`archived-unarchive-${thread.id}` press=onUnarchive(thread.id, thread.accessKey) appearance="none" width=68 min-height=56 flex-shrink=0 scroll-snap-align="end" display="flex" align-items="center" justify-content="center" background-color="card" aria-label=`Unarchive ${thread.title}` testId=`archived-swipe-unarchive-${thread.id}`
-        row width=40 height=40 border-radius=20 background-color="AccentColor" color="white" align-items="center" justify-content="center"
+        row width=40 height=40 border-radius=20 background-color="brand" color="on-accent" align-items="center" justify-content="center"
           image "symbol:sf/arrow.uturn.backward" width=16 height=16

@@ -150,7 +150,7 @@ shape MarkdownPalette
   codeBackground: string
   edge: string
 
-fn markdownPalette(user: bool): MarkdownPalette = MarkdownPalette(body="foreground", link=user ? "foreground" : "AccentColor", inlineCode=user ? "user-inline-code" : "muted", codeBackground=user ? "user-code-surface" : "code-surface", edge=user ? "foreground" : "edge")
+fn markdownPalette(user: bool): MarkdownPalette = MarkdownPalette(body="foreground", link=user ? "foreground" : "primary-text", inlineCode=user ? "user-inline-code" : "muted", codeBackground=user ? "user-code-surface" : "code-surface", edge=user ? "foreground" : "edge")
 
 fn matchingCode(refs: BlockRef[], threadId: string, viewKey: string, messageId: string, blockId: string): BlockRef[] = refs.filter(ref => ref.threadId == threadId and ref.viewKey == viewKey and ref.messageId == messageId and ref.blockId == blockId)
 fn codeRunsFor(batch: CodeBatch, block: MarkdownBlock, viewKey: string): CodeRun[] = match first(batch.highlights.filter(highlight => batch.viewKey == viewKey and highlight.blockId == block.id and highlight.body == block.body and highlight.language == block.language and not block.pending)) { case some(highlight) => highlight.runs, case none => [CodeRun(id="plain", text=block.body, kind=-1)] }

@@ -382,11 +382,11 @@ component AddProjectRowBody
     item: AddProjectRow
   view
     row flex=1 min-width=0 align-items="center" gap=10.5
-      row width=24.5 height=24.5 flex-shrink=0 align-items="center" justify-content="center" border-radius=12.25 background-color=(item.trailing == "check" ? "AccentColor" : "transparent")
+      row width=24.5 height=24.5 flex-shrink=0 align-items="center" justify-content="center" border-radius=12.25 background-color=(item.trailing == "check" ? "brand" : "transparent")
         if item.icon.startsWith("symbol:")
-          image item.icon width=item.iconSize height=item.iconSize font-size=item.iconSize color=addProjectIconColor(item.iconTint)
+          image item.icon width=item.iconSize height=item.iconSize font-size=item.iconSize color=(item.trailing == "check" ? "on-accent" : addProjectIconColor(item.iconTint))
         else if item.iconTint != ""
-          image item.icon width=item.iconSize height=item.iconSize -exact-tint-color="foreground"
+          image item.icon width=item.iconSize height=item.iconSize -exact-tint-color=(item.trailing == "check" ? "on-accent" : "foreground")
         else
           image item.icon width=item.iconSize height=item.iconSize
       column flex=1 min-width=0 gap=1.75
@@ -423,7 +423,7 @@ component AddProjectPrimaryButton
     press: action
     testId: string
   view
-    button press=press disabled=(not enabled) appearance="none" display="flex" flex-direction="row" align-items="center" justify-content="center" gap=7 align-self=(fullWidth ? "stretch" : "flex-start") min-height=42 padding="0 21px" box-sizing="border-box" border-radius=999 background-color=(enabled ? "AccentColor" : "control-secondary") color=(enabled ? "white" : "muted") testId=testId
+    button press=press disabled=(not enabled) appearance="none" display="flex" flex-direction="row" align-items="center" justify-content="center" gap=7 align-self=(fullWidth ? "stretch" : "flex-start") min-height=42 padding="0 21px" box-sizing="border-box" border-radius=999 background-color=(enabled ? "brand" : "control-secondary") color=(enabled ? "on-accent" : "muted") testId=testId
       if loading
         progress aria-label=label color="muted"
       text label font-size=14 font-weight=500

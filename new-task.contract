@@ -248,7 +248,7 @@ component PreparingThread
           text reason font-size=14 line-height="21px" color="foreground" testId="launch-failed-reason"
           text "Your prompt was kept in the project draft." font-size=13 line-height="19.5px" color="foreground"
           row
-            button press=edit appearance="none" display="flex" align-items="center" justify-content="center" min-height=42 padding="0 21px" border-radius=999 background-color="AccentColor" color="white" testId="edit-task"
+            button press=edit appearance="none" display="flex" align-items="center" justify-content="center" min-height=42 padding="0 21px" border-radius=999 background-color="brand" color="on-accent" testId="edit-task"
               text "Edit task" font-size=16 font-weight=500
 
 component ProjectMark
@@ -307,10 +307,10 @@ component ProjectPicker
             text choices.emptyTitle font-size=18 line-height="23px" font-weight=700 color="foreground" text-align="center" testId="projects-empty-title"
             text choices.emptyDetail font-size=14 line-height="21px" color="muted" text-align="center"
             if choices.emptyAction == "add-environment"
-              button press=addEnvironment appearance="none" display="flex" align-items="center" justify-content="center" min-height=42 padding="0 21px" border-radius=999 background-color="AccentColor" color="white" testId="projects-add-environment"
+              button press=addEnvironment appearance="none" display="flex" align-items="center" justify-content="center" min-height=42 padding="0 21px" border-radius=999 background-color="brand" color="on-accent" testId="projects-add-environment"
                 text "Add environment" font-size=16 font-weight=500
             if choices.emptyAction == "add-project"
-              button press=addProject appearance="none" display="flex" align-items="center" justify-content="center" min-height=42 margin-top=3.5 padding="0 21px" border-radius=999 background-color="AccentColor" color="white" testId="projects-add-project"
+              button press=addProject appearance="none" display="flex" align-items="center" justify-content="center" min-height=42 margin-top=3.5 padding="0 21px" border-radius=999 background-color="brand" color="on-accent" testId="projects-add-project"
                 text "Add new project" font-size=16 font-weight=500
               if choices.scratchVisible
                 button press=startScratch disabled=(not choices.scratchEnabled or busy) appearance="none" display="flex" align-items="center" justify-content="center" min-height=42 padding="0 21px" border-radius=999 background-color="control-secondary" color="foreground" testId="projects-start-scratch"
