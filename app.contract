@@ -19,7 +19,6 @@ font "DM Sans"
   500 = "assets/fonts/DMSans_500Medium.ttf"
   700 = "assets/fonts/DMSans_700Bold.ttf"
   400 italic = "assets/fonts/DMSans_400Regular_Italic.ttf"
-  500 italic = "assets/fonts/DMSans_500Medium_Italic.ttf"
   700 italic = "assets/fonts/DMSans_700Bold_Italic.ttf"
 
 keyframes undoArrival
