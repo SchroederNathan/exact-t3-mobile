@@ -1525,6 +1525,7 @@ export class DirectSession {
       baseStatus: string;
       hasSnooze: boolean;
       wakeAt: number;
+      limitResetAt: number;
       workStarted: string | null;
       statusStartedWorkingAt: number;
       statusStartedWaitingAt: number;
@@ -3837,15 +3838,22 @@ export class DirectSession {
     } finally { this.autoSettleWrites.delete(operation); }
   }
 
+  private limitResetAtFor(row: ObjectValue | undefined, now: number): number | undefined {
+    if (!row || row.lastErrorClass !== "usage_limit") return undefined;
+    const parsed = timestamp(row.usageLimitResetAt);
+    return parsed > now ? parsed : undefined;
+  }
+
   snoozeMenu(id: string, key: string, now: number) {
     const row = this.shells.get(id);
     const enabled = Boolean(row && listedThread(row) && key && key === this.controlAccessKey() && this.shellLive && this.configReady && object(object(this.config.environment).capabilities).threadSnooze === true);
     const sleeping = enabled && listWakeTime(row!) > now;
     const available = enabled && (sleeping || canDeferThread(row!, now));
+    const limitResetAt = available && !sleeping ? this.limitResetAtFor(row, now) : undefined;
     return {
       available,
       sleeping,
-      choices: available && !sleeping ? snoozeChoices(object(this.config.settings).snoozePresets, now, { includeIndefinite: true }) : [],
+      choices: available && !sleeping ? snoozeChoices(object(this.config.settings).snoozePresets, now, { includeIndefinite: true, limitResetAt }) : [],
     };
   }
 
@@ -3906,7 +3914,9 @@ export class DirectSession {
       await this.query("orchestration.dispatchCommand", { type: "thread.unsnooze", commandId, threadId: id, reason: "user" });
       return "";
     } else {
-      const choices = snoozeChoices(object(this.config.settings).snoozePresets, opened, { includeIndefinite: true });
+      const row = this.shells.get(id);
+      const limitResetAt = this.limitResetAtFor(row, now);
+      const choices = snoozeChoices(object(this.config.settings).snoozePresets, opened, { includeIndefinite: true, limitResetAt });
       const chosen = choices.find(choice => choice.id === choiceId);
       const wake = choiceId === "custom" ? customWake : snoozeDeadline(chosen, now);
       if (!(wake > now) || !Number.isFinite(new Date(wake).getTime())) {
@@ -4893,6 +4903,7 @@ export class DirectSession {
           baseStatus,
           hasSnooze: thread.snoozedUntil != null || thread.snoozeWakeReason != null,
           wakeAt: listWakeTime(thread),
+          limitResetAt: thread.lastErrorClass === "usage_limit" ? timestamp(thread.usageLimitResetAt) : 0,
           workStarted,
           statusStartedWorkingAt,
           statusStartedWaitingAt,
@@ -5007,6 +5018,7 @@ export class DirectSession {
         isScratch: cached.isScratch,
         working: isWorking,
         wakeAt: supportsSnooze ? cached.wakeAt : 0,
+        limitResetAt: supportsSnooze ? cached.limitResetAt : 0,
         wokeAt: lifecycle?.state === "woke" ? lifecycle.at : "",
         pinRank: cached.pinRank,
         pinKey: cached.pinKey,

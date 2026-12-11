@@ -337,6 +337,7 @@ shape Thread
   regeneratingTitle: bool
   pinRank: number
   wakeAt: number
+  limitResetAt: number
   searchTerms: string[]
   searchReferences: string[]
   listed: bool
@@ -1617,6 +1618,16 @@ component T3Code
       if pinTargetId == undoThreadId
         undoReceipt = ""
       send rowSnoozed = setRowSnooze(pinTargetId, pinTargetKey, choice, rowMenuOpened, time.epochAtZero + performanceNow())
+  action snoozeThreadUntilReset(id: string, key: string)
+    if key != "" and not pending(rowSnoozed) and not pending(pinChanged)
+      haptic("selection")
+      inFlightPinId = id
+      inFlightPinKey = key
+      if id == undoThreadId
+        undoReceipt = ""
+      let now = time.epochAtZero + performanceNow()
+      send rowSnoozed = setRowSnooze(id, key, "until-limit-reset", now, now)
+
   action wakeRowDirectly(id: string, key: string)
     if key != "" and not pending(rowSnoozed) and not pending(pinChanged)
       haptic("selection")
@@ -3885,12 +3896,17 @@ component T3Code
                     for thread in selectedThread(catalog, e.params.id) key=thread.id
                       if thread.lastError != ""
                         row align-items="flex-start" gap=8 padding="0 16px 6px 20px"
-                          image "symbol:alert" width=16 height=16 margin-top=1.5 color="danger"
-                          column gap=2 flex=1 min-width=0
+                          image (thread.status == "Limited" ? "symbol:timer" : "symbol:alert") width=16 height=16 margin-top=1.5 color=(thread.status == "Limited" ? "status-warning" : "danger")
+                          column gap=4 flex=1 min-width=0
                             row align-items="center" gap=8
-                              text "Provider error" flex=1 color="rose" font-size=14 line-height="19px" font-weight=500
+                              text (thread.status == "Limited" ? "Rate limit reached" : "Provider error") flex=1 color=(thread.status == "Limited" ? "status-warning" : "rose") font-size=14 line-height="19px" font-weight=500
                               text thread.lastErrorTime color="foreground" font-size=14 line-height="19px"
                             text thread.lastError color="foreground" font-size=14 line-height="19px" user-select="text"
+                            if thread.status == "Limited" and thread.limitResetAt > time.epochAtZero + threadListClock and thread.wakeAt <= time.epochAtZero + threadListClock and controlsAllowed
+                              row padding-top=2
+                                button press=snoozeThreadUntilReset(thread.id, thread.controls.accessKey) disabled=(pending(rowSnoozed) or pending(pinChanged)) opacity=(pending(rowSnoozed) or pending(pinChanged) ? 0.45 : 1) appearance="none" display="flex" align-items="center" gap=6 min-height=36 padding="6px 12px" border-radius=18 background-color="warning-fill" border="1px solid warning-edge" color="status-warning" font-size=13 font-weight=600 testId="snooze-until-reset"
+                                  image "symbol:timer" width=13 height=13
+                                  text (pending(rowSnoozed) ? "Snoozing…" : "Snooze until reset")
                     if draftError != "" or modelDraftError != ""
                       text (draftError != "" ? draftError : modelDraftError) color="danger" font-size=14 line-height="19px" padding="0 16px 6px 20px" testId="draft-error"
                     if markdownLinkError != ""
