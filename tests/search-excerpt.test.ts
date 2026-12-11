@@ -32,4 +32,19 @@ test("multi-character folds and non-Latin word boundaries highlight and score ac
     0,
   );
   expect(score).toBeGreaterThan(200);
+
+  expect(
+    scoreThreadSearch(
+      { title: "Fix login", project: "ui", searchReferences: ["fixture/ui#72", "#72"], searchTerms: [], activityAt: 0 },
+      "#72",
+      0,
+    ),
+  ).toBe(1000);
+  expect(
+    scoreThreadSearch(
+      { title: "Fix login", project: "ui", searchReferences: ["fixture/ui#72", "#72"], searchTerms: [], activityAt: 0 },
+      "#7",
+      0,
+    ),
+  ).toBe(0);
 });

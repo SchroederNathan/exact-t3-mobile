@@ -116,7 +116,7 @@ export function scoreThreadSearch(thread: SearchableThread, query: string, now =
   const projectScore = scoreField(thread.project, words, phrases, 70);
   const branchScore = thread.branch ? scoreField(thread.branch, words, phrases, 65) : 0;
   const termScore = Math.max(0, ...thread.searchTerms.map((term) => scoreField(term, words, phrases, 55)));
-  const combined = [thread.title, thread.project, thread.branch ?? "", ...thread.searchTerms, ...thread.searchReferences].join(" ");
+  const combined = [thread.title, thread.project, thread.branch ?? "", ...thread.searchTerms].join(" ");
   const crossScore = scoreField(combined, words, phrases, 40);
   const base = Math.max(titleScore, projectScore, branchScore, termScore, crossScore);
   if (base <= 0) return 0;
