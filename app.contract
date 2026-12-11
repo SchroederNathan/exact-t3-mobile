@@ -3592,13 +3592,13 @@ component T3Code
                         column background-color="card" border-radius=24 border=(pairError != "" ? "1px solid danger" : "1px solid transparent") overflow="hidden"
                           row min-height=48 gap=10.5 padding="0 16px" align-items="center"
                             text "Address" width=80 color="muted" line-height="23px"
-                            input value=address input=editAddress placeholder="192.168.1.100:3773" aria-label="Address" testId="address" appearance="none" flex=1 min-width=0 border="none" padding=0 background-color="transparent" font-family="DM Sans" font-size=16 line-height="23px" transform="translate(-0.333px, 1px)"
+                            input value=address input=editAddress placeholder="192.168.1.100:3773" aria-label="Address" testId="address" appearance="none" flex=1 min-width=0 min-height=44 border="none" padding=0 background-color="transparent" font-family="DM Sans" font-size=16 line-height="23px" transform="translate(-0.333px, 1px)"
                               ::placeholder
                                 color="muted"
                           view height=1 margin-left=16 background-color="border-subtle"
                           row min-height=48 gap=10.5 padding="0 16px" align-items="center"
                             text "Code" width=80 color="muted" line-height="23px"
-                            input value=code input=editCode submit=pair placeholder="Pairing code" aria-label="Code" testId="pair-code" appearance="none" flex=1 min-width=0 border="none" padding=0 background-color="transparent" font-family="DM Sans" font-size=16 line-height="23px" transform="translate(-0.333px, 1px)"
+                            input value=code input=editCode submit=pair placeholder="Pairing code" aria-label="Code" testId="pair-code" appearance="none" flex=1 min-width=0 min-height=44 border="none" padding=0 background-color="transparent" font-family="DM Sans" font-size=16 line-height="23px" transform="translate(-0.333px, 1px)"
                               ::placeholder
                                 color="muted"
                         text (pairError != "" ? pairError : "For machines on your local network or tailnet. The machine keeps its own provider credentials.") font-size=14 line-height="21px" color=(pairError != "" ? "danger" : "muted") padding="0 14px" testId="pair-message"
@@ -5329,7 +5329,7 @@ component T3Code
           image "symbol:sf/ellipsis"
           text "More"
           text (not activeThreadHasMessage ? "Available after the first message" : "Branches, worktrees, links, and repository details")
-      row role="tablist" aria-label="Workspace" testId="tabs" padding-right=(device.kind == "web" ? 64 : 0) display=(device.rail or (atRoot and device.kind == "web") ? "flex" : "none")
+      row role="tablist" aria-label="Workspace" testId="tabs" padding-right=(device.kind == "web" and visibleTab == "threads" ? 64 : 0) display=(device.rail or (atRoot and device.kind == "web") ? "flex" : "none")
         button role="tab" aria-label="Chats" aria-controls="panel-threads" aria-selected=(nav.tab == "threads") press=selectTab("threads") testId="tab-threads" flex=1 min-width=0
           image (device.kind == "web" ? "symbol:messages" : "symbol:sf/text.bubble")
           text "Chats" max-width="100%" line-clamp=1
