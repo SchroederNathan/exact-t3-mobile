@@ -464,9 +464,9 @@ component ComposerQueue
             button press=edit(item.id) disabled=busy appearance="none" flex=1 min-width=0 text-align="left" min-height=36 testId=`composer-queue-edit-${item.id}`
               text (item.text.trim() == "" ? "Attachments" : item.text) font-size=14 line-height="19px" line-clamp=1 text-overflow="ellipsis"
             if canSend
-              button press=change("start", item.id) disabled=busy appearance="none" display="flex" align-items="center" gap=6 padding="8px 16px" min-height=36 border-radius=18 background-color="brand" color="on-accent" testId=`composer-queue-send-${item.id}`
-                image "symbol:sf/arrow.up" width=13 height=13
+              button press=change("start", item.id) disabled=busy appearance="none" display="flex" align-items="center" gap=6 padding="8px 16px" min-height=44 border-radius=18 background-color="brand" color="on-accent" testId=`composer-queue-send-${item.id}`
+                image "symbol:send" width=13 height=13
                 text "Send now" font-size=14 font-weight=500
           button id=`queued-remove-${item.id}` press=change("cancel", item.id) disabled=busy appearance="none" flex-shrink=0 scroll-snap-align="start" width=76 background-color="danger" color="on-accent" display="flex" flex-direction="column" align-items="center" justify-content="center" gap=4 aria-label="Remove queued message" testId=`composer-queue-remove-${item.id}`
-            image "symbol:sf/trash" width=16 height=16
+            image "symbol:delete" width=16 height=16
             text "Remove" font-size=11 font-weight=500

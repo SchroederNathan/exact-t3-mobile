@@ -160,11 +160,13 @@ component InlineControl
     button press=press disabled=disabled appearance="none" display="flex" flex-direction="row" align-items="center" gap=7 height=44 padding="0 7px" border-radius=10.5 min-width=0 flex-shrink=1 max-width=maxWidth opacity=(disabled ? 0.45 : 1) color="icon-muted" aria-label=accessibilityLabel aria-description=accessibilityHint testId=testId
       if icon == "folder-branch"
         view position="relative" width=16 height=16 flex-shrink=0
-          image "symbol:sf/folder" width=16 height=16 font-size=16 color="icon-muted"
+          image "symbol:icon.directory" width=16 height=16 font-size=16 color="icon-muted"
           view position="absolute" right=-2.7 bottom=-3.3 width=9 height=9
             GitBranchIcon(size=9)
       else if icon == "arrow.triangle.branch"
         GitBranchIcon(size=16)
+      else if icon == "folder"
+        image "symbol:icon.directory" width=16 height=16 font-size=16 flex-shrink=0 color="icon-muted"
       else
         image `symbol:sf/${icon}` width=16 height=16 font-size=16 flex-shrink=0 color="icon-muted"
       text label font-size=14 line-height="19px" font-weight=500 color="muted" line-clamp=1 min-width=0 flex-shrink=1
@@ -342,7 +344,7 @@ component EnvironmentPicker
                   if choice.selected
                     image "symbol:checkmark" width=16 height=16 font-size=16 font-weight=600 flex-shrink=0 color="icon"
                 button press=toggle(choice.id) appearance="none" display="flex" align-items="center" justify-content="center" min-width=38.5 min-height=38.5 align-self="center" aria-label=(expanded == choice.id ? `Hide details for ${choice.label}` : `Show details for ${choice.label}`) testId=`environment-disclosure-${choice.id}`
-                  image (expanded == choice.id ? "symbol:sf/chevron.up" : "symbol:sf/chevron.down") width=13 height=13 font-size=13 color="icon-muted"
+                  image (expanded == choice.id ? "symbol:icon.disclose-up" : "symbol:icon.disclose-down") width=13 height=13 font-size=13 color="icon-muted"
               if expanded == choice.id
                 column gap=10.5 padding="0 14px 14px"
                   text choice.statusText font-size=14 line-height="19px" color="muted"
