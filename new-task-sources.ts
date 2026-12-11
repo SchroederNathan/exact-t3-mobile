@@ -434,7 +434,7 @@ export function newTaskSources(boundary: NewTaskBoundary): Pick<
       });
     },
 
-    startNewTask: async ([currentId, nowMs], _store, storage) => {
+    startNewTask: async ([currentId, nowMs, useLastProject = true], _store, storage) => {
       await loadPrefs(storage);
       let projectId = "";
       let environmentId = "";
@@ -448,7 +448,7 @@ export function newTaskSources(boundary: NewTaskBoundary): Pick<
           }
         } catch {}
       }
-      if (!projectId && prefs.lastProject) {
+      if (!projectId && useLastProject !== false && prefs.lastProject) {
         const { environmentId: lastEnvironment, projectId: lastProject } = prefs.lastProject;
         const raw = lastProject ? rawId(lastProject) : "";
         if (raw && session(lastEnvironment)?.task(raw)) {

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { betweenOrderKey, projectHomeList, type HomeThreadInput } from "../home-list";
+import { betweenOrderKey, buildHomeProjectScopes, projectHomeList, type HomeThreadInput } from "../home-list";
 import { formatSnoozeWakeLabel, INDEFINITE_SNOOZE_MS, snoozeChoices, snoozeDeadline } from "../snooze";
 import { needsServerMessageSearch, scoreThreadSearch } from "../search-excerpt";
 import { DirectSession } from "../connection";
@@ -243,5 +243,29 @@ describe("PR 4 home list sorting, search, filters, snooze, and row status parity
     }));
     expect(session.orderKeyFor("t1", "pinned")).toBe("g");
     expect(session.orderKeyFor("t1", "active")).toBe("z");
+  });
+
+  test("projectGrouping groups by repository, repository_path, or separate checkouts", () => {
+    const envs = [
+      { id: "mac", label: "Mac", enabled: true },
+      { id: "linux", label: "Linux", enabled: true },
+    ];
+    const projects = [
+      { id: "mac:p1", title: "App", environmentId: "mac", workspaceRoot: "/code/app", isScratch: false, pinned: false, updatedAt: 200, repositoryKey: "gh/org/app" },
+      { id: "linux:p1", title: "App", environmentId: "linux", workspaceRoot: "/code/app", isScratch: false, pinned: false, updatedAt: 150, repositoryKey: "gh/org/app" },
+      { id: "mac:p2", title: "App", environmentId: "mac", workspaceRoot: "/worktrees/app-v2", isScratch: false, pinned: false, updatedAt: 100, repositoryKey: "gh/org/app" },
+    ];
+    const byRepo = buildHomeProjectScopes(projects, [], "", "repository", envs);
+    expect(byRepo).toHaveLength(1);
+    expect(byRepo[0]!.projectIds).toEqual(["mac:p1", "linux:p1", "mac:p2"]);
+
+    const byRepoPath = buildHomeProjectScopes(projects, [], "", "repository_path", envs);
+    expect(byRepoPath).toHaveLength(2);
+    expect(byRepoPath[0]!.projectIds).toEqual(["mac:p1", "linux:p1"]);
+    expect(byRepoPath[1]!.projectIds).toEqual(["mac:p2"]);
+
+    const separate = buildHomeProjectScopes(projects, [], "", "separate", envs);
+    expect(separate).toHaveLength(3);
+    expect(separate.map((s) => s.title)).toEqual(["App · Mac", "App · Linux", "App · Mac"]);
   });
 });

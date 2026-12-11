@@ -159,12 +159,20 @@ export function buildHomeProjectScopes(
   projects: readonly HomeProjectInput[],
   threads: readonly HomeThreadInput[],
   selectedEnvironment: string,
+  projectGrouping = "repository",
+  environments: readonly HomeEnvironmentInput[] = [],
 ): HomeProjectScope[] {
   const scoped = projects.filter(
     (project) =>
       !project.isScratch &&
       (selectedEnvironment === "" || project.environmentId === selectedEnvironment),
   );
+  const envLabels = new Map(environments.map((env) => [env.id, env.label]));
+  const titleCounts = new Map<string, number>();
+  for (const project of scoped) {
+    const key = (project.title || "Project").toLowerCase();
+    titleCounts.set(key, (titleCounts.get(key) ?? 0) + 1);
+  }
   const activityByProject = new Map<string, number>();
   for (const thread of threads) {
     if (!thread.listed) continue;
@@ -174,19 +182,34 @@ export function buildHomeProjectScopes(
   }
   const grouped = new Map<string, HomeProjectScope>();
   for (const project of scoped) {
-    const groupKey = project.repositoryKey ? `repo:${project.repositoryKey}` : project.id;
+    const groupKey =
+      projectGrouping === "separate"
+        ? project.id
+        : projectGrouping === "repository_path"
+          ? project.repositoryKey
+            ? `repo-path:${project.repositoryKey}::${project.workspaceRoot}`
+            : project.id
+          : project.repositoryKey
+            ? `repo:${project.repositoryKey}`
+            : project.id;
+    const baseTitle = project.title || "Project";
+    const envLabel = envLabels.get(project.environmentId) ?? "";
+    const title =
+      projectGrouping === "separate" && (titleCounts.get(baseTitle.toLowerCase()) ?? 0) > 1 && envLabel
+        ? `${baseTitle} · ${envLabel}`
+        : baseTitle;
     const lastActivity = Math.max(activityByProject.get(project.id) ?? 0, project.updatedAt);
     const existing = grouped.get(groupKey);
     if (existing) {
       existing.projectIds.push(project.id);
       if (lastActivity > existing.lastActivityAt) {
         existing.lastActivityAt = lastActivity;
-        if (project.title) existing.title = project.title;
+        if (project.title) existing.title = title;
       }
     } else {
       grouped.set(groupKey, {
         id: groupKey,
-        title: project.title || "Project",
+        title,
         projectIds: [project.id],
         repositoryKey: project.repositoryKey,
         lastActivityAt: lastActivity,
@@ -213,9 +236,11 @@ export function resolveSelectedProjectScope(
   if (direct) return direct;
   // Preserve matching repository scope across environment switches.
   const previousProject = allProjects.find((project) => project.id === selectedProject);
-  const repoKey = selectedProject.startsWith("repo:")
-    ? selectedProject.slice(5)
-    : previousProject?.repositoryKey ?? "";
+  const repoKey = selectedProject.startsWith("repo-path:")
+    ? selectedProject.slice(10).split("::")[0] ?? ""
+    : selectedProject.startsWith("repo:")
+      ? selectedProject.slice(5)
+      : previousProject?.repositoryKey ?? "";
   if (repoKey) {
     return scopes.find((scope) => scope.repositoryKey === repoKey);
   }
@@ -284,6 +309,7 @@ export function projectHomeList(input: {
   settledLimit: number;
   selectedId: string;
   now: number;
+  projectGrouping?: string;
 }): HomeListProjection {
   const filterEnvironments = input.environments
     .filter((env) => env.enabled)
@@ -296,7 +322,13 @@ export function projectHomeList(input: {
       ? input.selectedEnvironment
       : "";
 
-  const scopes = buildHomeProjectScopes(input.projects, input.threads, validSelectedEnvironment);
+  const scopes = buildHomeProjectScopes(
+    input.projects,
+    input.threads,
+    validSelectedEnvironment,
+    input.projectGrouping ?? "repository",
+    input.environments,
+  );
   const resolvedScope = resolveSelectedProjectScope(input.selectedProject, input.projects, scopes);
   const allowedProjectIds = resolvedScope ? new Set(resolvedScope.projectIds) : null;
 

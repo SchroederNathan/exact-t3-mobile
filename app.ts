@@ -1208,8 +1208,11 @@ const sources: Sources = {
     workingShelfEnabled,
     settledLimit,
     selectedId,
-    now,
+    projectGroupingOrNow,
+    maybeNow,
   ]) => {
+    const projectGrouping = typeof projectGroupingOrNow === "string" ? projectGroupingOrNow : "repository";
+    const now = typeof projectGroupingOrNow === "number" ? projectGroupingOrNow : maybeNow;
     const trimmed = query.trim();
     if (!trimmed) {
       retainedHomeSearch = { query: "", hits: [] };
@@ -1239,6 +1242,7 @@ const sources: Sources = {
       settledLimit,
       selectedId,
       now,
+      projectGrouping,
     });
     const byId = new Map(threads.map((thread) => [thread.id, thread]));
     const hitsById = new Map(effectiveHits.map((hit) => [hit.id, hit]));

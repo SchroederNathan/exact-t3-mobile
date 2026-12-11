@@ -1070,6 +1070,24 @@ component T3Code
   mutation clearedCache as shape Reply refreshes settingsOverview then afterClearCache
   derive hasConnectedUsageEnv = catalog.environments.filter(env => env.enabled and env.status == "Connected" and (activeUsageEnvironment == "" or env.id == activeUsageEnvironment)).length > 0
   derive settingsNeedle = settingsQuery.trim().toLowerCase()
+  derive showSettingsEnvironments = settingsMatches(settingsNeedle, "connections environments servers pair connect machines hosts")
+  derive showSettingsGeneral = settingsMatches(settingsNeedle, "general project grouping working section last project")
+  derive showSettingsAppearance = settingsMatches(settingsNeedle, "appearance theme dark light palette colors tool calls font terminal code wrap")
+  derive showSettingsThreadRows = settingsMatches(settingsNeedle, "thread rows height branch environment pull request badge")
+  derive showSettingsChat = settingsMatches(settingsNeedle, "chat follow-up queue steer running")
+  derive showSettingsKeyboard = settingsMatches(settingsNeedle, "keyboard return key send newline hardware")
+  derive showSettingsVoice = settingsMatches(settingsNeedle, "voice dictation microphone transcription speech")
+  derive showSettingsProviders = settingsMatches(settingsNeedle, "agents providers claude codex cursor antigravity models")
+  derive showSettingsThreads = settingsMatches(settingsNeedle, "agents threads permissions approval auto-settle")
+  derive showSettingsProjects = settingsMatches(settingsNeedle, "code projects checkouts repositories")
+  derive showSettingsWorktrees = settingsMatches(settingsNeedle, "code worktrees git branch prefix checkout")
+  derive showSettingsAbout = settingsMatches(settingsNeedle, "about version client storage cache diagnostics licenses notices")
+  derive showSettingsArchive = settingsMatches(settingsNeedle, "archive archived threads restore unarchive")
+  derive showSettingsMainGroup = showSettingsGeneral or showSettingsAppearance or showSettingsThreadRows or showSettingsChat or showSettingsKeyboard or showSettingsVoice
+  derive showSettingsAgentsGroup = showSettingsProviders or showSettingsThreads
+  derive showSettingsCodeGroup = showSettingsProjects or showSettingsWorktrees
+  derive showSettingsFooterGroup = showSettingsAbout or showSettingsArchive
+  derive showSettingsAnyResult = showSettingsEnvironments or showSettingsMainGroup or showSettingsAgentsGroup or showSettingsCodeGroup or showSettingsFooterGroup
   derive activeSettingsRoute = split ? top(settingsNav).name : current.name
   state gitCommitMessage = ""
   state gitExcludedFiles: string[] = []
@@ -1689,7 +1707,7 @@ component T3Code
     hidePopover("thread-row-menu")
     hidePopover("thread-more-menu")
     if not pending(composed)
-      send composed = startNewTask(id, time.epochAtZero + performanceNow())
+      send composed = startNewTask(id, time.epochAtZero + performanceNow(), true)
   action showMoreSettled
     settledLimit = settledLimit + 25
   state undoReceipt = ""
@@ -1874,7 +1892,7 @@ component T3Code
   derive searchHosts = (current.name == "threads" or (split and visibleTab == "threads" and not sidebarHidden)) and searchText.length >= 2 and searchText == messageQuery ? catalog.environments.filter(host => host.enabled and host.status == "Connected" and (selectedEnvironment == "" or host.id == selectedEnvironment)).map(host => host.id) : []
   resource messageResults = searchMessages(host, messageQuery, selectedProject) for host in searchHosts key=host as shape SearchReply transient
   derive searchHits = messageResults.filter(reply => reply.query == searchText).map(reply => reply.hits).flat()
-  resource homeList = loadHomeList(catalog.environments, catalog.projects, catalog.threads, homeDrafts, searchHits, selectedEnvironment, selectedProject, query, showWorking, showSettled, showSnoozed, workingShelfEnabled, settledLimit, split ? activeThreadId : "") with time.epochAtZero + threadListClock as shape HomeListView else empty()
+  resource homeList = loadHomeList(catalog.environments, catalog.projects, catalog.threads, homeDrafts, searchHits, selectedEnvironment, selectedProject, query, showWorking, showSettled, showSnoozed, workingShelfEnabled, settledLimit, split ? activeThreadId : "", projectGrouping) with time.epochAtZero + threadListClock as shape HomeListView else empty()
   derive hasLiveRowStatus = catalog.threads.filter(thread => thread.listed and (thread.status == "Working" or thread.status == "Waiting" or thread.status == "Goal")).length > 0
   derive agesVisible = (current.name == "threads" or (split and visibleTab == "threads" and not sidebarHidden)) and catalog.threads.filter(thread => thread.listed).length > 0
   derive listClockVisible = agesVisible or (visibleTab == "pullRequests" and pullRequests.items.length > 0) or (pullDetailRoute and pullRefs.length == 1)
@@ -2725,7 +2743,7 @@ component T3Code
     cancelForkNavigation()
     clearForceStopDialogs()
     if not pending(composed)
-      send composed = startNewTask(activeThreadId != "" ? activeThreadId : activeDraftKey, time.epochAtZero + performanceNow())
+      send composed = startNewTask(activeThreadId != "" ? activeThreadId : activeDraftKey, time.epochAtZero + performanceNow(), useLastProject)
 
   action workspaceAction(value: string)
     if value == "tab:threads" or value == "tab:pullRequests" or value == "tab:usage" or value == "tab:settings"
@@ -3106,7 +3124,7 @@ component T3Code
                       text (hasReadyEnvironment ? "Loading threads" : "Connecting to environment") font-size=21 line-height="28px" font-weight=700 text-align="center" testId="loading-threads"
                       text "Loading projects and threads from the saved environment." font-size=16 line-height="24px" color="muted" text-align="center"
                   else
-                    ThreadList(now=time.epochAtZero + threadListClock, catalog=catalog, home=homeList, drafts=homeDrafts.filter(draft => homeList.filteredDraftKeys.includes(draft.key)), openDraft=openHomeDraft, discardDraft=confirmDiscardDraft, aimDraft=aimHomeDraft, aimPin=aimPin, aimSwipeSnooze=aimSwipeSnooze, settleRow=changeRowSettlementState, wakeRow=wakeRowDirectly, archiveRow=archiveRowAction, dismissWake=dismissThreadWake, openRowPr=openRowPullRequest, showMoreSettled=showMoreSettled, searchPending=(homeList.needsServerSearch and (searchText != messageQuery or pending(messageResults))), searchIncomplete=messageResults.filter(reply => reply.query == searchText and reply.unavailable).length > 0, selectedEnvironment=selectedEnvironment, selectedProject=homeList.resolvedProject, selectedProjectLabel=homeList.selectedProjectLabel, nativeMenus=(device.kind != "web" and device.kind != ""), query=query, showSnoozed=showSnoozed, showSettled=showSettled, showWorking=showWorking, sidebar=split, selectedId=(split ? activeComposerId : ""), toggleShelf=toggleShelf, toggleWorking=toggleWorking, openThreadAt=openThreadAt, filterEnvironment=filterEnvironment, filterProject=filterProject, resetFilters=resetFilters)
+                    ThreadList(now=time.epochAtZero + threadListClock, catalog=catalog, home=homeList, drafts=homeDrafts.filter(draft => homeList.filteredDraftKeys.includes(draft.key)), openDraft=openHomeDraft, discardDraft=confirmDiscardDraft, aimDraft=aimHomeDraft, aimPin=aimPin, aimSwipeSnooze=aimSwipeSnooze, settleRow=changeRowSettlementState, wakeRow=wakeRowDirectly, archiveRow=archiveRowAction, dismissWake=dismissThreadWake, openRowPr=openRowPullRequest, showMoreSettled=showMoreSettled, searchPending=(homeList.needsServerSearch and (searchText != messageQuery or pending(messageResults))), searchIncomplete=messageResults.filter(reply => reply.query == searchText and reply.unavailable).length > 0, selectedEnvironment=selectedEnvironment, selectedProject=homeList.resolvedProject, selectedProjectLabel=homeList.selectedProjectLabel, nativeMenus=(device.kind != "web" and device.kind != ""), query=query, showSnoozed=showSnoozed, showSettled=showSettled, showWorking=showWorking, rowHeight=threadRowHeight, showBranch=threadRowShowBranch, showEnv=threadRowShowEnv, showPr=threadRowShowPr, sidebar=split, selectedId=(split ? activeComposerId : ""), toggleShelf=toggleShelf, toggleWorking=toggleWorking, openThreadAt=openThreadAt, filterEnvironment=filterEnvironment, filterProject=filterProject, resetFilters=resetFilters)
                   if undoReceipt != "" and visibleTab == "threads"
                     row role="status" aria-live="polite" swipe=dismissPinUndo swipe-follow="left" testId="unpin-notice" position="absolute" bottom=(device.kind == "web" or device.rail ? 8 : "calc(64px + env(safe-area-inset-bottom))") left=(split ? 20 : 29) right=(split ? 20 : 23) z-index=100 align-items="center" gap=10.5 padding="7px 7px 7px 24.5px" backgroundMaterial="glass" background-color="card" border-radius=28 box-shadow="0 0 8px var(--composer-shadow)"
                       animation=(undoViewport.prefersReducedMotion ? "none" : "undoArrival 200ms cubic-bezier(0.33,1,0.68,1) both")
@@ -4897,48 +4915,48 @@ component T3Code
                     input type="search" value=settingsQuery input=editSettingsQuery searchStyle=(split and not device.overlay ? "auto" : "minimized") placeholder="Search settings" aria-label="Search settings" testId="settings-search"
                   scroll id="settings" flex=1 min-height=0 background-color=(split ? "drawer" : "screen")
                     column padding=(split ? "12px 14px 128px" : "14px 20px 128px") gap=16
-                      if settingsMatches(settingsNeedle, "connections environments servers pair connect machines hosts")
+                      if showSettingsEnvironments
                         column gap=8
                           text "Connections" font-size=14 line-height="20px" color="muted" padding="0 8px"
                           column border-radius=(split ? 0 : 24) background-color=(split ? "transparent" : "card") overflow="hidden" gap=(split ? 2 : 0)
                             SettingsNavRow(symbol="desktopcomputer", label="Environments", value=`${catalog.environments.length}`, selected=(activeSettingsRoute == "environments" or activeSettingsRoute == "environmentDetail" or activeSettingsRoute == "addEnvironment"), sidebar=split, divider=false, disabled=false, rowTestId="environments-button", pressAction=openEnvironments)
-                      if settingsMatches(settingsNeedle, "general project grouping working section last project appearance theme dark light palette colors tool calls thread rows height branch chat follow-up queue steer keyboard return key send newline voice dictation mic")
+                      if showSettingsMainGroup
                         column border-radius=(split ? 0 : 24) background-color=(split ? "transparent" : "card") overflow="hidden" gap=(split ? 2 : 0)
-                          if settingsMatches(settingsNeedle, "general project grouping working section last project")
-                            SettingsNavRow(symbol="gearshape", label="General", value="", selected=(activeSettingsRoute == "settingsGeneral"), sidebar=split, divider=true, disabled=false, rowTestId="general-button", pressAction=openSettingsPage("/settings/general"))
-                          if settingsMatches(settingsNeedle, "appearance theme dark light palette colors tool calls font terminal code wrap")
-                            SettingsNavRow(symbol="paintbrush", label="Appearance", value="", selected=(activeSettingsRoute == "settingsAppearance"), sidebar=split, divider=true, disabled=false, rowTestId="appearance-button", pressAction=openSettingsPage("/settings/appearance"))
-                          if settingsMatches(settingsNeedle, "thread rows height branch environment pull request badge")
-                            SettingsNavRow(symbol="text.alignleft", label="Thread rows", value="", selected=(activeSettingsRoute == "settingsThreadRows"), sidebar=split, divider=true, disabled=false, rowTestId="thread-rows-button", pressAction=openSettingsPage("/settings/thread-rows"))
-                          if settingsMatches(settingsNeedle, "chat follow-up queue steer running")
-                            SettingsNavRow(symbol="bubble.left.and.bubble.right", label="Chat", value="", selected=(activeSettingsRoute == "settingsChat"), sidebar=split, divider=true, disabled=false, rowTestId="chat-button", pressAction=openSettingsPage("/settings/chat"))
-                          if settingsMatches(settingsNeedle, "keyboard return key send newline hardware")
-                            SettingsNavRow(symbol="keyboard", label="Keyboard", value="", selected=(activeSettingsRoute == "keyboardSettings"), sidebar=split, divider=true, disabled=false, rowTestId="keyboard-button", pressAction=openKeyboardSettings)
-                          if settingsMatches(settingsNeedle, "voice dictation microphone transcription speech")
+                          if showSettingsGeneral
+                            SettingsNavRow(symbol="gearshape", label="General", value="", selected=(activeSettingsRoute == "settingsGeneral"), sidebar=split, divider=(showSettingsAppearance or showSettingsThreadRows or showSettingsChat or showSettingsKeyboard or showSettingsVoice), disabled=false, rowTestId="general-button", pressAction=openSettingsPage("/settings/general"))
+                          if showSettingsAppearance
+                            SettingsNavRow(symbol="paintbrush", label="Appearance", value="", selected=(activeSettingsRoute == "settingsAppearance"), sidebar=split, divider=(showSettingsThreadRows or showSettingsChat or showSettingsKeyboard or showSettingsVoice), disabled=false, rowTestId="appearance-button", pressAction=openSettingsPage("/settings/appearance"))
+                          if showSettingsThreadRows
+                            SettingsNavRow(symbol="text.alignleft", label="Thread rows", value="", selected=(activeSettingsRoute == "settingsThreadRows"), sidebar=split, divider=(showSettingsChat or showSettingsKeyboard or showSettingsVoice), disabled=false, rowTestId="thread-rows-button", pressAction=openSettingsPage("/settings/thread-rows"))
+                          if showSettingsChat
+                            SettingsNavRow(symbol="bubble.left.and.bubble.right", label="Chat", value="", selected=(activeSettingsRoute == "settingsChat"), sidebar=split, divider=(showSettingsKeyboard or showSettingsVoice), disabled=false, rowTestId="chat-button", pressAction=openSettingsPage("/settings/chat"))
+                          if showSettingsKeyboard
+                            SettingsNavRow(symbol="keyboard", label="Keyboard", value="", selected=(activeSettingsRoute == "keyboardSettings"), sidebar=split, divider=showSettingsVoice, disabled=false, rowTestId="keyboard-button", pressAction=openKeyboardSettings)
+                          if showSettingsVoice
                             SettingsNavRow(symbol="mic", label="Voice", value="", selected=(activeSettingsRoute == "settingsVoice"), sidebar=split, divider=false, disabled=false, rowTestId="voice-button", pressAction=openSettingsPage("/settings/voice"))
-                      if settingsMatches(settingsNeedle, "agents providers claude codex cursor threads permissions approval auto-settle")
+                      if showSettingsAgentsGroup
                         column gap=8
                           text "Agents" font-size=14 line-height="20px" color="muted" padding="0 8px"
                           column border-radius=(split ? 0 : 24) background-color=(split ? "transparent" : "card") overflow="hidden" gap=(split ? 2 : 0)
-                            if settingsMatches(settingsNeedle, "agents providers claude codex cursor antigravity models")
-                              SettingsNavRow(symbol="person.crop.circle", label="Providers", value="", selected=(activeSettingsRoute == "settingsProviders"), sidebar=split, divider=true, disabled=false, rowTestId="providers-button", pressAction=openSettingsPage("/settings/providers"))
-                            if settingsMatches(settingsNeedle, "agents threads permissions approval auto-settle")
+                            if showSettingsProviders
+                              SettingsNavRow(symbol="person.crop.circle", label="Providers", value="", selected=(activeSettingsRoute == "settingsProviders"), sidebar=split, divider=showSettingsThreads, disabled=false, rowTestId="providers-button", pressAction=openSettingsPage("/settings/providers"))
+                            if showSettingsThreads
                               SettingsNavRow(symbol="text.bubble", label="Threads", value="", selected=(activeSettingsRoute == "settingsThreads"), sidebar=split, divider=false, disabled=false, rowTestId="threads-settings-button", pressAction=openSettingsPage("/settings/threads"))
-                      if settingsMatches(settingsNeedle, "code projects checkouts repositories worktrees git branch prefix")
+                      if showSettingsCodeGroup
                         column gap=8
                           text "Code" font-size=14 line-height="20px" color="muted" padding="0 8px"
                           column border-radius=(split ? 0 : 24) background-color=(split ? "transparent" : "card") overflow="hidden" gap=(split ? 2 : 0)
-                            if settingsMatches(settingsNeedle, "code projects checkouts repositories")
-                              SettingsNavRow(symbol="folder", label="Projects", value="", selected=(activeSettingsRoute == "settingsProjects"), sidebar=split, divider=true, disabled=false, rowTestId="projects-settings-button", pressAction=openSettingsPage("/settings/projects"))
-                            if settingsMatches(settingsNeedle, "code worktrees git branch prefix checkout")
+                            if showSettingsProjects
+                              SettingsNavRow(symbol="folder", label="Projects", value="", selected=(activeSettingsRoute == "settingsProjects"), sidebar=split, divider=showSettingsWorktrees, disabled=false, rowTestId="projects-settings-button", pressAction=openSettingsPage("/settings/projects"))
+                            if showSettingsWorktrees
                               SettingsNavRow(symbol="square.on.square", label="Worktrees", value="", selected=(activeSettingsRoute == "settingsWorktrees"), sidebar=split, divider=false, disabled=false, rowTestId="worktrees-button", pressAction=openSettingsPage("/settings/worktrees"))
-                      if settingsMatches(settingsNeedle, "about version client storage cache diagnostics archive archived threads restore unarchive")
+                      if showSettingsFooterGroup
                         column border-radius=(split ? 0 : 24) background-color=(split ? "transparent" : "card") overflow="hidden" gap=(split ? 2 : 0)
-                          if settingsMatches(settingsNeedle, "about version client storage cache diagnostics")
-                            SettingsNavRow(symbol="info.circle", label="About", value="", selected=(activeSettingsRoute == "settingsAbout"), sidebar=split, divider=true, disabled=false, rowTestId="about-button", pressAction=openSettingsPage("/settings/about"))
-                          if settingsMatches(settingsNeedle, "archive archived threads restore unarchive")
+                          if showSettingsAbout
+                            SettingsNavRow(symbol="info.circle", label="About", value="", selected=(activeSettingsRoute == "settingsAbout"), sidebar=split, divider=showSettingsArchive, disabled=false, rowTestId="about-button", pressAction=openSettingsPage("/settings/about"))
+                          if showSettingsArchive
                             SettingsNavRow(symbol="archivebox", label="Archive", value="", selected=(activeSettingsRoute == "settingsArchive"), sidebar=split, divider=false, disabled=false, rowTestId="archive-button", pressAction=openSettingsPage("/settings/archive"))
-                      if settingsNeedle != "" and not settingsMatches(settingsNeedle, "connections environments servers pair connect machines hosts general project grouping working section last project appearance theme dark light palette colors tool calls font terminal code wrap thread rows height branch chat follow-up queue steer keyboard return key send newline hardware voice dictation microphone transcription speech agents providers claude codex cursor antigravity models threads permissions approval auto-settle code projects checkouts repositories worktrees git branch prefix about version client storage cache diagnostics archive archived threads restore unarchive")
+                      if settingsNeedle != "" and not showSettingsAnyResult
                         column padding="48px 16px" align-items="center" gap=6 testId="settings-no-results"
                           text "No results" font-size=19 font-weight=700 text-align="center"
                           text `No settings match “${settingsQuery.trim()}”.` font-size=15 color="muted" text-align="center"
@@ -5397,6 +5415,10 @@ component ThreadCardRow
     excerptRuns: ExcerptRun[]
     contentOnly: bool
     jumpMessageId: string
+    rowHeight: string
+    showBranch: bool
+    showEnv: bool
+    showPr: bool
     sidebar: bool
     selected: bool
     nativeMenus: bool
@@ -5416,21 +5438,23 @@ component ThreadCardRow
     column overflow="hidden" width="100%"
       scroll swipeContent=`swipe-body-${thread.id}` swipeTrailing=`swipe-snooze-${thread.id} swipe-primary-${thread.id}` display="flex" flex-direction="row" padding-right=0 overflow-x="scroll" overflow-y="hidden" scrollbar-width="none" scroll-snap-type="x mandatory"
         row id=`swipe-body-${thread.id}` width="100%" flex-shrink=0 scroll-snap-align="start"
-          row width=(sidebar ? "calc(100% - 16px)" : "100%") box-sizing="border-box" margin=(sidebar ? "0 8px" : "0") border-radius=(sidebar ? 12 : 0) background-color=(sidebar and selected ? "thread-selected" : "transparent") align-items="stretch"
+          row width=(sidebar ? "calc(100% - 16px)" : "100%") min-height=(rowHeight == "same" ? 64 : 0) box-sizing="border-box" margin=(sidebar ? "0 8px" : "0") border-radius=(sidebar ? 12 : 0) background-color=(sidebar and selected ? "thread-selected" : "transparent") align-items="stretch"
             button press=openThreadAt(path("thread", thread.id), jumpMessageId) contextmenu=aimPin(thread.id, thread.controls.accessKey, thread.pinRank < 0) contextPopover="thread-row-menu" appearance="none" testId=`thread-${thread.id}` flex=1 min-width=0 text-align="left" background-color="transparent"
               column flex=1 min-width=0 gap=3.5 opacity=(thread.working and not selected ? 0.55 : 1) padding=(sidebar ? "10px 7px 10px 12px" : "8.75px 7px 8.75px 17.5px")
                 row align-items="flex-start" gap=7 color=(sidebar and not selected ? "sidebar-foreground" : "foreground")
                   row height=23 align-items="center" flex-shrink=0
                     ProjectIconView(kind=thread.projectIconKind, icon=thread.projectIcon, initials=thread.projectInitials, color=thread.projectIconColor, dimmed=false)
-                  text thread.title aria-label=(thread.regeneratingTitle ? `${thread.title}, regenerating title` : thread.title) opacity=(thread.regeneratingTitle ? 0.55 : 1) font-size=16 line-height="23px" font-weight=(thread.working and not selected ? 400 : 500) flex=1 min-width=0 line-clamp=2
+                  text thread.title aria-label=(thread.regeneratingTitle ? `${thread.title}, regenerating title` : thread.title) opacity=(thread.regeneratingTitle ? 0.55 : 1) font-size=16 line-height="23px" font-weight=(thread.working and not selected ? 400 : 500) flex=1 min-width=0 line-clamp=(rowHeight == "same" ? 1 : 2)
                 row align-items="center" gap=7 min-height=17 padding-left=28
                   if contentOnly and excerptRuns.length > 0
                     SearchExcerpt(source=excerptSource, runs=excerptRuns, id=thread.id, sidebar=sidebar, selected=selected)
                   else if thread.lastError != ""
                     text thread.lastError font-size=13 line-height="17px" color=(sidebar and selected ? "muted" : thread.status == "Limited" ? "status-warning" : "danger") flex=1 min-width=0 line-clamp=1
-                  else if catalog.environments.length > 1
+                  else if showEnv and catalog.environments.length > 1
                     image `symbol:sf/${thread.machineSymbol}` width=12 height=12 font-size=12 color=(sidebar and selected ? "muted" : sidebar ? "sidebar-muted" : "muted")
-                    text environmentLabel(catalog, thread.environmentId) font-size=13 line-height="17px" color=(sidebar and selected ? "muted" : sidebar ? "sidebar-muted" : "muted") flex=1 min-width=0 line-clamp=1
+                    text (showBranch and thread.branch != "" ? `${environmentLabel(catalog, thread.environmentId)} · ${thread.branch}` : environmentLabel(catalog, thread.environmentId)) font-size=13 line-height="17px" color=(sidebar and selected ? "muted" : sidebar ? "sidebar-muted" : "muted") flex=1 min-width=0 line-clamp=1
+                  else if showBranch and thread.branch != ""
+                    text thread.branch font-size=13 line-height="17px" color=(sidebar and selected ? "muted" : sidebar ? "sidebar-muted" : "muted") flex=1 min-width=0 line-clamp=1 testId=`branch-${thread.id}`
                   else
                     view flex=1
             column align-items="flex-end" justify-content="space-between" gap=3.5 flex-shrink=0 opacity=(thread.working and not selected ? 0.55 : 1) padding=(sidebar ? "10px 12px 10px 0" : "8.75px 17.5px 8.75px 0")
@@ -5457,7 +5481,7 @@ component ThreadCardRow
                 else
                   text compactAge(thread.activityAt, now) testId=`age-${thread.id}` font-size=13 line-height="23px" color=(sidebar and selected ? "muted" : sidebar ? "sidebar-muted" : "muted") font-variant-numeric="tabular-nums"
               row align-items="center" gap=7 min-height=17
-                if thread.prBadgeNumber > 0
+                if showPr and thread.prBadgeNumber > 0
                   button press=openRowPr(thread.prBadgeProjectId, thread.prBadgeNumber, thread.prBadgeUrl) appearance="none" display="flex" align-items="center" gap=3 padding=0 flex-shrink=0 color=(sidebar and selected ? "muted" : prBadgeColor(thread.prBadgeState)) aria-label=`Pull request #${thread.prBadgeNumber}` testId=`pr-badge-${thread.id}`
                     if thread.prBadgeCount > 1
                       image "symbol:sf/square.3.layers.3d" width=12 height=12 color=(sidebar and selected ? "muted" : prBadgeColor(thread.prBadgeState))
@@ -5548,6 +5572,10 @@ component ThreadList
     showSettled: bool
     showSnoozed: bool
     showWorking: bool
+    rowHeight: string
+    showBranch: bool
+    showEnv: bool
+    showPr: bool
     sidebar: bool
     selectedId: string
     toggleShelf: action
@@ -5614,14 +5642,14 @@ component ThreadList
             if result.thread.wakeAt > now or result.thread.settled
               ThreadSlimRow(thread=result.thread, snoozed=(result.thread.wakeAt > now), now=now, excerptSource=result.excerptSource, excerptRuns=result.excerptRuns, contentOnly=result.contentOnly, jumpMessageId=result.messageId, sidebar=sidebar, selected=(selectedId == result.thread.id), openThreadAt=openThreadAt, aimPin=aimPin, aimSwipeSnooze=aimSwipeSnooze, settleRow=settleRow, wakeRow=wakeRow)
             else
-              ThreadCardRow(thread=result.thread, now=now, catalog=catalog, excerptSource=result.excerptSource, excerptRuns=result.excerptRuns, contentOnly=result.contentOnly, jumpMessageId=result.messageId, sidebar=sidebar, selected=(selectedId == result.thread.id), nativeMenus=nativeMenus, openThreadAt=openThreadAt, aimPin=aimPin, aimSwipeSnooze=aimSwipeSnooze, settleRow=settleRow, archiveRow=archiveRow, dismissWake=dismissWake, openRowPr=openRowPr)
+              ThreadCardRow(thread=result.thread, now=now, catalog=catalog, excerptSource=result.excerptSource, excerptRuns=result.excerptRuns, contentOnly=result.contentOnly, jumpMessageId=result.messageId, rowHeight=rowHeight, showBranch=showBranch, showEnv=showEnv, showPr=showPr, sidebar=sidebar, selected=(selectedId == result.thread.id), nativeMenus=nativeMenus, openThreadAt=openThreadAt, aimPin=aimPin, aimSwipeSnooze=aimSwipeSnooze, settleRow=settleRow, archiveRow=archiveRow, dismissWake=dismissWake, openRowPr=openRowPr)
             if index < home.searchRows.length - 1
               view height=1 background-color="edge" opacity=0.7 margin-left=17.5 display=(sidebar ? "none" : "flex")
       else
         if activeThreads.length > 0
           section
             for thread, index in activeThreads key=thread.id
-              ThreadCardRow(thread=thread, now=now, catalog=catalog, excerptSource="", excerptRuns=[], contentOnly=false, jumpMessageId="", sidebar=sidebar, selected=(selectedId == thread.id), nativeMenus=nativeMenus, openThreadAt=openThreadAt, aimPin=aimPin, aimSwipeSnooze=aimSwipeSnooze, settleRow=settleRow, archiveRow=archiveRow, dismissWake=dismissWake, openRowPr=openRowPr)
+              ThreadCardRow(thread=thread, now=now, catalog=catalog, excerptSource="", excerptRuns=[], contentOnly=false, jumpMessageId="", rowHeight=rowHeight, showBranch=showBranch, showEnv=showEnv, showPr=showPr, sidebar=sidebar, selected=(selectedId == thread.id), nativeMenus=nativeMenus, openThreadAt=openThreadAt, aimPin=aimPin, aimSwipeSnooze=aimSwipeSnooze, settleRow=settleRow, archiveRow=archiveRow, dismissWake=dismissWake, openRowPr=openRowPr)
               if index < activeThreads.length - 1
                 view height=1 background-color="edge" opacity=0.7 margin-left=17.5 display=(sidebar ? "none" : "flex")
         if workingThreads.length > 0
@@ -5636,7 +5664,7 @@ component ThreadList
                   svg viewBox="0 0 10 10" width=10 height=10 fill="none" stroke="muted" stroke-width=1.4 stroke-linecap="round" stroke-linejoin="round" aria-hidden=true
                     path d=(showWorking ? "M1.5 6.5 5 3l3.5 3.5" : "M1.5 3.5 5 7l3.5-3.5")
             for thread, index in displayedWorking key=thread.id
-              ThreadCardRow(thread=thread, now=now, catalog=catalog, excerptSource="", excerptRuns=[], contentOnly=false, jumpMessageId="", sidebar=sidebar, selected=(selectedId == thread.id), nativeMenus=nativeMenus, openThreadAt=openThreadAt, aimPin=aimPin, aimSwipeSnooze=aimSwipeSnooze, settleRow=settleRow, archiveRow=archiveRow, dismissWake=dismissWake, openRowPr=openRowPr)
+              ThreadCardRow(thread=thread, now=now, catalog=catalog, excerptSource="", excerptRuns=[], contentOnly=false, jumpMessageId="", rowHeight=rowHeight, showBranch=showBranch, showEnv=showEnv, showPr=showPr, sidebar=sidebar, selected=(selectedId == thread.id), nativeMenus=nativeMenus, openThreadAt=openThreadAt, aimPin=aimPin, aimSwipeSnooze=aimSwipeSnooze, settleRow=settleRow, archiveRow=archiveRow, dismissWake=dismissWake, openRowPr=openRowPr)
               if index < displayedWorking.length - 1
                 view height=1 background-color="edge" opacity=0.7 margin-left=17.5 display=(sidebar ? "none" : "flex")
         for shelf in ["snoozed", "settled"].filter(key => key == "snoozed" ? snoozedThreads.length > 0 : home.totalSettledCount > 0) key=shelf
