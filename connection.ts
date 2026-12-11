@@ -4,6 +4,7 @@ import { FILE_LIMIT, validateAttachments, type StoredAttachment } from "./attach
 import type { Result, StreamSocket } from "./app.contract.d.ts";
 type SessionSocket = Pick<StreamSocket, "readyState" | "bufferedAmount" | "send" | "close">;
 import { visitMetadata } from "./visit-metadata";
+import { needsServerMessageSearch } from "./search-excerpt";
 import { usageChart, usageTotals, type usageWindow } from "./usage";
 import { limitReports } from "./limit-pools";
 import { pullSearch } from "./pull-search";
@@ -1620,8 +1621,7 @@ export class DirectSession {
 
   async searchThreadMessages(raw: string, projectId: string) {
     const query = raw.trim().slice(0, 200).trim();
-    const words = query.replace(/^["'`“”‘’]+|["'`“”‘’]+$/g, "").split(/\s+/);
-    if (!words.some(word => Array.from(word).length >= 3 || (Array.from(word).length === 2 && /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/.test(word)))) return [];
+    if (!needsServerMessageSearch(query)) return [];
     const result = await this.query("orchestration.searchThreads", {
       query, limit: 50,
     });

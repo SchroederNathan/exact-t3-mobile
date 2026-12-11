@@ -556,3 +556,10 @@ test.each([
   expect(h.forkPoint(key("item"))).toBeNull();
   expect(h.feed().some((entry) => entry.message?.canFork)).toBe(false);
 });
+
+test("timeline v2 messages expose raw messageId for search jumps", () => {
+  const h = history([row("item-42", "assistant_message", { messageId: "msg-99", text: "Found it" })], [completed]);
+  const msg = h.feed().find((entry) => entry.message)?.message;
+  expect(msg?.id).toBe(key("item-42"));
+  expect(msg?.messageId).toBe("msg-99");
+});

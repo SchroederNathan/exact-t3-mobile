@@ -61,6 +61,7 @@ shape TurnChanges
 
 shape Message
   id: string
+  messageId: string
   role: string
   body: string
   createdAt: string

@@ -392,7 +392,7 @@ function sessionScope(value: unknown, scope: string): boolean {
 
 const rowAuthCache = new Map<string, Record<string, unknown>>();
 type HomeSearchHit = { id: string; snippet: string; source: string; messageId: string; runs: ReturnType<typeof excerptRuns> };
-let retainedHomeSearchHits: HomeSearchHit[] = [];
+let retainedHomeSearch = { query: "", hits: [] as HomeSearchHit[] };
 
 async function authorizeRow(id: string, key: string, store: Store) {
   const identity = threadIdentity(id);
@@ -1214,11 +1214,17 @@ const sources: Sources = {
   ]) => {
     const trimmed = query.trim();
     if (!trimmed) {
-      retainedHomeSearchHits = [];
+      retainedHomeSearch = { query: "", hits: [] };
     } else if (hits.length > 0) {
-      retainedHomeSearchHits = hits;
+      retainedHomeSearch = { query: trimmed, hits };
     }
-    const effectiveHits = trimmed ? (hits.length > 0 ? hits : retainedHomeSearchHits) : [];
+    const effectiveHits = trimmed
+      ? hits.length > 0
+        ? hits
+        : retainedHomeSearch.query === trimmed
+          ? retainedHomeSearch.hits
+          : []
+      : [];
     const projected = projectHomeList({
       environments,
       projects,

@@ -60,10 +60,12 @@ function displayMessage(
   pending: boolean,
   attachments: DisplayAttachment[],
   updatedAt: string,
+  messageId = id,
 ) {
   const date = new Date(role === "assistant" ? updatedAt : createdAt);
   return {
     id,
+    messageId,
     role,
     body,
     createdAt,
@@ -602,11 +604,13 @@ export class ThreadHistory {
       pending: boolean,
       rawAttachments: unknown = [],
       updatedAt = createdAt,
+      messageId = id,
     ) => {
       if (!id || !["user", "assistant", "system"].includes(role)) return;
       const attachments = displayAttachments(rawAttachments);
       const cached = this.messageCache.get(id);
       const message =
+        cached?.messageId === messageId &&
         cached?.body === body &&
         cached.role === role &&
         cached.createdAt === createdAt &&
@@ -614,7 +618,7 @@ export class ThreadHistory {
         cached.pending === pending &&
         JSON.stringify(cached.attachments) === JSON.stringify(attachments)
           ? cached
-          : displayMessage(id, role, body, createdAt, pending, attachments, updatedAt);
+          : displayMessage(id, role, body, createdAt, pending, attachments, updatedAt, messageId);
       messages.set(id, message);
       rows.push({ id, foldId: "", changes: null, message, activity: null });
     };
@@ -661,6 +665,7 @@ export class ThreadHistory {
           item.streaming === true,
           item.attachments,
           text(item.updatedAt) || text(item.startedAt),
+          text(item.messageId) || row.sourceItemId || key(row),
         );
       }
     } else {

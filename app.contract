@@ -1871,7 +1871,7 @@ component T3Code
   derive atRoot = current.name == "threads" or current.name == "pullRequests" or current.name == "usage" or current.name == "settings"
   derive needsRegroup = split ? nav.tab == "threads" or nav.tab == "pullRequests" or nav.tab == "settings" or depth(select(nav, "threads")) > 1 or depth(select(nav, "pullRequests")) > 1 or depth(select(nav, "settings")) > 1 : nav.tab == "threadDetail" or nav.tab == "pullRequestDetail" or nav.tab == "settingsDetail" or depth(threadNav) > 1 or depth(pullNav) > 1 or depth(settingsNav) > 1
   derive searchText = query.trim().slice(0, 200).trim()
-  derive searchHosts = (current.name == "threads" or (split and visibleTab == "threads" and not sidebarHidden)) and searchText.length >= 3 and searchText == messageQuery ? catalog.environments.filter(host => host.enabled and host.status == "Connected" and (selectedEnvironment == "" or host.id == selectedEnvironment)).map(host => host.id) : []
+  derive searchHosts = (current.name == "threads" or (split and visibleTab == "threads" and not sidebarHidden)) and searchText.length >= 2 and searchText == messageQuery ? catalog.environments.filter(host => host.enabled and host.status == "Connected" and (selectedEnvironment == "" or host.id == selectedEnvironment)).map(host => host.id) : []
   resource messageResults = searchMessages(host, messageQuery, selectedProject) for host in searchHosts key=host as shape SearchReply transient
   derive searchHits = messageResults.filter(reply => reply.query == searchText).map(reply => reply.hits).flat()
   resource homeList = loadHomeList(catalog.environments, catalog.projects, catalog.threads, homeDrafts, searchHits, selectedEnvironment, selectedProject, query, showWorking, showSettled, showSnoozed, workingShelfEnabled, settledLimit, split ? activeThreadId : "") with time.epochAtZero + threadListClock as shape HomeListView else empty()
@@ -1889,10 +1889,11 @@ component T3Code
     threadListClock = performanceNow()
   task debounceThreadSearch when searchText != messageQuery key=searchText
     after(120, startMessageSearch)
-  task jumpToPendingSearchMessage when pendingJumpMessageId != "" and activeThreadId != "" and threadFeed(selectedThread(catalog, activeThreadId)).filter(row => row.id == pendingJumpMessageId or (match row.message { case some(m) => m.id == pendingJumpMessageId, case none => false })).length > 0 key=`${activeThreadId}:${pendingJumpMessageId}`
+  derive pendingJumpRowId = pendingJumpMessageId == "" or activeThreadId == "" ? "" : match first(threadFeed(selectedThread(catalog, activeThreadId)).filter(row => row.id == pendingJumpMessageId or (match row.message { case some(m) => m.id == pendingJumpMessageId or m.messageId == pendingJumpMessageId, case none => false }))) { case some(row) => row.id, case none => "" }
+  task jumpToPendingSearchMessage when pendingJumpRowId != "" key=`${activeThreadId}:${pendingJumpRowId}`
     after(1, performSearchMessageJump)
   action performSearchMessageJump
-    let targetId = pendingJumpMessageId
+    let targetId = pendingJumpRowId
     pendingJumpMessageId = ""
     if targetId != ""
       scrollIntoView("thread-messages", targetId, block="center", behavior="instant")
