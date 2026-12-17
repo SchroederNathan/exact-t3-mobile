@@ -5035,7 +5035,8 @@ component T3Code
                         else
                           UsageCostDashboard(usage=usageReport, metric=usageView, days=usageDays, wide=usageWide, native=(device.kind != "web" and device.kind != ""), busy=pending(usageReport), accessBusy=pending(answeredUsageAccess), answerAccess=answerUsageAccessAction)
                   if shareSupport.platform == "ios" and (device.overlay or (not split and not device.rail)) and device.kind != "web"
-                    workspace-tab-bar selected-tab=t.name shows-compose="false" compact="true" message=workspaceAction height=128 position="absolute" bottom="calc(0px - var(--exact-owner-safe-area-inset-bottom, 0px))" left=8 right=(device.overlay ? 334 : 76)
+                    // Usage spans the screen. Align its bar with the other tabs' 350px drawer and 8px margins.
+                    workspace-tab-bar selected-tab=t.name shows-compose="false" compact="true" message=workspaceAction height=128 position="absolute" bottom="calc(0px - var(--exact-owner-safe-area-inset-bottom, 0px))" left=8 width=(device.overlay ? 334 : "calc(100% - 84px)")
               if e.name == "usageLimitAccount"
                 column navigationKey=`${e.id}` navigationScroll="limit-account-detail" data-workspace-header="page" position="absolute" inset=0 display="flex" flex-direction="column" background-color="screen"
                   header
