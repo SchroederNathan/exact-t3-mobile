@@ -215,6 +215,19 @@ private final class WorkspacePair: UIViewController, UISplitViewControllerDelega
     updateColumns()
   }
 
+  override func viewIsAppearing(_ animated: Bool) {
+    super.viewIsAppearing(animated)
+    // A newly mounted overlay starts secondary-only even with a visible sidebar
+    // requested. Keep the tab that opened it and its siblings in reach.
+    if usesOverlay, !sidebarHidden, split.displayMode == .secondaryOnly {
+      UIView.performWithoutAnimation {
+        split.view.layoutIfNeeded()
+        split.show(.primary)
+        split.view.layoutIfNeeded()
+      }
+    }
+  }
+
   func apply(split showsSplit: Bool, overlay usesOverlay: Bool) {
     let splitChanged = self.showsSplit != showsSplit
     let overlayChanged = self.usesOverlay != usesOverlay
@@ -227,10 +240,9 @@ private final class WorkspacePair: UIViewController, UISplitViewControllerDelega
     if splitChanged, isViewLoaded {
       updateColumns()
     }
-    if isViewLoaded {
-      updateColumnWidth()
-      updateDisplayMode()
-    }
+    if isViewLoaded { updateColumnWidth() }
+    // An unvisited tab also needs the current pose before its first appearance.
+    updateDisplayMode()
   }
 
   private func applySplitBehavior() {
@@ -268,7 +280,8 @@ private final class WorkspacePair: UIViewController, UISplitViewControllerDelega
   }
 
   func splitViewController(_ svc: UISplitViewController, willChangeTo displayMode: UISplitViewController.DisplayMode) {
-    guard !syncingDisplayMode, usesOverlay else { return }
+    // The initial secondary-only callback isn't a dismissal by the user.
+    guard !syncingDisplayMode, usesOverlay, svc.displayMode != displayMode else { return }
     let hidden = displayMode == .secondaryOnly
     if sidebarHidden != hidden {
       sidebarHidden = hidden
