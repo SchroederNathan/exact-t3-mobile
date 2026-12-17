@@ -1893,7 +1893,6 @@ component T3Code
   derive duoFolded = device.kind == "duo-folded"
   derive duoDevice = duoFolded or device.kind == "duo-unfolded"
   derive split = device.split
-  state builtSidebarTabs: string[] = ["threads"]
   derive threadNav = nav.tab == "threadDetail" ? nav : select(nav, "threadDetail")
   derive pullNav = nav.tab == "pullRequestDetail" ? nav : select(nav, "pullRequestDetail")
   derive settingsNav = nav.tab == "settingsDetail" ? nav : select(nav, "settingsDetail")
@@ -2396,16 +2395,15 @@ component T3Code
     if name == "usage"
       usageWindowTime = performanceNow()
       usageLimitsClock = performanceNow()
-    cancelForkNavigation()
-    clearForceStopDialogs()
-    if split and (name == "settings" or name == "pullRequests") and not builtSidebarTabs.includes(name)
-      builtSidebarTabs = builtSidebarTabs.concat([name])
-      nav = select(nav, name)
-    else if split and name == "settings"
-      let page = lastSettingsPage != "" ? lastSettingsPage : "/environments"
-      nav = depth(settingsNav) == 1 ? push(settingsNav, page) : settingsNav
-    else
-      nav = select(nav, split and name == "threads" ? "threadDetail" : split and name == "pullRequests" ? "pullRequestDetail" : split and name == "settings" ? "settingsDetail" : name)
+    // Selecting the current router tab would pop its restored stack to the root.
+    if name != visibleTab
+      cancelForkNavigation()
+      clearForceStopDialogs()
+      if split and name == "settings"
+        let page = lastSettingsPage != "" ? lastSettingsPage : "/environments"
+        nav = depth(settingsNav) == 1 ? push(settingsNav, page) : settingsNav
+      else
+        nav = select(nav, split and name == "threads" ? "threadDetail" : split and name == "pullRequests" ? "pullRequestDetail" : name)
 
   action applySavedAppearance
     setScheme(appearanceScheme)
@@ -5510,14 +5508,16 @@ component T3Code
           image "symbol:ellipsis"
           text "More"
           text (not activeThreadHasMessage ? "Available after the first message" : "Branches, worktrees, links, and repository details")
+      // Split layouts show both panels. Mark the sidebar selected alongside the
+      // routed detail so Exact builds both on the first tap in one update.
       row role="tablist" aria-label="Workspace" testId="tabs" padding-right=(device.kind == "web" and visibleTab == "threads" ? 64 : 0) display=(device.rail or (atRoot and device.kind == "web") ? "flex" : "none")
-        button role="tab" appearance="none" aria-label="Chats" aria-controls="panel-threads" aria-selected=(nav.tab == "threads") press=selectTab("threads") testId="tab-threads" flex=1 min-width=0 display="flex" flex-direction="column" justify-content="center" align-items="center" padding="0 8px" gap=3 border="none" background-color="transparent" color=(visibleTab == "threads" ? "tab-selected" : "tab-muted") font-size="0.75rem" font-weight=500
+        button role="tab" appearance="none" aria-label="Chats" aria-controls="panel-threads" aria-selected=(split ? visibleTab == "threads" : nav.tab == "threads") press=selectTab("threads") testId="tab-threads" flex=1 min-width=0 display="flex" flex-direction="column" justify-content="center" align-items="center" padding="0 8px" gap=3 border="none" background-color="transparent" color=(visibleTab == "threads" ? "tab-selected" : "tab-muted") font-size="0.75rem" font-weight=500
           image (device.kind == "web" ? "symbol:messages" : "symbol:sf/text.bubble") width=20 height=20 color=(visibleTab == "threads" ? "tab-selected" : "tab-muted")
           text "Chats" max-width="100%" line-clamp=1
         button role="tab" aria-controls="panel-threadDetail" aria-selected=(nav.tab == "threadDetail") press=selectTab("threadDetail") testId="tab-threadDetail" display="none"
           image "symbol:sf/text.bubble"
           text "Thread"
-        button role="tab" appearance="none" aria-label="PRs" aria-controls="panel-pullRequests" aria-selected=(nav.tab == "pullRequests") press=selectTab("pullRequests") testId="tab-pullRequests" flex=1 min-width=0 display="flex" flex-direction="column" justify-content="center" align-items="center" padding="0 8px" gap=3 border="none" background-color="transparent" color=(visibleTab == "pullRequests" ? "tab-selected" : "tab-muted") font-size="0.75rem" font-weight=500
+        button role="tab" appearance="none" aria-label="PRs" aria-controls="panel-pullRequests" aria-selected=(split ? visibleTab == "pullRequests" : nav.tab == "pullRequests") press=selectTab("pullRequests") testId="tab-pullRequests" flex=1 min-width=0 display="flex" flex-direction="column" justify-content="center" align-items="center" padding="0 8px" gap=3 border="none" background-color="transparent" color=(visibleTab == "pullRequests" ? "tab-selected" : "tab-muted") font-size="0.75rem" font-weight=500
           if device.kind == "web"
             svg viewBox="0 0 24 24" width=20 height=20 fill="none" stroke=(visibleTab == "pullRequests" ? "tab-selected" : "tab-muted") stroke-width=2 stroke-linecap="round" stroke-linejoin="round" aria-hidden=true
               path d="M6 8v8 M18 16V9a3 3 0 0 0-3-3h-4 M14 3l-3 3 3 3"
@@ -5533,7 +5533,7 @@ component T3Code
         button role="tab" appearance="none" aria-label="Usage" aria-controls="panel-usage" aria-selected=(nav.tab == "usage") press=selectTab("usage") testId="tab-usage" flex=1 min-width=0 display="flex" flex-direction="column" justify-content="center" align-items="center" padding="0 8px" gap=3 border="none" background-color="transparent" color=(visibleTab == "usage" ? "tab-selected" : "tab-muted") font-size="0.75rem" font-weight=500
           image (device.kind == "web" ? "symbol:chart" : "symbol:sf/chart.bar.xaxis") width=20 height=20 color=(visibleTab == "usage" ? "tab-selected" : "tab-muted")
           text "Usage" max-width="100%" line-clamp=1
-        button role="tab" appearance="none" aria-label="Settings" aria-controls="panel-settings" aria-selected=(nav.tab == "settings") press=selectTab("settings") testId="tab-settings" flex=1 min-width=0 display="flex" flex-direction="column" justify-content="center" align-items="center" padding="0 8px" gap=3 border="none" background-color="transparent" color=(visibleTab == "settings" ? "tab-selected" : "tab-muted") font-size="0.75rem" font-weight=500
+        button role="tab" appearance="none" aria-label="Settings" aria-controls="panel-settings" aria-selected=(split ? visibleTab == "settings" : nav.tab == "settings") press=selectTab("settings") testId="tab-settings" flex=1 min-width=0 display="flex" flex-direction="column" justify-content="center" align-items="center" padding="0 8px" gap=3 border="none" background-color="transparent" color=(visibleTab == "settings" ? "tab-selected" : "tab-muted") font-size="0.75rem" font-weight=500
           image "symbol:settings" width=20 height=20 color=(visibleTab == "settings" ? "tab-selected" : "tab-muted")
           text "Settings" max-width="100%" line-clamp=1
         button role="tab" aria-controls="panel-settingsDetail" aria-selected=(nav.tab == "settingsDetail") press=selectTab("settingsDetail") testId="tab-settingsDetail" display="none"

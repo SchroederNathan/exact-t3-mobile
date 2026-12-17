@@ -1,6 +1,37 @@
 import XCTest
 
 final class WorkspaceTabTests: XCTestCase {
+    func testWorkspaceSwitchesKeepSelectionAndContentTogether() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication(bundleIdentifier: "com.exact.t3code.ios")
+        app.launch()
+        func hasLabel(_ label: String) -> Bool {
+            app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label))
+                .firstMatch.waitForExistence(timeout: 3)
+        }
+        let chats = app.buttons["workspace-tab-threads"].firstMatch
+        let usage = app.buttons["workspace-tab-usage"].firstMatch
+        let pulls = app.buttons["workspace-tab-pullRequests"].firstMatch
+        XCTAssertTrue(chats.waitForExistence(timeout: 5))
+        let split = app.buttons["Maximize content"].firstMatch.exists
+
+        usage.tap()
+        XCTAssertTrue(app.buttons["Limits"].firstMatch.waitForExistence(timeout: 3))
+        XCTAssertTrue(usage.isSelected)
+
+        pulls.tap()
+        XCTAssertTrue(app.buttons["pull-filter-more"].firstMatch.waitForExistence(timeout: 3))
+        XCTAssertTrue(pulls.isSelected)
+        if split { XCTAssertTrue(hasLabel("Select a pull request")) }
+
+        chats.tap()
+        XCTAssertTrue(hasLabel("T3 Code, Chats"))
+        XCTAssertTrue(chats.isSelected)
+        usage.tap(withNumberOfTaps: 3, numberOfTouches: 1)
+        XCTAssertTrue(app.buttons["Limits"].firstMatch.waitForExistence(timeout: 3))
+        XCTAssertTrue(usage.isSelected)
+    }
+
     func testReselectKeepsRestoredSettingsForm() throws {
         continueAfterFailure = false
         let app = XCUIApplication(bundleIdentifier: "com.exact.t3code.ios")
