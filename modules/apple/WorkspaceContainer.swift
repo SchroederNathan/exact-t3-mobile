@@ -138,7 +138,12 @@ final class WorkspaceContainer: UITabBarController, UITabBarControllerDelegate {
                         to toVC: UIViewController) -> UIViewControllerAnimatedTransitioning? {
     guard traits.rail, let group = viewControllers?.firstIndex(where: { $0 === toVC }),
           !groups[group].contains(contents.selected) else { return nil }
-    return WorkspaceTabChange()
+    // A previously visited tab is ready for UIKit to display immediately.
+    let columns = groups[group].prefix(traits.split ? 2 : 1)
+    let needsRoutes = columns.contains { index in
+      (contents.tabs[index].controller as? UINavigationController)?.viewControllers.isEmpty == true
+    }
+    return needsRoutes ? WorkspaceTabChange() : nil
   }
 }
 
@@ -157,6 +162,7 @@ private final class WorkspaceTabChange: NSObject, UIViewControllerAnimatedTransi
     context.containerView.insertSubview(view, at: 0)
     view.layoutIfNeeded()
     DispatchQueue.main.async {
+      view.layoutIfNeeded()
       context.completeTransition(!context.transitionWasCancelled)
     }
   }
