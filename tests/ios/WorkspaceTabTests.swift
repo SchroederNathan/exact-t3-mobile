@@ -12,17 +12,25 @@ final class WorkspaceTabTests: XCTestCase {
         let chats = app.buttons["workspace-tab-threads"].firstMatch
         let usage = app.buttons["workspace-tab-usage"].firstMatch
         let pulls = app.buttons["workspace-tab-pullRequests"].firstMatch
+        let settings = app.buttons["workspace-tab-settings"].firstMatch
         XCTAssertTrue(chats.waitForExistence(timeout: 5))
         let split = app.buttons["Maximize content"].firstMatch.exists
+        let usageCenter = usage.frame.midX
 
         usage.tap()
         XCTAssertTrue(app.buttons["Limits"].firstMatch.waitForExistence(timeout: 3))
         XCTAssertTrue(usage.isSelected)
+        XCTAssertEqual(usage.frame.midX, usageCenter, accuracy: 1)
 
         pulls.tap()
         XCTAssertTrue(app.buttons["pull-filter-more"].firstMatch.waitForExistence(timeout: 3))
         XCTAssertTrue(pulls.isSelected)
         if split { XCTAssertTrue(hasLabel("Select a pull request")) }
+
+        settings.tap()
+        XCTAssertTrue(hasLabel("Environments"))
+        XCTAssertTrue(settings.isSelected)
+        XCTAssertTrue(chats.isHittable, "A first visit to Settings hid the workspace tabs")
 
         chats.tap()
         XCTAssertTrue(hasLabel("T3 Code, Chats"))
@@ -39,7 +47,7 @@ final class WorkspaceTabTests: XCTestCase {
         let settings = app.buttons["workspace-tab-settings"].firstMatch
         settings.tap()
         let addEnvironment = app.buttons.matching(NSPredicate(format: "identifier == %@ OR label == %@", "environment-add-environments", "Add environment")).firstMatch
-        if !addEnvironment.waitForExistence(timeout: 2) {
+        if !addEnvironment.waitForExistence(timeout: 2) || !addEnvironment.isHittable {
             app.descendants(matching: .any).matching(NSPredicate(format: "label == %@ AND (elementType == %d OR elementType == %d)", "Environments", XCUIElement.ElementType.cell.rawValue, XCUIElement.ElementType.button.rawValue)).firstMatch.tap()
         }
         addEnvironment.tap()
