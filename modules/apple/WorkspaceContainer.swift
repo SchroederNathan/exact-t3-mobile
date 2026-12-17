@@ -124,10 +124,52 @@ final class WorkspaceContainer: UITabBarController, UITabBarControllerDelegate {
   }
 
   func tabBarController(_ tabBarController: UITabBarController, shouldSelect viewController: UIViewController) -> Bool {
-    guard let group = viewControllers?.firstIndex(where: { $0 === viewController }), let primary = groups[group].first else { return false }
-    // The router owns selection: press the authored tab and follow its answer.
+    guard contents.isLive, let group = viewControllers?.firstIndex(where: { $0 === viewController }),
+          let primary = groups[group].first else { return false }
+    // Exact queues the press. Accept a switch now so UIKit doesn't animate back
+    // before the router catches up. Only Exact should handle a reselect, since
+    // UIKit would also pop the visible navigation stack.
     contents.select(primary)
-    return false
+    return selectedViewController !== viewController
+  }
+
+  func tabBarController(_ tabBarController: UITabBarController,
+                        animationControllerForTransitionFrom fromVC: UIViewController,
+                        to toVC: UIViewController) -> UIViewControllerAnimatedTransitioning? {
+    guard traits.rail, let group = viewControllers?.firstIndex(where: { $0 === toVC }),
+          !groups[group].contains(contents.selected) else { return nil }
+    // A previously visited tab is ready for UIKit to display immediately.
+    let columns = groups[group].prefix(traits.split ? 2 : 1)
+    let needsRoutes = columns.contains { index in
+      (contents.tabs[index].controller as? UINavigationController)?.viewControllers.isEmpty == true
+    }
+    return needsRoutes ? WorkspaceTabChange() : nil
+  }
+}
+
+/// Let UIKit move the rail immediately, but keep the outgoing page until the
+/// queued tab press has built the destination's routes on the main queue.
+private final class WorkspaceTabChange: NSObject, UIViewControllerAnimatedTransitioning {
+  func transitionDuration(using transitionContext: UIViewControllerContextTransitioning?) -> TimeInterval { 0 }
+
+  func animateTransition(using context: UIViewControllerContextTransitioning) {
+    guard let destination = context.viewController(forKey: .to), let view = context.view(forKey: .to) else {
+      context.completeTransition(false)
+      return
+    }
+    // Give the destination the rail's safe area before Exact lays out its first route.
+    view.frame = context.finalFrame(for: destination)
+    context.containerView.insertSubview(view, at: 0)
+    view.layoutIfNeeded()
+    DispatchQueue.main.async {
+      // Keep the old page in front while UIKit commits the route's first layout.
+      CATransaction.begin()
+      CATransaction.setCompletionBlock {
+        context.completeTransition(!context.transitionWasCancelled)
+      }
+      view.layoutIfNeeded()
+      CATransaction.commit()
+    }
   }
 }
 
@@ -184,6 +226,22 @@ private final class WorkspacePair: UIViewController, UISplitViewControllerDelega
     updateColumns()
   }
 
+  override func viewIsAppearing(_ animated: Bool) {
+    super.viewIsAppearing(animated)
+    showRequestedOverlay()
+  }
+
+  private func showRequestedOverlay() {
+    // A newly mounted overlay starts secondary-only even with a visible sidebar
+    // requested. Keep the tab that opened it and its siblings in reach.
+    guard usesOverlay, !sidebarHidden, split.displayMode != .oneOverSecondary else { return }
+    UIView.performWithoutAnimation {
+      split.view.layoutIfNeeded()
+      split.show(.primary)
+      split.view.layoutIfNeeded()
+    }
+  }
+
   func apply(split showsSplit: Bool, overlay usesOverlay: Bool) {
     let splitChanged = self.showsSplit != showsSplit
     let overlayChanged = self.usesOverlay != usesOverlay
@@ -193,13 +251,14 @@ private final class WorkspacePair: UIViewController, UISplitViewControllerDelega
     if overlayChanged {
       applySplitBehavior()
     }
+    // An unvisited tab also needs the current pose before its first appearance.
+    updateDisplayMode()
     if splitChanged, isViewLoaded {
       updateColumns()
     }
-    if isViewLoaded {
-      updateColumnWidth()
-      updateDisplayMode()
-    }
+    if isViewLoaded { updateColumnWidth() }
+    // The hinge can be reported after the first tab has already appeared.
+    if viewIfLoaded?.window != nil { showRequestedOverlay() }
   }
 
   private func applySplitBehavior() {
@@ -237,7 +296,8 @@ private final class WorkspacePair: UIViewController, UISplitViewControllerDelega
   }
 
   func splitViewController(_ svc: UISplitViewController, willChangeTo displayMode: UISplitViewController.DisplayMode) {
-    guard !syncingDisplayMode, usesOverlay else { return }
+    // The initial secondary-only callback isn't a dismissal by the user.
+    guard !syncingDisplayMode, usesOverlay, svc.displayMode != displayMode else { return }
     let hidden = displayMode == .secondaryOnly
     if sidebarHidden != hidden {
       sidebarHidden = hidden

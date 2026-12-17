@@ -1893,7 +1893,6 @@ component T3Code
   derive duoFolded = device.kind == "duo-folded"
   derive duoDevice = duoFolded or device.kind == "duo-unfolded"
   derive split = device.split
-  state builtSidebarTabs: string[] = ["threads"]
   derive threadNav = nav.tab == "threadDetail" ? nav : select(nav, "threadDetail")
   derive pullNav = nav.tab == "pullRequestDetail" ? nav : select(nav, "pullRequestDetail")
   derive settingsNav = nav.tab == "settingsDetail" ? nav : select(nav, "settingsDetail")
@@ -2396,16 +2395,15 @@ component T3Code
     if name == "usage"
       usageWindowTime = performanceNow()
       usageLimitsClock = performanceNow()
-    cancelForkNavigation()
-    clearForceStopDialogs()
-    if split and (name == "settings" or name == "pullRequests") and not builtSidebarTabs.includes(name)
-      builtSidebarTabs = builtSidebarTabs.concat([name])
-      nav = select(nav, name)
-    else if split and name == "settings"
-      let page = lastSettingsPage != "" ? lastSettingsPage : "/environments"
-      nav = depth(settingsNav) == 1 ? push(settingsNav, page) : settingsNav
-    else
-      nav = select(nav, split and name == "threads" ? "threadDetail" : split and name == "pullRequests" ? "pullRequestDetail" : split and name == "settings" ? "settingsDetail" : name)
+    // Selecting the current router tab would pop its restored stack to the root.
+    if name != visibleTab
+      cancelForkNavigation()
+      clearForceStopDialogs()
+      if split and name == "settings"
+        let page = lastSettingsPage != "" ? lastSettingsPage : "/environments"
+        nav = depth(settingsNav) == 1 ? push(settingsNav, page) : settingsNav
+      else
+        nav = select(nav, split and name == "threads" ? "threadDetail" : split and name == "pullRequests" ? "pullRequestDetail" : name)
 
   action applySavedAppearance
     setScheme(appearanceScheme)
@@ -3216,7 +3214,7 @@ component T3Code
                         button press=restoreThreadAction buttonStyle="bordered" aria-label=`Undo ${undoKind}` testId=`undo-${undoKind}` min-height=36 padding="0 14px"
                           text "Undo"
                   if shareSupport.platform == "ios" and (device.overlay or (not split and not device.rail)) and device.kind != "web"
-                    workspace-tab-bar selected-tab=visibleTab shows-compose=(not split ? "true" : "false") compact="true" message=workspaceAction height=128 position="absolute" bottom="calc(0px - var(--exact-owner-safe-area-inset-bottom, 0px))" left=8 right=(not split ? 12 : 8)
+                    workspace-tab-bar selected-tab=t.name shows-compose=(not split ? "true" : "false") compact="true" message=workspaceAction height=128 position="absolute" bottom="calc(0px - var(--exact-owner-safe-area-inset-bottom, 0px))" left=8 right=(not split ? 12 : 8)
               if e.name == "threadDetail"
                 column navigationKey=`${e.id}` navigationScroll="thread-empty" data-workspace-header="editor" data-sidebar=(sidebarHidden ? "hidden" : "shown") position="absolute" inset=0 display="flex" flex-direction="column" background-color="screen"
                   header
@@ -4540,7 +4538,8 @@ component T3Code
                   scroll display="flex" flex-direction="row" overflow-x="auto" overflow-y="hidden" flex-shrink=0 min-width=0 background-color=(split ? "drawer" : "screen") testId="pulls-filters"
                     row gap=8 align-items="center" flex-shrink=0 min-width="100%" box-sizing="border-box" padding="2px 16px 10px"
                       if shareSupport.platform == "ios" and device.kind != "web" and device.kind != ""
-                        workspace-filter-menu chip-label=(pullControls.count > 0 ? `${pullControls.count}` : "Filters") grouped-options=pullControls.menu active=(pullControls.count > 0 ? "true" : "false") accessibility-label=(pullControls.count > 0 ? `Filters, ${pullControls.count} active` : "More filters") test-id="pull-filter-more" testId="pull-filter-more" message=choosePullControl flex-shrink=0
+                        // Reserve the filter row while the native chips report their first measurements.
+                        workspace-filter-menu chip-label=(pullControls.count > 0 ? `${pullControls.count}` : "Filters") grouped-options=pullControls.menu active=(pullControls.count > 0 ? "true" : "false") accessibility-label=(pullControls.count > 0 ? `Filters, ${pullControls.count} active` : "More filters") test-id="pull-filter-more" testId="pull-filter-more" message=choosePullControl flex-shrink=0 min-height="calc(1.1875rem + 10.5px)"
                       else
                         button popovertarget="pull-controls-menu" aria-haspopup="menu" aria-label=(pullControls.count > 0 ? `Filters, ${pullControls.count} active` : "More filters") appearance="none" display="flex" align-items="center" gap=5.25 padding="5.25px 10.5px" min-height=28 border-radius=16 backgroundMaterial="glass" color=(pullControls.count > 0 ? "on-accent" : "muted") background-color=(pullControls.count > 0 ? "brand" : "transparent") testId="pull-filter-more"
                           image "symbol:filter" width=15 height=15 flex-shrink=0
@@ -4617,7 +4616,7 @@ component T3Code
                       if pullRequests.hasMore
                         PullPageFooter(error=pullRequests.moreError, busy=pending(pullRequests), load=morePulls)
                   if shareSupport.platform == "ios" and (device.overlay or (not split and not device.rail)) and device.kind != "web"
-                    workspace-tab-bar selected-tab=visibleTab shows-compose="false" compact="true" message=workspaceAction height=128 position="absolute" bottom="calc(0px - var(--exact-owner-safe-area-inset-bottom, 0px))" left=8 right=(not split ? 76 : 8)
+                    workspace-tab-bar selected-tab=t.name shows-compose="false" compact="true" message=workspaceAction height=128 position="absolute" bottom="calc(0px - var(--exact-owner-safe-area-inset-bottom, 0px))" left=8 right=(not split ? 76 : 8)
               if e.name == "pullRequestDetail"
                 column navigationKey=`${e.id}` navigationScroll="pull-empty" data-workspace-header="editor" data-sidebar=(sidebarHidden ? "hidden" : "shown") position="absolute" inset=0 display="flex" flex-direction="column" background-color="screen"
                   header
@@ -5037,7 +5036,8 @@ component T3Code
                         else
                           UsageCostDashboard(usage=usageReport, metric=usageView, days=usageDays, wide=usageWide, native=(device.kind != "web" and device.kind != ""), busy=pending(usageReport), accessBusy=pending(answeredUsageAccess), answerAccess=answerUsageAccessAction)
                   if shareSupport.platform == "ios" and (device.overlay or (not split and not device.rail)) and device.kind != "web"
-                    workspace-tab-bar selected-tab=visibleTab shows-compose="false" compact="true" message=workspaceAction height=128 position="absolute" bottom="calc(0px - var(--exact-owner-safe-area-inset-bottom, 0px))" left=8 right=(device.overlay ? 334 : 76)
+                    // Usage spans the screen. Align its bar with the other tabs' 350px drawer and 8px margins.
+                    workspace-tab-bar selected-tab=t.name shows-compose="false" compact="true" message=workspaceAction height=128 position="absolute" bottom="calc(0px - var(--exact-owner-safe-area-inset-bottom, 0px))" left=8 width=(device.overlay ? 334 : "calc(100% - 84px)")
               if e.name == "usageLimitAccount"
                 column navigationKey=`${e.id}` navigationScroll="limit-account-detail" data-workspace-header="page" position="absolute" inset=0 display="flex" flex-direction="column" background-color="screen"
                   header
@@ -5099,7 +5099,7 @@ component T3Code
                           text "No results" font-size=19 font-weight=700 text-align="center"
                           text `No settings match “${settingsQuery.trim()}”.` font-size=15 color="muted" text-align="center"
                   if shareSupport.platform == "ios" and (device.overlay or (not split and not device.rail)) and device.kind != "web"
-                    workspace-tab-bar selected-tab=visibleTab shows-compose="false" compact="true" message=workspaceAction height=128 position="absolute" bottom="calc(0px - var(--exact-owner-safe-area-inset-bottom, 0px))" left=8 right=(not split ? 76 : 8)
+                    workspace-tab-bar selected-tab=t.name shows-compose="false" compact="true" message=workspaceAction height=128 position="absolute" bottom="calc(0px - var(--exact-owner-safe-area-inset-bottom, 0px))" left=8 right=(not split ? 76 : 8)
       if device.kind == "web" or device.kind == ""
         column id="environment-filter-menu" popover="auto" role="menu" aria-label="Filter threads by environment"
           button press=filterEnvironment("") role="menuitemradio" aria-checked=(selectedEnvironment == "") popovertarget="environment-filter-menu" popovertargetaction="hide" testId="filter-all"
@@ -5510,14 +5510,16 @@ component T3Code
           image "symbol:ellipsis"
           text "More"
           text (not activeThreadHasMessage ? "Available after the first message" : "Branches, worktrees, links, and repository details")
+      // Split layouts show both panels. Mark the sidebar selected alongside the
+      // routed detail so Exact builds both on the first tap in one update.
       row role="tablist" aria-label="Workspace" testId="tabs" padding-right=(device.kind == "web" and visibleTab == "threads" ? 64 : 0) display=(device.rail or (atRoot and device.kind == "web") ? "flex" : "none")
-        button role="tab" appearance="none" aria-label="Chats" aria-controls="panel-threads" aria-selected=(nav.tab == "threads") press=selectTab("threads") testId="tab-threads" flex=1 min-width=0 display="flex" flex-direction="column" justify-content="center" align-items="center" padding="0 8px" gap=3 border="none" background-color="transparent" color=(visibleTab == "threads" ? "tab-selected" : "tab-muted") font-size="0.75rem" font-weight=500
+        button role="tab" appearance="none" aria-label="Chats" aria-controls="panel-threads" aria-selected=(split ? visibleTab == "threads" : nav.tab == "threads") press=selectTab("threads") testId="tab-threads" flex=1 min-width=0 display="flex" flex-direction="column" justify-content="center" align-items="center" padding="0 8px" gap=3 border="none" background-color="transparent" color=(visibleTab == "threads" ? "tab-selected" : "tab-muted") font-size="0.75rem" font-weight=500
           image (device.kind == "web" ? "symbol:messages" : "symbol:sf/text.bubble") width=20 height=20 color=(visibleTab == "threads" ? "tab-selected" : "tab-muted")
           text "Chats" max-width="100%" line-clamp=1
         button role="tab" aria-controls="panel-threadDetail" aria-selected=(nav.tab == "threadDetail") press=selectTab("threadDetail") testId="tab-threadDetail" display="none"
           image "symbol:sf/text.bubble"
           text "Thread"
-        button role="tab" appearance="none" aria-label="PRs" aria-controls="panel-pullRequests" aria-selected=(nav.tab == "pullRequests") press=selectTab("pullRequests") testId="tab-pullRequests" flex=1 min-width=0 display="flex" flex-direction="column" justify-content="center" align-items="center" padding="0 8px" gap=3 border="none" background-color="transparent" color=(visibleTab == "pullRequests" ? "tab-selected" : "tab-muted") font-size="0.75rem" font-weight=500
+        button role="tab" appearance="none" aria-label="PRs" aria-controls="panel-pullRequests" aria-selected=(split ? visibleTab == "pullRequests" : nav.tab == "pullRequests") press=selectTab("pullRequests") testId="tab-pullRequests" flex=1 min-width=0 display="flex" flex-direction="column" justify-content="center" align-items="center" padding="0 8px" gap=3 border="none" background-color="transparent" color=(visibleTab == "pullRequests" ? "tab-selected" : "tab-muted") font-size="0.75rem" font-weight=500
           if device.kind == "web"
             svg viewBox="0 0 24 24" width=20 height=20 fill="none" stroke=(visibleTab == "pullRequests" ? "tab-selected" : "tab-muted") stroke-width=2 stroke-linecap="round" stroke-linejoin="round" aria-hidden=true
               path d="M6 8v8 M18 16V9a3 3 0 0 0-3-3h-4 M14 3l-3 3 3 3"
@@ -5533,7 +5535,7 @@ component T3Code
         button role="tab" appearance="none" aria-label="Usage" aria-controls="panel-usage" aria-selected=(nav.tab == "usage") press=selectTab("usage") testId="tab-usage" flex=1 min-width=0 display="flex" flex-direction="column" justify-content="center" align-items="center" padding="0 8px" gap=3 border="none" background-color="transparent" color=(visibleTab == "usage" ? "tab-selected" : "tab-muted") font-size="0.75rem" font-weight=500
           image (device.kind == "web" ? "symbol:chart" : "symbol:sf/chart.bar.xaxis") width=20 height=20 color=(visibleTab == "usage" ? "tab-selected" : "tab-muted")
           text "Usage" max-width="100%" line-clamp=1
-        button role="tab" appearance="none" aria-label="Settings" aria-controls="panel-settings" aria-selected=(nav.tab == "settings") press=selectTab("settings") testId="tab-settings" flex=1 min-width=0 display="flex" flex-direction="column" justify-content="center" align-items="center" padding="0 8px" gap=3 border="none" background-color="transparent" color=(visibleTab == "settings" ? "tab-selected" : "tab-muted") font-size="0.75rem" font-weight=500
+        button role="tab" appearance="none" aria-label="Settings" aria-controls="panel-settings" aria-selected=(split ? visibleTab == "settings" : nav.tab == "settings") press=selectTab("settings") testId="tab-settings" flex=1 min-width=0 display="flex" flex-direction="column" justify-content="center" align-items="center" padding="0 8px" gap=3 border="none" background-color="transparent" color=(visibleTab == "settings" ? "tab-selected" : "tab-muted") font-size="0.75rem" font-weight=500
           image "symbol:settings" width=20 height=20 color=(visibleTab == "settings" ? "tab-selected" : "tab-muted")
           text "Settings" max-width="100%" line-clamp=1
         button role="tab" aria-controls="panel-settingsDetail" aria-selected=(nav.tab == "settingsDetail") press=selectTab("settingsDetail") testId="tab-settingsDetail" display="none"
