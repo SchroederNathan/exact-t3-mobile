@@ -223,14 +223,17 @@ private final class WorkspacePair: UIViewController, UISplitViewControllerDelega
 
   override func viewIsAppearing(_ animated: Bool) {
     super.viewIsAppearing(animated)
+    showRequestedOverlay()
+  }
+
+  private func showRequestedOverlay() {
     // A newly mounted overlay starts secondary-only even with a visible sidebar
     // requested. Keep the tab that opened it and its siblings in reach.
-    if usesOverlay, !sidebarHidden, split.displayMode == .secondaryOnly {
-      UIView.performWithoutAnimation {
-        split.view.layoutIfNeeded()
-        split.show(.primary)
-        split.view.layoutIfNeeded()
-      }
+    guard usesOverlay, !sidebarHidden, split.displayMode != .oneOverSecondary else { return }
+    UIView.performWithoutAnimation {
+      split.view.layoutIfNeeded()
+      split.show(.primary)
+      split.view.layoutIfNeeded()
     }
   }
 
@@ -243,12 +246,14 @@ private final class WorkspacePair: UIViewController, UISplitViewControllerDelega
     if overlayChanged {
       applySplitBehavior()
     }
+    // An unvisited tab also needs the current pose before its first appearance.
+    updateDisplayMode()
     if splitChanged, isViewLoaded {
       updateColumns()
     }
     if isViewLoaded { updateColumnWidth() }
-    // An unvisited tab also needs the current pose before its first appearance.
-    updateDisplayMode()
+    // The hinge can be reported after the first tab has already appeared.
+    if viewIfLoaded?.window != nil { showRequestedOverlay() }
   }
 
   private func applySplitBehavior() {
