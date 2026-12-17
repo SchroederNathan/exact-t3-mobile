@@ -162,8 +162,13 @@ private final class WorkspaceTabChange: NSObject, UIViewControllerAnimatedTransi
     context.containerView.insertSubview(view, at: 0)
     view.layoutIfNeeded()
     DispatchQueue.main.async {
+      // Keep the old page in front while UIKit commits the route's first layout.
+      CATransaction.begin()
+      CATransaction.setCompletionBlock {
+        context.completeTransition(!context.transitionWasCancelled)
+      }
       view.layoutIfNeeded()
-      context.completeTransition(!context.transitionWasCancelled)
+      CATransaction.commit()
     }
   }
 }
