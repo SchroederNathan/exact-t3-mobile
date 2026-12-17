@@ -3216,7 +3216,7 @@ component T3Code
                         button press=restoreThreadAction buttonStyle="bordered" aria-label=`Undo ${undoKind}` testId=`undo-${undoKind}` min-height=36 padding="0 14px"
                           text "Undo"
                   if shareSupport.platform == "ios" and (device.overlay or (not split and not device.rail)) and device.kind != "web"
-                    workspace-tab-bar selected-tab=visibleTab shows-compose=(not split ? "true" : "false") compact="true" message=workspaceAction height=128 position="absolute" bottom="calc(0px - var(--exact-owner-safe-area-inset-bottom, 0px))" left=8 right=(not split ? 12 : 8)
+                    workspace-tab-bar selected-tab=t.name shows-compose=(not split ? "true" : "false") compact="true" message=workspaceAction height=128 position="absolute" bottom="calc(0px - var(--exact-owner-safe-area-inset-bottom, 0px))" left=8 right=(not split ? 12 : 8)
               if e.name == "threadDetail"
                 column navigationKey=`${e.id}` navigationScroll="thread-empty" data-workspace-header="editor" data-sidebar=(sidebarHidden ? "hidden" : "shown") position="absolute" inset=0 display="flex" flex-direction="column" background-color="screen"
                   header
@@ -4617,7 +4617,7 @@ component T3Code
                       if pullRequests.hasMore
                         PullPageFooter(error=pullRequests.moreError, busy=pending(pullRequests), load=morePulls)
                   if shareSupport.platform == "ios" and (device.overlay or (not split and not device.rail)) and device.kind != "web"
-                    workspace-tab-bar selected-tab=visibleTab shows-compose="false" compact="true" message=workspaceAction height=128 position="absolute" bottom="calc(0px - var(--exact-owner-safe-area-inset-bottom, 0px))" left=8 right=(not split ? 76 : 8)
+                    workspace-tab-bar selected-tab=t.name shows-compose="false" compact="true" message=workspaceAction height=128 position="absolute" bottom="calc(0px - var(--exact-owner-safe-area-inset-bottom, 0px))" left=8 right=(not split ? 76 : 8)
               if e.name == "pullRequestDetail"
                 column navigationKey=`${e.id}` navigationScroll="pull-empty" data-workspace-header="editor" data-sidebar=(sidebarHidden ? "hidden" : "shown") position="absolute" inset=0 display="flex" flex-direction="column" background-color="screen"
                   header
@@ -5037,7 +5037,7 @@ component T3Code
                         else
                           UsageCostDashboard(usage=usageReport, metric=usageView, days=usageDays, wide=usageWide, native=(device.kind != "web" and device.kind != ""), busy=pending(usageReport), accessBusy=pending(answeredUsageAccess), answerAccess=answerUsageAccessAction)
                   if shareSupport.platform == "ios" and (device.overlay or (not split and not device.rail)) and device.kind != "web"
-                    workspace-tab-bar selected-tab=visibleTab shows-compose="false" compact="true" message=workspaceAction height=128 position="absolute" bottom="calc(0px - var(--exact-owner-safe-area-inset-bottom, 0px))" left=8 right=(device.overlay ? 334 : 76)
+                    workspace-tab-bar selected-tab=t.name shows-compose="false" compact="true" message=workspaceAction height=128 position="absolute" bottom="calc(0px - var(--exact-owner-safe-area-inset-bottom, 0px))" left=8 right=(device.overlay ? 334 : 76)
               if e.name == "usageLimitAccount"
                 column navigationKey=`${e.id}` navigationScroll="limit-account-detail" data-workspace-header="page" position="absolute" inset=0 display="flex" flex-direction="column" background-color="screen"
                   header
@@ -5099,7 +5099,7 @@ component T3Code
                           text "No results" font-size=19 font-weight=700 text-align="center"
                           text `No settings match “${settingsQuery.trim()}”.` font-size=15 color="muted" text-align="center"
                   if shareSupport.platform == "ios" and (device.overlay or (not split and not device.rail)) and device.kind != "web"
-                    workspace-tab-bar selected-tab=visibleTab shows-compose="false" compact="true" message=workspaceAction height=128 position="absolute" bottom="calc(0px - var(--exact-owner-safe-area-inset-bottom, 0px))" left=8 right=(not split ? 76 : 8)
+                    workspace-tab-bar selected-tab=t.name shows-compose="false" compact="true" message=workspaceAction height=128 position="absolute" bottom="calc(0px - var(--exact-owner-safe-area-inset-bottom, 0px))" left=8 right=(not split ? 76 : 8)
       if device.kind == "web" or device.kind == ""
         column id="environment-filter-menu" popover="auto" role="menu" aria-label="Filter threads by environment"
           button press=filterEnvironment("") role="menuitemradio" aria-checked=(selectedEnvironment == "") popovertarget="environment-filter-menu" popovertargetaction="hide" testId="filter-all"
