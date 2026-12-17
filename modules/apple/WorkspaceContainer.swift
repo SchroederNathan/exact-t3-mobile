@@ -124,10 +124,41 @@ final class WorkspaceContainer: UITabBarController, UITabBarControllerDelegate {
   }
 
   func tabBarController(_ tabBarController: UITabBarController, shouldSelect viewController: UIViewController) -> Bool {
-    guard let group = viewControllers?.firstIndex(where: { $0 === viewController }), let primary = groups[group].first else { return false }
-    // The router owns selection: press the authored tab and follow its answer.
+    guard contents.isLive, let group = viewControllers?.firstIndex(where: { $0 === viewController }),
+          let primary = groups[group].first else { return false }
+    // Exact queues the press. Accept a switch now so UIKit doesn't animate back
+    // before the router catches up. Only Exact should handle a reselect, since
+    // UIKit would also pop the visible navigation stack.
     contents.select(primary)
-    return false
+    return selectedViewController !== viewController
+  }
+
+  func tabBarController(_ tabBarController: UITabBarController,
+                        animationControllerForTransitionFrom fromVC: UIViewController,
+                        to toVC: UIViewController) -> UIViewControllerAnimatedTransitioning? {
+    guard traits.rail, let group = viewControllers?.firstIndex(where: { $0 === toVC }),
+          !groups[group].contains(contents.selected) else { return nil }
+    return WorkspaceTabChange()
+  }
+}
+
+/// Let UIKit move the rail immediately, but keep the outgoing page until the
+/// queued tab press has built the destination's routes on the main queue.
+private final class WorkspaceTabChange: NSObject, UIViewControllerAnimatedTransitioning {
+  func transitionDuration(using transitionContext: UIViewControllerContextTransitioning?) -> TimeInterval { 0 }
+
+  func animateTransition(using context: UIViewControllerContextTransitioning) {
+    guard let destination = context.viewController(forKey: .to), let view = context.view(forKey: .to) else {
+      context.completeTransition(false)
+      return
+    }
+    // Give the destination the rail's safe area before Exact lays out its first route.
+    view.frame = context.finalFrame(for: destination)
+    context.containerView.insertSubview(view, at: 0)
+    view.layoutIfNeeded()
+    DispatchQueue.main.async {
+      context.completeTransition(!context.transitionWasCancelled)
+    }
   }
 }
 
